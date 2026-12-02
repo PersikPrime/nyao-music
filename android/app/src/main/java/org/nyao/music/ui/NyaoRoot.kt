@@ -689,22 +689,28 @@ private fun ToolbarItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Мини-плеер из макета: капсула в цвет обложки, круглая обложка, квадратная кнопка паузы и волна прогресса */
+/** Мини-плеер из макета: капсула в цвет обложки, круглая обложка, квадратная кнопка паузы, прогресс — осветлением капсулы */
 @Composable
 private fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val current by PlayerConnection.current.collectAsState()
     val playing by PlayerConnection.playing.collectAsState()
     val t = current ?: return
     val pal = rememberCoverPalette(t.cover)
-    var progress by remember { mutableFloatStateOf(0f) }
+    // Прогресс — заливка самой капсулы слева направо (осветление), без отдельной полоски.
+    // Между опросами позиции заливка едет линейно, на новом треке сразу сбрасывается в ноль.
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(t.id) {
+        progress.snapTo(0f)
         while (true) {
             val d = PlayerConnection.durationMs()
-            progress = if (d > 0) PlayerConnection.positionMs().toFloat() / d else 0f
-            delay(500)
+            val target = (if (d > 0) PlayerConnection.positionMs().toFloat() / d else 0f).coerceIn(0f, 1f)
+            // на паузе позиция стоит — просто ждём, иначе плавно доезжаем до новой точки
+            if (target == progress.value) delay(500)
+            else progress.animateTo(target, tween(500, easing = androidx.compose.animation.core.LinearEasing))
         }
     }
     Box(modifier.fillMaxWidth().height(64.dp).bouncy().clip(RoundedCornerShape(32.dp)).background(pal.surface).clickable(onClick = onOpen)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(progress.value).background(pal.onContainer.copy(alpha = 0.10f)))
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SpinningCover(t.cover, playing)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -718,14 +724,6 @@ private fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center,
             ) { Icon(if (playing) NyaoIcons.Pause else NyaoIcons.PlayArrow, if (playing) "Пауза" else "Играть", tint = pal.onAccent) }
             IconButton(onClick = { PlayerConnection.next() }) { Icon(NyaoIcons.SkipNext, "Следующий", tint = pal.onContainer) }
-        }
-        // Прогресс — тонкая прямая полоска внутри капсулы и без перемотки: нажатие на нижнюю половину
-        // мини-плеера открывает экран «Сейчас играет», а не перематывает трек (перемотка — там, на волне)
-        Box(
-            Modifier.align(Alignment.BottomCenter).padding(start = 32.dp, end = 32.dp, bottom = 4.dp)
-                .fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(pal.container),
-        ) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).clip(RoundedCornerShape(2.dp)).background(pal.accent))
         }
     }
 }

@@ -625,7 +625,7 @@ export class FullScreen {
     // когда окно поменяет размер посреди полёта
     this.el.style.opacity = '0';
     Promise.resolve(this.d.api.win.fullscreen(true).catch(() => {}))
-      .then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+      .then(() => this.windowSettled(true))
       .then(() => {
         if (!this.el) return;
         this.el.style.opacity = '';
@@ -661,9 +661,10 @@ export class FullScreen {
   /**
    * Ждём, пока окно на самом деле вернётся к обычному размеру. Команда «выйти из полного экрана» отвечает сразу,
    * а окно сжимается ещё несколько кадров: если померить плашку плеера раньше, обложка улетит мимо неё.
-   * Сначала ждём, что размер начал меняться (если он ещё во весь экран), потом — что перестал. Не дольше 0,7 с.
+   * Сначала ждём, что размер начал меняться (если он ещё в старом размере), потом — что перестал. Не дольше 0,7 с.
+   * toFull — то же при входе: обложка вылетает, только когда окно уже развернулось, а не посреди его анимации.
    */
-  windowSettled() {
+  windowSettled(toFull = false) {
     if (typeof requestAnimationFrame !== 'function' || typeof window === 'undefined') return Promise.resolve();
     const size = () => `${window.innerWidth}x${window.innerHeight}`;
     const sc = window.screen || {};
@@ -675,7 +676,9 @@ export class FullScreen {
       const tick = () => {
         const now = size();
         const waited = performance.now() - t0;
-        if (now === last && !(full() && waited < 450)) still++;
+        // окно ещё в старом размере — ждём, пока начнёт меняться (не дольше 450 мс)
+        const notYet = toFull ? !full() : full();
+        if (now === last && !(notYet && waited < 450)) still++;
         else still = 0;
         last = now;
         if (still >= 3 || waited > 700) resolve();
@@ -686,6 +689,20 @@ export class FullScreen {
   }
 
   // ---------- Разворот из плашки плеера и обратно ----------
+
+  /**
+   * Снять прошлые анимации перелёта. Только свои (element.animate): CSS-анимации — вращение печеньки и ореола —
+   * после cancel() сами не возобновляются, печенька замирала и в момент отмены дёргалась к нулевому углу.
+   */
+  dropFlights() {
+    if (!this.el || typeof this.el.getAnimations !== 'function') return;
+    const css = typeof CSSAnimation === 'function' ? CSSAnimation : null;
+    this.el.getAnimations({ subtree: true }).forEach((a) => {
+      if (css && a instanceof css) return;
+      if (a && a.animationName) return;
+      a.cancel();
+    });
+  }
 
   canAnimate() {
     if (!this.el || typeof this.el.animate !== 'function') return false;
@@ -734,16 +751,18 @@ export class FullScreen {
     };
     const to = art && art.getBoundingClientRect ? art.getBoundingClientRect() : null;
     if (!this.canAnimate() || !to || !to.width || !this.open) return done();
-    this.el.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+    this.dropFlights();
     const src = this.sourceEl();
     if (src) src.style.visibility = 'hidden'; // обложка «улетела» из плашки — там её не показываем
     const bg = getComputedStyle(this.el).backgroundColor;
-    const spring = 'cubic-bezier(.2, .9, .25, 1.06)';
-    const D = 860;
+    // мягкая пружина без заметного перелёта: на 1.06 печенька «отскакивала» в конце
+    const spring = 'cubic-bezier(.22, .85, .3, 1.01)';
+    const D = 760;
+    art.style.willChange = 'transform';
     this.el.animate([{ backgroundColor: 'transparent' }, { backgroundColor: bg }], { duration: 380, easing: 'ease-out' });
     // печенька вкатывается из плашки на место: растёт, проворачивается на треть оборота и чуть пружинит
     const fly = art.animate([
-      { transform: `${this.flight(from, to)} rotate(-130deg)` },
+      { transform: `${this.flight(from, to)} rotate(-90deg)` },
       { transform: 'translate(0px, 0px) scale(1) rotate(0deg)' }
     ], { duration: D, easing: spring });
     const halo = this.$('.fs-halo');
@@ -753,7 +772,8 @@ export class FullScreen {
       { opacity: 0, transform: 'translateY(26px)' },
       { opacity: 1, transform: 'translateY(0)' }
     ], { duration: 560, delay: 260 + i * 55, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' }));
-    fly.finished.then(done, done);
+    const settle = () => { art.style.willChange = ''; done(); };
+    fly.finished.then(settle, settle);
   }
 
   animateClose() {
@@ -775,34 +795,28 @@ export class FullScreen {
     this.parts().forEach((p) => p.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(14px)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }));
     const halo = this.$('.fs-halo');
     if (halo && halo.animate) halo.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' });
-    // обратно в плашку: сжимается и докатывается на четверть оборота
-    let landed = this.flight(to, from);
-    const fly = art.animate([{ transform: 'translate(0px, 0px) scale(1) rotate(0deg)' }, { transform: `${landed} rotate(-90deg)` }], { duration: 420, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
+    // обратно в плашку одним движением: сжимается, докатывается на четверть оборота и к концу полёта
+    // разворачивается в квадрат обложки плашки. Раньше это были две анимации подряд, и на стыке был рывок.
     const roll = this.$('.fs-roll');
+    const landed = this.flight(to, from);
+    const m = /matrix\(([^,]+),\s*([^,]+)/.exec((roll && getComputedStyle(roll).transform) || '');
+    const ang = m ? (Math.atan2(Number(m[2]), Number(m[1])) * 180) / Math.PI : 0; // печенька всё время медленно катится
+    if (roll) roll.style.clipPath = 'none'; // дальше кромку режет сама обложка, повернув её на текущий угол
+    art.style.willChange = 'transform, clip-path';
+    const cookie = cookiePolygon(10, 0.05, 120, ang);
+    const fly = art.animate([
+      { transform: 'translate(0px, 0px) scale(1) rotate(0deg)', clipPath: cookie, offset: 0 },
+      { transform: `${landed} rotate(-90deg)`, clipPath: cookie, offset: 0.62, easing: 'cubic-bezier(.3, .7, .2, 1)' },
+      { transform: `${landed} rotate(0deg)`, clipPath: squarePolygon(120, 7), offset: 1 }
+    ], { duration: 640, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
     const end = () => {
       if (roll) roll.style.clipPath = '';
+      art.style.willChange = '';
       finish();
       // снимаем «замороженные» конечные кадры уже спрятанного слоя, иначе при следующем открытии всё останется прозрачным
-      this.el.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+      this.dropFlights();
     };
-    // встала на место — печенька разворачивается в квадрат обложки плашки и докручивается ровно
-    const unfold = () => {
-      if (!roll || !this.el || this.open) return end();
-      // плашка могла сдвинуться, пока обложка летела (окно ещё меняло размер) — сверяемся с её местом сейчас
-      const wrap = art.parentElement;
-      const base = wrap && wrap.getBoundingClientRect ? wrap.getBoundingClientRect() : null;
-      const now = this.sourceRect();
-      if (base && base.width && now) landed = this.flight(now, base);
-      const m = /matrix\(([^,]+),\s*([^,]+)/.exec(getComputedStyle(roll).transform || '');
-      const ang = m ? (Math.atan2(Number(m[2]), Number(m[1])) * 180) / Math.PI : 0; // печенька всё время медленно катится
-      roll.style.clipPath = 'none'; // обрезает уже сама обложка: она не вращается вместе с печенькой
-      const shape = art.animate([
-        { transform: `${landed} rotate(-90deg)`, clipPath: cookiePolygon(10, 0.05, 120, ang) },
-        { transform: `${landed} rotate(0deg)`, clipPath: squarePolygon(120, 7) }
-      ], { duration: 260, easing: 'cubic-bezier(.3, .7, .2, 1.1)', fill: 'forwards' });
-      shape.finished.then(end, end);
-    };
-    fly.finished.then(unfold, end);
+    fly.finished.then(end, end);
   }
 
   /** Мышь двинулась — показываем кнопки; прячем через 3 секунды, только если включено «Прятать кнопки» */

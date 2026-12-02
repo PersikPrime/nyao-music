@@ -1316,12 +1316,13 @@ private fun ProfileLookCards(model: AppModel, p: org.nyao.music.data.MyProfile, 
                 Text(st.artist, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else Text("Трек, который видят на твоём профиле — как песня на странице.", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = cur
-            if (c != null) Button(onClick = { save(JSONObject().put("statusTrack", Repo.cloud.trackJson(c)), "Профильный трек обновлён") }) {
+            // длинное название сжимает только эту кнопку (с многоточием), «Убрать» всегда в одну строку
+            if (c != null) Button(onClick = { save(JSONObject().put("statusTrack", Repo.cloud.trackJson(c)), "Профильный трек обновлён") }, modifier = Modifier.weight(1f, fill = false)) {
                 Text("Поставить «${c.title}»", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (st != null) androidx.compose.material3.OutlinedButton(onClick = { save(JSONObject().put("statusTrack", JSONObject.NULL), null) }) { Text("Убрать") }
+            if (st != null) androidx.compose.material3.OutlinedButton(onClick = { save(JSONObject().put("statusTrack", JSONObject.NULL), null) }) { Text("Убрать", maxLines = 1, softWrap = false) }
         }
     }
 }
