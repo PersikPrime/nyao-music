@@ -44,3 +44,28 @@ test('browser login checks state and PKCE, rotates refresh once, and uses offici
   oauth.clear();
   assert.equal(provider.loggedIn, false);
 });
+
+test('сбой SoundCloud переводит на резервный вход окном, отмена — нет; отказ в обновлении снимает сессию', async () => {
+  assert.equal(SoundCloudOAuth.isOutage(Object.assign(new Error('SoundCloud /me: HTTP 500'), { status: 500 })), true);
+  assert.equal(SoundCloudOAuth.isOutage(Object.assign(new Error('x'), { status: 401 })), true);
+  assert.equal(SoundCloudOAuth.isOutage(Object.assign(new Error('Сервер авторизации SoundCloud: HTTP 502'), { status: 502, broker: true })), true);
+  assert.equal(SoundCloudOAuth.isOutage(new Error('Вход в SoundCloud отменён')), false);
+  assert.equal(SoundCloudOAuth.isOutage(Object.assign(new Error('x'), { status: 404 })), false);
+
+  const store = new Map();
+  store.set('scOAuth', { access: 'a', refresh: 'r', expires: Date.now() - 1000, account: { uid: '1', name: 'n' } });
+  let configAsked = 0;
+  const oauth = new SoundCloudOAuth({ store, base: 'https://broker.test', open: async () => {}, fetchFn: async (input) => {
+    if (String(input).endsWith('/config')) { configAsked++; return Response.json({ clientId: 'client' }); }
+    return new Response('{"error":"invalid_grant"}', { status: 400 });
+  } });
+  await assert.rejects(oauth.access(), /заново/);
+  assert.equal(oauth.tokens, null);
+  assert.equal(store.get('scOAuth'), null);
+  assert.equal(oauth.broken, true);
+  // сутки после сбоя новый вход не предлагается — сразу резервный
+  assert.equal(await oauth.available(), false);
+  assert.equal(configAsked, 0);
+  store.set('scOAuthBroken', { at: Date.now() - 25 * 3600_000 });
+  assert.equal(await oauth.available(), true);
+});

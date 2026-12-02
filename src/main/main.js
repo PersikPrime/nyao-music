@@ -1336,10 +1336,18 @@ function registerIpc() {
       // Новый вход через OAuth-приложение SoundCloud, если оно настроено на сервере Nyao;
       // иначе — прежний вход окном сайта, чтобы SoundCloud не пропадал до настройки секретов.
       if (await scOAuth.available()) {
-        const account = await scOAuth.login();
-        sc.setToken(null);
-        secrets.set('scToken', null);
-        return account;
+        try {
+          const account = await scOAuth.login();
+          sc.setToken(null);
+          secrets.set('scToken', null);
+          return account;
+        } catch (e) {
+          // отмена — это решение человека; сбой SoundCloud или сервера — переходим к резервному входу окном
+          if (!SoundCloudOAuth.isOutage(e)) throw e;
+          console.warn('[sc-oauth] новый вход не удался, резервный вход окном:', e.message);
+          scOAuth.markBroken(e);
+          scOAuth.clear();
+        }
       }
       const token = await loginSoundCloud(win);
       scOAuth.clear();

@@ -11,11 +11,28 @@ export class SoundCloudOAuth {
       method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : {},
       body: body && JSON.stringify(body), signal: AbortSignal.timeout(20000)
     });
-    if (!response.ok) throw new Error('Сервер авторизации SoundCloud: HTTP ' + response.status);
+    if (!response.ok) throw Object.assign(new Error('Сервер авторизации SoundCloud: HTTP ' + response.status), { status: response.status, broker: true });
     return response.json();
+  }
+  /**
+   * Сбой нового входа на стороне SoundCloud или сервера (не отмена пользователем): после такого
+   * сутки сразу идём прежним входом окном, чтобы не гонять человека через браузер впустую.
+   */
+  static isOutage(e) {
+    if (!e || /отмен/i.test(e.message || '')) return false;
+    if (e.broker) return true;
+    return typeof e.status === 'number' ? (e.status >= 500 || e.status === 401 || e.status === 403) : false;
+  }
+  markBroken(e) {
+    this.store.set('scOAuthBroken', { at: Date.now(), reason: String(e?.message || e).slice(0, 200) });
+  }
+  get broken() {
+    const b = this.store.get('scOAuthBroken');
+    return !!(b && Date.now() - b.at < 24 * 3600_000);
   }
   /** Настроено ли OAuth-приложение на сервере. Сеть или сервер недоступны — false: тогда вход старым окном */
   async available() {
+    if (this.broken) return false;
     try {
       const { clientId } = await this.broker('config');
       return !!clientId;
@@ -85,6 +102,16 @@ export class SoundCloudOAuth {
         if (this.tokens !== current) throw new Error('Сменился аккаунт SoundCloud');
         this.save(data, current.account);
         return this.tokens.access;
+      }, e => {
+        // SoundCloud отказал в обновлении (приложение отключили, сессию отозвали) — выходим из нового входа,
+        // чтобы SoundCloud в Nyao показался невошедшим и следующий вход пошёл прежним окном
+        if (e.broker && e.status >= 400 && e.status < 500 && this.tokens === current) {
+          this.markBroken(e);
+          this.store.set('scOAuth', null);
+          this.tokens = null;
+          e.message = 'SoundCloud завершил сессию — войди в SoundCloud заново';
+        }
+        throw e;
       }).finally(() => { this.refreshing = null; });
     return this.refreshing;
   }

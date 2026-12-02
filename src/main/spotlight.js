@@ -337,9 +337,19 @@ export class Spotlight {
     if (type === 'skip' || type === 'trackFinished') e.seconds = Math.round(seconds || 0);
     if (track.duration) e.duration = Math.round(track.duration);
     this.journalWrites = (this.journalWrites || 0) + 1;
-    fs.promises.appendFile(this.journalFile, JSON.stringify(e) + '\n')
-      .then(() => { if (this.journalWrites % 200 === 0) return this.trimJournal(); })
+    const n = this.journalWrites;
+    this.append(this.journalFile, JSON.stringify(e) + '\n', () => { if (n % 200 === 0) return this.trimJournal(); });
+  }
+  /**
+   * Дописать строку в файл строго по очереди: параллельные appendFile могли лечь в другом порядке
+   * («скип» раньше «старта» в журнале волны), а обрезка журнала — затереть свежую строку.
+   */
+  append(file, text, after = null) {
+    this.writes = (this.writes || Promise.resolve())
+      .then(() => fs.promises.appendFile(file, text))
+      .then(() => after && after())
       .catch(() => {});
+    return this.writes;
   }
   /** Не даём файлу расти бесконечно: держим последние ~100 тысяч событий (это годы прослушиваний) */
   async trimJournal() {
@@ -385,7 +395,7 @@ export class Spotlight {
       if (p.rank) st.ranks = [...st.ranks.slice(-199), p.rank];
     }
     const line = JSON.stringify({ at: Date.now(), model: MODEL, known: !!p.id, rank: p.rank || null, skipped, reason: p.reason, source: p.source });
-    fs.promises.appendFile(this.logFile, line + '\n').catch(() => {});
+    this.append(this.logFile, line + '\n');
   }
 }
 function median(a) { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }
