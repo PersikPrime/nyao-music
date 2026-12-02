@@ -91,8 +91,27 @@ export class SoundCloudOAuth {
   async api(path, method = 'GET', token) {
     const url = new URL(path, 'https://api.soundcloud.com');
     if (url.origin !== 'https://api.soundcloud.com') throw new Error('Некорректный адрес API SoundCloud');
-    const response = await this.fetchFn(url, { method, redirect: 'error', headers: { Authorization: 'OAuth ' + (token || await this.access()) }, signal: AbortSignal.timeout(15000) });
-    if (!response.ok) throw Object.assign(new Error('SoundCloud: HTTP ' + response.status), { status: response.status });
-    return method === 'GET' ? response.json() : null;
+    const send = async () => this.fetchFn(url, {
+      method, redirect: 'error', signal: AbortSignal.timeout(15000),
+      // Accept — как во всех примерах документации SoundCloud
+      headers: { Authorization: 'OAuth ' + (token || await this.access()), Accept: 'application/json; charset=utf-8' }
+    });
+    let response = await send();
+    // 5xx у SoundCloud бывает разовым: чтение повторяем один раз
+    if (response.status >= 500 && method === 'GET') {
+      await new Promise((r) => setTimeout(r, 700));
+      response = await send();
+    }
+    if (!response.ok) {
+      // в ошибке — какой адрес упал и что ответил SoundCloud (без токенов: заголовки не пишем)
+      let detail = '';
+      try { detail = (await response.text()).replace(/\s+/g, ' ').trim().slice(0, 160); } catch {}
+      const message = `SoundCloud ${url.pathname}: HTTP ${response.status}${detail ? ' — ' + detail : ''}`;
+      console.warn('[sc-oauth]', method, message);
+      throw Object.assign(new Error(message), { status: response.status });
+    }
+    if (method !== 'GET') return null;
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
   }
 }
