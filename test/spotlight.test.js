@@ -48,8 +48,10 @@ test('spotlight: тень считает скипы в топе модели и 
   assert.equal(st.inTop.skipped, 0);
   assert.equal(st.unknown, 1);
   assert.equal(st.medianRank, 1);
-  await new Promise(r => setTimeout(r, 50));
-  assert.equal(fs.readFileSync(path.join(tmp, 'spotlight-shadow.jsonl'), 'utf8').trim().split('\n').length, 2);
+  // журналы пишутся на диск асинхронно: ждём, пока допишутся (на медленном раннере CI 50 мс не хватало)
+  const lines = (f) => { try { return fs.readFileSync(path.join(tmp, f), 'utf8').trim().split('\n').filter(Boolean).length; } catch { return 0; } };
+  for (let t0 = Date.now(); (lines('spotlight-shadow.jsonl') < 2 || lines('wave-journal.jsonl') < 4) && Date.now() - t0 < 2000;) await new Promise(r => setTimeout(r, 20));
+  assert.equal(lines('spotlight-shadow.jsonl'), 2);
   const journal = fs.readFileSync(path.join(tmp, 'wave-journal.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
   assert.deepEqual(journal.map(e => e.type), ['trackStarted', 'trackFinished', 'trackStarted', 'skip']);
   assert.equal(journal[3].seconds, 5);
