@@ -30,11 +30,11 @@
 .rw-brand { position: absolute; z-index: 5; left: var(--pad); bottom: calc(var(--pad) * .45); font-size: 11px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; opacity: .55; }
 .rw[data-scene="intro"] .rw-brand, .rw[data-scene="final"] .rw-brand { opacity: 0; }
 /* типографика */
-.rw-k { font-size: clamp(12px, 1.6vmin, 15px); font-weight: 600; letter-spacing: .18em; text-transform: uppercase; }
+.rw-k { font-size: clamp(12px, 1.7vmin, 16px); font-weight: 600; letter-spacing: .18em; text-transform: uppercase; }
 .rw-d { font-family: Unbounded, sans-serif; font-weight: 700; letter-spacing: -.035em; line-height: .92; white-space: nowrap; }
 .rw-d .ln { display: block; overflow: clip; overflow-clip-margin: .16em; }
 .rw-d .ln > span { display: inline-block; vertical-align: top; will-change: transform; }
-.rw-t { font-size: clamp(14px, 2vmin, 19px); line-height: 1.45; font-weight: 500; max-width: 34em; }
+.rw-t { font-size: clamp(15px, 2.15vmin, 21px); line-height: 1.42; font-weight: 500; max-width: 32em; }
 .rw-reg { display: inline-block; } /* позиция — от .rw-a (absolute); ghost позиционируется относительно него */
 .rw-reg > .rw-ghost { position: absolute; left: 0; top: 0; color: var(--pink); mix-blend-mode: multiply; pointer-events: none; }
 .rw-scene.ink .rw-reg > .rw-ghost { mix-blend-mode: screen; }
@@ -51,9 +51,9 @@
 .rw-duo .rw-init { position: absolute; inset: 0; display: grid; place-items: center; font-family: Unbounded, sans-serif; font-weight: 700; font-size: 46cqmin; color: var(--ink); }
 .rw-rule { position: absolute; height: 1px; background: currentColor; opacity: .45; transform-origin: left; }
 .rw-row { display: flex; align-items: baseline; gap: .9em; white-space: nowrap; min-width: 0; }
-.rw-row em { font-style: normal; font-variant-numeric: tabular-nums; opacity: .55; min-width: 1.4em; }
+.rw-row em { font-style: normal; font-variant-numeric: tabular-nums; opacity: .7; min-width: 1.4em; font-weight: 600; }
 .rw-row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.rw-row small { margin-left: auto; padding-left: 1em; font-variant-numeric: tabular-nums; opacity: .7; }
+.rw-row small { margin-left: auto; padding-left: 1em; font-variant-numeric: tabular-nums; opacity: .85; font-weight: 600; }
 .rw-strip { height: clamp(28px, 4.8vmin, 50px); display: flex; align-items: center; }
 .rw-strip > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); transform-origin: left; }
 .rw-strip > span { position: relative; z-index: 1; padding: 0 .8em; color: var(--paper); font-weight: 600; font-size: clamp(12px, 1.7vmin, 16px); }

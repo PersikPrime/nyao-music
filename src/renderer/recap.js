@@ -70,14 +70,19 @@ export function sceneList(d) {
 
 // ---------- таймлайн с детерминированной перемоткой ----------
 export class Timeline {
-  constructor() { this.tw = []; this.dur = 0; this.st = new Map(); }
+  constructor() { this.tw = []; this.dur = 0; this.st = new Map(); this.loops = []; }
+  /** Поддерживающее движение после раскрытия: f(сек с момента from) задаёт idle-поля (ix, iy, ir, is) — без накопления */
+  loop(from, f) { this.loops.push({ from, f }); return this; }
   /** f(p) на отрезке [at, at+dur] с кривой ease; вызывается при каждом seek — состояние зависит только от t */
   add(at, dur, f, ease = E.outExpo) { this.tw.push({ at, dur, f, ease }); this.dur = Math.max(this.dur, at + dur); return this; }
-  s(node) { let v = this.st.get(node); if (!v) { v = { x: 0, y: 0, s: 1, r: 0, o: 1, clip: null }; this.st.set(node, v); } return v; }
+  s(node) { let v = this.st.get(node); if (!v) { v = { x: 0, y: 0, s: 1, r: 0, o: 1, clip: null, ix: 0, iy: 0, ir: 0, is: 1 }; this.st.set(node, v); } return v; }
   seek(t) {
     for (const w of this.tw) w.f(w.ease(w.dur > 0 ? clamp((t - w.at) / w.dur) : t >= w.at ? 1 : 0));
+    for (const [, v] of this.st) { v.ix = 0; v.iy = 0; v.ir = 0; v.is = 1; }
+    // петли вступают мягко: первые 1,2 с амплитуда растёт от нуля, чтобы не было рывка после раскрытия
+    for (const l of this.loops) { const e = t - l.from; if (e > 0) l.f(e, E.inOutCubic(clamp(e / 1.2))); }
     for (const [node, v] of this.st) {
-      node.style.transform = `translate3d(${v.x.toFixed(2)}px,${v.y.toFixed(2)}px,0) rotate(${v.r.toFixed(2)}deg) scale(${v.s.toFixed(4)})`;
+      node.style.transform = `translate3d(${(v.x + v.ix).toFixed(2)}px,${(v.y + v.iy).toFixed(2)}px,0) rotate(${(v.r + v.ir).toFixed(2)}deg) scale(${(v.s * v.is).toFixed(4)})`;
       node.style.opacity = v.o.toFixed(3);
       if (v.clip != null) node.style.clipPath = v.clip;
     }
@@ -162,6 +167,8 @@ class Print {
     let acc = 0;
     this.bands = src.map(([k, m]) => { acc += m / tot; return { to: acc, color: (SRC[k] || [k, C.lav])[1] }; });
     if (!this.bands.length) this.bands = [{ to: 1, color: C.lav }];
+    // брызги краски при «ударе пресса» в финале — детерминированы от того же зерна
+    this.specks = Array.from({ length: 70 }, () => ({ a: r() * Math.PI * 2, d: 1.02 + r() * 0.32, s: 0.004 + r() * 0.012, c: r() }));
   }
   /** часовой профиль по углу (0 — полночь сверху), сглаженный */
   hourAt(a) {
@@ -171,9 +178,26 @@ class Print {
   }
   bandColor(f) { for (const b of this.bands) if (f <= b.to + 1e-6) return b.color; return this.bands[this.bands.length - 1].color; }
   draw(g, p) {
+    // розовая форма печатается первой и со сдвигом — как вторая плашка ризографа
+    if (p.ghostA > 0.005) this.drawRings(g, { ...p, x: p.x + (p.gx || 0), y: p.y + (p.gy || 0), alpha: p.alpha * p.ghostA, mono: C.pink, spokes: 0, line: 0 });
+    this.drawRings(g, p);
+    if (p.specks > 0 && p.specks < 1) {
+      g.save();
+      g.globalCompositeOperation = p.surface === 'paper' ? 'multiply' : 'screen';
+      for (const sp of this.specks) {
+        const k = E.outCubic(p.specks);
+        const rr = p.R * (1 + (sp.d - 1) * k);
+        g.globalAlpha = p.alpha * (1 - p.specks) * 0.9;
+        g.fillStyle = sp.c < 0.55 ? C.pink : sp.c < 0.8 ? C.ink : C.sun;
+        g.beginPath(); g.arc(p.x + Math.cos(sp.a) * rr, p.y + Math.sin(sp.a) * rr, p.R * sp.s, 0, Math.PI * 2); g.fill();
+      }
+      g.restore();
+    }
+  }
+  drawRings(g, p) {
     const { x, y, R } = p;
     if (p.alpha <= 0.005 || R < 2) return;
-    const base = p.surface === 'paper' ? C.ink : C.paper;
+    const base = p.mono || (p.surface === 'paper' ? C.ink : C.paper);
     g.save();
     g.globalCompositeOperation = p.surface === 'paper' ? 'multiply' : 'screen';
     g.lineCap = 'round';
@@ -207,7 +231,7 @@ class Print {
         const w = i / (N - 1);
         const rr = R * (0.16 + 0.84 * w);
         const nz = this.noise[i];
-        const ci = clamp((p.colorize * (N + 4) - i) / 4);
+        const ci = p.mono ? 0 : clamp((p.colorize * (N + 4) - i) / 4);
         g.strokeStyle = ci > 0 && i < N - 1 ? mixc(base, this.bandColor((i + 0.5) / (N - 1)), ci) : base;
         g.globalAlpha = p.alpha * dim * (0.55 + 0.45 * w);
         g.lineWidth = Math.max(1, R * (0.009 + 0.006 * w)) * (1 + ci * 0.6);
@@ -215,7 +239,10 @@ class Print {
         const end = Math.max(2, Math.round(M * q));
         for (let j = 0; j <= end; j++) {
           const a = (j / M) * Math.PI * 2;
-          const def = (this.hourAt(a) - 0.45) * 0.24 * (0.3 + 0.7 * w) + 0.018 * nz.a * Math.sin(nz.k * a + nz.ph) + p.pulse * 0.06 * Math.sin(3 * a + p.time * 2 + i * 0.35);
+          // форма — часы прослушивания; дыхание и музыка только чуть шевелят линию, не меняя рисунок
+          const def = (this.hourAt(a) - 0.45) * 0.24 * (0.3 + 0.7 * w) + 0.018 * nz.a * Math.sin(nz.k * a + nz.ph)
+            + (p.breath || 0) * 0.011 * Math.sin(2 * a + p.time * 0.9 + i * 0.28)
+            + p.pulse * 0.07 * Math.sin(3 * a + p.time * 2.2 + i * 0.35);
           const ang = a - Math.PI / 2 + p.rot;
           const rad = rr * (1 + def);
           const px = x + Math.cos(ang) * rad, py = y + Math.sin(ang) * rad;
@@ -233,7 +260,8 @@ class Print {
         const grow = E.outCubic(clamp((p.spokes * 26 - h) / 2));
         if (grow <= 0) continue;
         const ang = -Math.PI / 2 + (h / 24) * Math.PI * 2 + p.rot + Math.PI / 24;
-        const len = R * 0.8 * Math.max(0.05, this.h[h]) * grow;
+        const beat = h === this.peak ? 1 + (p.peakPulse || 0) * 0.06 * (0.5 + 0.5 * Math.sin(p.time * 2.6)) + p.pulse * 0.08 : 1 + p.pulse * 0.03 * Math.sin(p.time * 3 + h);
+        const len = R * 0.8 * Math.max(0.05, this.h[h]) * grow * beat;
         g.strokeStyle = h === this.peak ? C.pink : base;
         g.lineWidth = Math.max(3, R * 0.055);
         g.beginPath();
@@ -264,6 +292,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
   let data = null, print = null, scenes = [], idx = 0, t = 0, playing = true, raf = 0, last = 0;
   let cur = null, prevPose = null, bgLayers = [], held = false, scrub = false, frame = 0, tap = null, level = 0, down = null, ro = null;
   let W = 0, H = 0;
+  const par = { x: 0, y: 0, tx: 0, ty: 0 };
   const reduce = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pad = () => Math.round(Math.max(20, Math.min(64, Math.min(W, H) * 0.042)));
   const topY = () => Math.max(pad() * 1.6, 54);
@@ -289,6 +318,52 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
     r.spans.forEach((s, i) => tl.add(t0 + i * gap, dur, (p) => { const v = tl.s(s); v.y = (1 - p) * r.size * 1.3; v.o = p > 0 ? 1 : 0; }, ease));
     tl.add(t0 - 0.05, dur + 0.5, (p) => { const v = tl.s(r.ghost); v.x = lerp(r.size * dx, 2, p); v.y = lerp(r.size * dy, -1, p); v.o = clamp(p * 4); }, E.outQuart);
   }
+  /** Розовая форма без «съезда»: проявляется в конце и остаётся с лёгким сдвигом */
+  function ghostLate(tl, r, t0, dx = 2, dy = -1) { tl.add(t0, 0.5, (p) => { const v = tl.s(r.ghost); v.o = p; v.x = dx; v.y = dy; }, E.outCubic); }
+  /** Протяжка листа: каждая строка печатается слева направо, валик чуть тянет её за собой */
+  function revealFeed(tl, r, t0, { gap = 0.16, dur = 1.1 } = {}) {
+    r.spans.forEach((sp, i) => tl.add(t0 + i * gap, dur, (p) => { const v = tl.s(sp); v.o = p > 0 ? 1 : 0; v.clip = `inset(-0.2em ${((1 - p) * 100).toFixed(2)}% -0.25em 0)`; v.x = (1 - p) * -r.size * 0.12; }, E.outQuart));
+    ghostLate(tl, r, t0 + dur + gap * r.spans.length);
+  }
+  /** Рассыпанный набор: литеры прилетают из своих мест и встают в строку (место — от зерна, кадры повторяемы) */
+  function revealScatter(tl, r, t0, seed) {
+    const rnd = rng(seed);
+    r.spans.forEach((sp) => {
+      const text = sp.textContent;
+      sp.textContent = '';
+      [...text].forEach((ch, j) => {
+        const c = el('span', '', sp, ch === ' ' ? NB : esc(ch));
+        c.style.display = 'inline-block';
+        const dx = (rnd() - 0.5) * r.size * 2.4, dy = (rnd() - 0.6) * r.size * 1.6, dr = (rnd() - 0.5) * 70;
+        tl.add(t0 + j * 0.035 + rnd() * 0.2, 1.05, (p) => { const v = tl.s(c); v.o = clamp(p * 3); v.x = dx * (1 - p); v.y = dy * (1 - p); v.r = dr * (1 - p); }, E.outQuart);
+      });
+    });
+    ghostLate(tl, r, t0 + 1.6, -2, 1.5);
+  }
+  /** Строки с разных сторон: нечётные слева, чётные справа — набор «сходится» к центру листа */
+  function revealSlide(tl, r, t0) {
+    r.spans.forEach((sp, i) => tl.add(t0 + i * 0.14, 1.15, (p) => { const v = tl.s(sp); v.o = p > 0 ? 1 : 0; v.x = (1 - p) * (i % 2 ? 1 : -1) * W * 0.45; }, E.outExpo));
+    ghostLate(tl, r, t0 + 1.2 + r.spans.length * 0.14);
+  }
+  /** Ракель: краска продавливается через сетку сверху вниз одним проходом по всему заголовку */
+  function revealSqueegee(tl, r, t0, dur = 1.1) {
+    r.spans.forEach((sp) => tl.s(sp));
+    tl.add(t0, dur, (p) => { const v = tl.s(r.box); v.clip = `inset(-0.2em -0.2em ${((1 - p) * 100).toFixed(2)}% -0.2em)`; v.o = p > 0 ? 1 : 0; }, E.inOutCubic);
+    tl.add(t0, dur + 0.3, (p) => { const v = tl.s(r.ghost); v.o = clamp(p * 2); v.x = 2; v.y = lerp(-r.size * 0.12, -1, p); }, E.outQuart);
+  }
+  /** Буквы-штампы: каждая литера прижимается с лёгким дотягом */
+  function revealStamp(tl, node, t0) {
+    const text = node.textContent;
+    node.textContent = '';
+    [...text].forEach((ch, j) => {
+      const c = el('span', '', node, ch === ' ' ? NB : esc(ch));
+      c.style.display = 'inline-block';
+      tl.add(t0 + j * 0.06, 0.42, (p) => { const v = tl.s(c); v.o = clamp(p * 4); v.s = lerp(1.6, 1, p); v.y = (1 - p) * -10; }, E.stamp);
+    });
+  }
+  /** Фон: розовая форма живёт — чуть «плавает», как несовмещение на тираже */
+  function idleGhost(tl, r, from) { tl.loop(from, (e, k) => { const v = tl.s(r.ghost); v.ix = Math.sin(e * 1.1) * 1.6 * k; v.iy = Math.cos(e * 0.9) * 1.2 * k; }); }
+  function idleFloat(tl, node, from, amp = 3, rot = 0, ph = 0) { tl.loop(from, (e, k) => { const v = tl.s(node); v.iy = Math.sin(e * 0.75 + ph) * amp * k; v.ir = Math.sin(e * 0.55 + ph) * rot * k; }); }
   function fadeUp(tl, node, t0, dur = 0.7, dist = 14) { tl.add(t0, dur, (p) => { const v = tl.s(node); v.o = p; v.y = (1 - p) * dist; }, E.outCubic); }
   function odometer(parent, n, size) {
     const box = el('div', 'rw-a rw-num', parent);
@@ -339,6 +414,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         tl.add(0.15, 0.8, (p) => { tl.s(k).o = p; tl.s(k2).o = p; }, E.outCubic);
         regIn(tl, title, 2.7, { gap: 0.14, dur: 1.2 });
         fadeUp(tl, sub, 3.5, 0.9, 18);
+        idleGhost(tl, title, 4.4);
         return { read: 4.4 };
       },
       pose(tt) {
@@ -366,7 +442,9 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         const note = at(el('div', 'rw-a rw-t', sc, esc(line)), P, ny + size * 1.04 + size * 0.34 + 18, Math.min(520, W - P * 2));
         tl.add(0.55, 0.6, (p) => { tl.s(k).o = p; }, E.outCubic);
         roll(tl, od, 0.75);
-        tl.add(1.95, 0.9, (p) => { const v = tl.s(unit); v.o = p; v.x = (1 - p) * -30; }, E.outExpo);
+        tl.s(unit);
+        revealStamp(tl, unit, 1.95);
+        idleFloat(tl, od.box, 4.4, 2.5);
         fadeUp(tl, note, 2.6, 0.8);
         // месяцы печатаются полосами, как лист через валик
         const ms = (data.months || []).filter((m) => m.month >= SEASON_FROM);
@@ -389,7 +467,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
             tl.add(2.9 + i * 0.16, 0.9, (p) => { const v = tl.s(strip); v.clip = `inset(0 ${((1 - p) * 100).toFixed(2)}% 0 0)`; v.o = p > 0 ? 1 : 0; }, E.outQuart);
           });
         }
-        return { read: 3.8 };
+        return { read: 4.2 };
       },
       pose(tt) {
         const P = pad();
@@ -425,10 +503,11 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         tl.add(0.35, 1.4, (p) => { tl.s(cover).clip = p >= 1 ? 'none' : cookie(p * 1.5); }, E.inOutCubic);
         tl.add(0.35, 7, (p) => { tl.s(cover).s = 1.07 - 0.07 * p; }, E.outCubic);
         tl.add(1.3, 0.6, (p) => { tl.s(k).o = p; }, E.outCubic);
-        regIn(tl, title, 1.45, { dx: 0.06, dy: -0.04 });
-        fadeUp(tl, art, 2, 0.7, 12);
+        revealFeed(tl, title, 1.45);
+        fadeUp(tl, art, 2.1, 0.7, 12);
         tl.add(2.5, 0.42, (p) => { const v = tl.s(stamp); v.o = clamp(p * 4); v.s = lerp(1.6, 1, p); v.r = lerp(-18, -7, p); }, E.stamp);
-        return { read: 3 };
+        idleFloat(tl, stamp, 3.2, 2, 2.2);
+        return { read: 3.2 };
       },
       pose(tt) {
         const c = this._c || { x: W / 2, y: H / 2, r: 200 };
@@ -451,7 +530,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         this._c = { x: ccx + cs / 2, y: ccy + cs / 2, r: cs };
         const nameW = tall ? W - P * 2 : ccx + cs / 2 - cs * 0.74 - P - 16;
         const rest0 = data.topArtists.slice(1, 5).length;
-        const zoneTop = top + 40, zoneBottom = tall ? ccy - 24 : H - P * 1.8 - rest0 * 32 - 30;
+        const zoneTop = top + 40, zoneBottom = tall ? ccy - 24 : H - P * 1.8 - rest0 * 38 - 30;
         const fit = fitLines(a.name.toUpperCase(), nameW, Math.min(zoneBottom - zoneTop, tall ? H * 0.3 : H * 0.5), { max: tall ? 130 : 260, maxLines: 3 });
         const name = reg(sc, fit.size, fit.lines);
         const nameH = fit.lines.length * fit.size * 0.94;
@@ -464,9 +543,9 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         const stamp = at(el('div', 'rw-a rw-stamp', sc, `<div style="line-height:1.1"><div style="font-size:${Math.round(ss * 0.22)}px;font-family:Unbounded,sans-serif">${num(m)}</div><div style="font-size:${Math.round(ss * 0.1)}px">${pl(m, 'минута', 'минуты', 'минут')}<br>вместе</div></div>`), ccx + cs * 0.66 - ss / 2, ccy - ss * 0.3, ss, ss);
         stamp.style.background = C.paper; stamp.style.zIndex = 3;
         const rest = data.topArtists.slice(1, 5);
-        const listY = tall ? zoneTop + nameH + 24 : H - P * 1.8 - rest.length * 32;
-        const list = at(el('div', 'rw-a', sc), P, listY, tall ? W * 0.48 : Math.min(440, W * 0.36));
-        list.style.fontSize = 'clamp(14px, 2vmin, 19px)';
+        const listY = tall ? zoneTop + nameH + 24 : H - P * 1.8 - rest.length * 38;
+        const list = at(el('div', 'rw-a', sc), P, listY, tall ? W - P * 2 : Math.min(440, W * 0.36));
+        list.style.fontSize = 'clamp(15px, 2.3vmin, 21px)';
         const rows = rest.map((x, i) => el('div', 'rw-row', list, `<em>${i + 2}</em><b>${esc(x.name)}</b><small>${num(x.minutes)} мин</small>`));
         rows.forEach((r) => { r.style.padding = '5px 0'; });
         // подготовка: подзаголовок и пауза; событие: тяжёлый набор имени с предвосхищением
@@ -476,7 +555,9 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         tl.add(2.3, 40, (p) => { tl.s(cookie).r = p * 40 * 4; }, (p) => p);
         tl.add(3.3, 0.45, (p) => { const v = tl.s(stamp); v.o = clamp(p * 4); v.s = lerp(1.7, 1, p); v.r = lerp(14, -8, p); }, E.stamp);
         rows.forEach((r, i) => tl.add(3.5 + i * 0.09, 0.7, (p) => { const v = tl.s(r); v.o = p; v.x = (1 - p) * 24; }, E.outCubic));
-        return { read: 4.2 };
+        idleGhost(tl, name, 4.3);
+        idleFloat(tl, stamp, 4.3, 2.5, 2.5, 1);
+        return { read: 4.3 };
       },
       pose(tt) {
         const c = this._c || { x: W / 2, y: H / 2, r: 300 };
@@ -503,15 +584,15 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
           return { c, rot: (r() - 0.5) * 16, dx: (r() - 0.5) * cs * 0.24, dy: (r() - 0.5) * cs * 0.18, topmost: i === list.length - 1 };
         });
         const tw = tall ? W - P * 2 : W - P * 2 - cs * 1.55;
-        const listTop = H - P * 1.8 - (list.length - 1) * 32;
+        const listTop = H - P * 1.8 - (list.length - 1) * 38;
         const fit = fitLines(tp.title, tw, tall ? H * 0.24 : H * 0.36, { max: tall ? 96 : 170, maxLines: 4 });
         const tH = fit.lines.length * fit.size * 0.94 + 50;
         const ty = tall ? py + cs * 1.22 : Math.max(top + 40, top + 40 + (listTop - 40 - top - 40 - tH) * 0.42);
         const title = reg(sc, fit.size, fit.lines);
         at(title.box, P - fit.size * 0.03, ty);
         const meta = at(el('div', 'rw-a rw-t', sc, `${esc(tp.artist)} · <b style="color:${C.sun}">${num(tp.plays)} ${pl(tp.plays, 'раз', 'раза', 'раз')}</b>`), P, ty + fit.lines.length * fit.size * 0.94 + 16, tw);
-        const ix = at(el('div', 'rw-a', sc), P, H - P * 1.8 - (list.length - 1) * 32, Math.min(500, tw));
-        ix.style.fontSize = 'clamp(14px, 1.9vmin, 18px)';
+        const ix = at(el('div', 'rw-a', sc), P, H - P * 1.8 - (list.length - 1) * 38, Math.min(500, tw));
+        ix.style.fontSize = 'clamp(15px, 2.2vmin, 20px)';
         const rows = list.slice(1).map((x, i) => el('div', 'rw-row', ix, `<em>${i + 2}</em><b>${esc(x.title)} — ${esc(x.artist)}</b><small>${num(x.plays)}</small>`));
         rows.forEach((rw) => { rw.style.padding = '5px 0'; });
         tl.add(0.5, 0.6, (p) => { tl.s(k).o = p; }, E.outCubic);
@@ -523,10 +604,11 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
           v.o = p > 0 ? 1 : 0;
         }, E.outQuart));
         pile.forEach((o, i) => tl.add(0.55 + i * 0.15, 1.2, (p) => { tl.s(o.c).r = lerp(30, o.topmost ? -3 : o.rot, p); }, E.stamp));
-        regIn(tl, title, 1.65, { dx: -0.08, dy: 0.04 });
-        fadeUp(tl, meta, 2.3, 0.7, 12);
-        rows.forEach((rw, i) => tl.add(2.6 + i * 0.09, 0.7, (p) => { const v = tl.s(rw); v.o = p; v.x = (1 - p) * 24; }, E.outCubic));
-        return { read: 3.4 };
+        revealScatter(tl, title, 1.5, hashStr(tp.title));
+        fadeUp(tl, meta, 2.5, 0.7, 12);
+        pile.forEach((o, i) => idleFloat(tl, o.c, 3.6, o.topmost ? 5 : 2.5, o.topmost ? 1.4 : 0.8, i * 0.9));
+        rows.forEach((rw, i) => tl.add(2.8 + i * 0.09, 0.7, (p) => { const v = tl.s(rw); v.o = p; v.x = (1 - p) * 24; }, E.outCubic));
+        return { read: 3.7 };
       },
       pose(tt) {
         const m = Math.min(W, H);
@@ -555,13 +637,13 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         });
         tl.add(0.5, 0.6, (p) => { tl.s(k).o = p; }, E.outCubic);
         labels.forEach((lb, i) => tl.add(0.8 + i * 0.55, 0.5, (p) => { tl.s(lb).o = p; }, E.outCubic));
-        regIn(tl, title, 2.7);
-        fadeUp(tl, note, 3.4, 0.7, 12);
-        return { read: 4.1 };
+        revealSlide(tl, title, 2.6);
+        fadeUp(tl, note, 3.5, 0.7, 12);
+        return { read: 4.2 };
       },
       pose(tt) {
         const tall = isTall(), m = Math.min(W, H);
-        return { ...still, x: tall ? W * 0.5 : W * 0.73, y: tall ? H * 0.34 : H * 0.53, R: m * (tall ? 0.29 : 0.31), spokes: seg(tt, 0.6, 2.2) };
+        return { ...still, x: tall ? W * 0.5 : W * 0.73, y: tall ? H * 0.34 : H * 0.53, R: m * (tall ? 0.29 : 0.31), spokes: seg(tt, 0.6, 2.2), peakPulse: seg(tt, 3, 1) };
       }
     },
     sources: {
@@ -581,7 +663,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         const by = top + 40 + fit.lines.length * fit.size * 0.94;
         const sub = at(el('div', 'rw-a rw-t', sc, `${share}% всей музыки сезона. Остальное — так:`), P, by + 14, tw);
         const legend = at(el('div', 'rw-a', sc), P, by + 60, Math.min(420, tw));
-        legend.style.fontSize = 'clamp(14px, 2vmin, 18px)';
+        legend.style.fontSize = 'clamp(15px, 2.3vmin, 20px)';
         const rows = entries.map(([key, m]) => el('div', 'rw-row', legend, `<span class="rw-chip" style="--c:${(SRC[key] || [key, C.lav])[1]}"></span><b>${esc((SRC[key] || [key])[0])}</b><small>${Math.round((m / total) * 100)}%</small>`));
         rows.forEach((r) => { r.style.padding = '7px 0'; r.style.borderBottom = '1px solid rgba(239,232,220,.16)'; });
         // серия и дни — набором, без карточек
@@ -593,8 +675,10 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         const f1 = fact(data.longestStreak, `${pl(data.longestStreak, 'день', 'дня', 'дней')} подряд — самая длинная серия`);
         const f2 = fact(data.activeDays, `${pl(data.activeDays, 'день', 'дня', 'дней')} с музыкой за сезон`);
         tl.add(0.5, 0.6, (p) => { tl.s(k).o = p; }, E.outCubic);
-        regIn(tl, title, 0.8);
-        tl.add(1.4, 0.6, (p) => { tl.s(sub).o = p; }, E.outCubic);
+        revealSqueegee(tl, title, 0.75);
+        tl.add(1.5, 0.6, (p) => { tl.s(sub).o = p; }, E.outCubic);
+        idleFloat(tl, f1, 4.4, 2.5, 0, 0);
+        idleFloat(tl, f2, 4.4, 2.5, 0, 1.4);
         rows.forEach((r, i) => tl.add(1.6 + i * 0.22, 0.7, (p) => { const v = tl.s(r); v.o = p; v.x = (1 - p) * 20; }, E.outCubic));
         [f1, f2].forEach((f, i) => tl.add(3 + i * 0.18, 0.9, (p) => { const v = tl.s(f); v.o = p; v.y = (1 - p) * 26; }, E.outExpo));
         return { read: 3.9 };
@@ -644,21 +728,32 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         el('button', `rw-btn${tall ? ' sm' : ''}`, btns, 'Сохранить постер').dataset.rw = 'save';
         el('button', `rw-btn ghost${tall ? ' sm' : ''}`, btns, 'Ещё раз').dataset.rw = 'again';
         el('button', `rw-btn ghost${tall ? ' sm' : ''}`, btns, 'Закрыть').dataset.rw = 'close';
-        tl.add(0.5, 0.6, (p) => { tl.s(k).o = p; }, E.outCubic);
-        roll(tl, od, 0.8);
-        tl.add(1.6, 0.6, (p) => { tl.s(unit).o = p; }, E.outCubic);
+        // сначала только оттиск: текст ждёт удара пресса (2,6 с)
+        const T = 3.1;
+        tl.add(T, 0.6, (p) => { tl.s(k).o = p; }, E.outCubic);
+        roll(tl, od, T + 0.15);
+        tl.s(unit); revealStamp(tl, unit, T + 1.1);
         // строки печатаются по одной: линейка проходит, затем текст
-        rows.forEach((r, i) => tl.add(1.8 + i * 0.14, 0.8, (p) => { const v = tl.s(r); v.clip = `inset(0 ${((1 - p) * 100).toFixed(2)}% 0 0)`; v.o = p > 0 ? 1 : 0; }, E.outQuart));
-        tl.add(2.6, 0.45, (p) => { const v = tl.s(stamp); v.o = clamp(p * 4); v.s = lerp(1.7, 1, p); v.r = lerp(10, -9, p); }, E.stamp);
-        fadeUp(tl, btns, 2.9, 0.7, 12);
-        return { read: 3.5, final: true };
+        rows.forEach((r, i) => tl.add(T + 1.3 + i * 0.14, 0.8, (p) => { const v = tl.s(r); v.clip = `inset(0 ${((1 - p) * 100).toFixed(2)}% 0 0)`; v.o = p > 0 ? 1 : 0; }, E.outQuart));
+        tl.add(2.6, 0.45, (p) => { const v = tl.s(stamp); v.o = clamp(p * 4); v.s = lerp(1.8, 1, p); v.r = lerp(12, -9, p); }, E.stamp);
+        fadeUp(tl, btns, T + 2.1, 0.7, 12);
+        idleFloat(tl, stamp, T + 2.6, 2, 2.5);
+        return { read: T + 2.6, final: true };
       },
       pose(tt) {
         const tall = isTall(), m = Math.min(W, H);
         // оттиск больше листа: режется краем, как настоящий постер
-        if (tall) { const R = W * 0.46; return { ...still, x: W * 0.42, y: topY() + R * 0.72, R, rot: tt * 0.03, colorize: 1 }; }
-        const R = m * 0.52;
-        return { ...still, x: R * 0.56, y: H * 0.54, R, rot: tt * 0.03, colorize: 1 };
+        const R0 = tall ? W * 0.46 : m * 0.52;
+        const x = tall ? W * 0.42 : R0 * 0.56, y = tall ? topY() + R0 * 0.72 : H * 0.54;
+        // кульминация: прежний оттиск снимается к центру, новый печатается кольцо за кольцом сразу в цвете,
+        // затем удар пресса — лёгкий дожим, розовая форма совмещается, по краю разлетаются брызги краски
+        const form = tt < 0.95 ? 1 - E.inOutCubic(seg(tt, 0.05, 0.85)) : E.outQuart(seg(tt, 0.95, 1.55));
+        const press = seg(tt, 2.5, 0.55);
+        const R = R0 * (tt < 2.5 ? lerp(1, 1.045, seg(tt, 1.6, 0.9)) : lerp(1.045, 1, E.stamp(press)));
+        const reg = E.outQuart(seg(tt, 2.5, 1.3));
+        return { ...still, x, y, R, rot: tt * 0.03, form, colorize: form,
+          ghostA: 0.85 * seg(tt, 0.95, 0.5) * (1 - 0.65 * reg), gx: lerp(R0 * 0.06, 2.5, reg), gy: lerp(-R0 * 0.04, -1.5, reg),
+          specks: tt > 2.5 ? seg(tt, 2.5, 1.4) : 0, keep: ['form', 'colorize', 'R'] };
       }
     }
   };
@@ -710,7 +805,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
     const k = reduce() ? 1 : E.inOutCubic(seg(tt, 0, 0.95));
     if (k >= 1) return base;
     const out = { ...base };
-    for (const key of ['x', 'y', 'R', 'alpha', 'rot', 'form', 'colorize', 'spokes']) out[key] = lerp(prevPose[key] ?? base[key], base[key], k);
+    for (const key of ['x', 'y', 'R', 'alpha', 'rot', 'form', 'colorize', 'spokes']) if (!(base.keep && base.keep.includes(key))) out[key] = lerp(prevPose[key] ?? base[key], base[key], k);
     return out;
   }
   function total(c) { return c.final ? Infinity : Math.max(c.tl.dur > 20 ? c.read : c.tl.dur, c.read) + HOLD; }
@@ -722,8 +817,14 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
     if (k >= 1) while (bgLayers.length > 1) bgLayers.shift().remove();
     cur.tl.seek(reduce() ? Math.max(t, cur.read) : t);
     const p = posed(cur, reduce() ? Math.max(t, cur.read) : t);
+    // глубина: оттиск и набор чуть расходятся вслед за курсором
+    const calm = reduce();
+    par.x += ((calm ? 0 : par.tx) - par.x) * 0.06;
+    par.y += ((calm ? 0 : par.ty) - par.y) * 0.06;
+    cur.el.style.translate = `${(par.x * 7).toFixed(2)}px ${(par.y * 5).toFixed(2)}px`;
     g.clearRect(0, 0, W, H);
-    print.draw(g, { ...p, W, surface: cur.def.surface, pulse: reduce() ? 0 : level, time: t });
+    print.draw(g, { ...p, x: p.x - par.x * 16, y: p.y - par.y * 11, R: p.R * (1 + (calm ? 0 : level) * 0.02), W, surface: cur.def.surface,
+      pulse: calm ? 0 : level, breath: calm ? 0 : 1, time: performance.now() / 1000 });
     ui.querySelectorAll('.rw-seg b').forEach((b, i) => { b.style.width = `${i < idx ? 100 : i > idx ? 0 : cur.final ? 100 : clamp(t / total(cur)) * 100}%`; });
   }
   function readLevel() {
@@ -822,6 +923,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
     held = true;
   }
   function onMove(e) {
+    if (root && W) { par.tx = clamp((e.clientX / W) * 2 - 1, -1, 1); par.ty = clamp((e.clientY / H) * 2 - 1, -1, 1); }
     if (!down) return;
     const dx = e.clientX - down.x;
     if (!scrub && Math.abs(dx) > 10) scrub = true;
