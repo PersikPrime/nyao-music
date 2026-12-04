@@ -15,6 +15,7 @@ import { arrangeSearch } from './search.js';
 import { createFriends } from './friends.js';
 import { createQol, startupVolume } from './qol.js';
 import { createUi2 } from './ui2.js';
+import { createRecap } from './recap.js';
 import { handoffPlan, queueSnapshot, REACTIONS, JOIN_BASE, trackLink, profileLink, livePosition, parseRoomCode, roomSyncPlan, queueForTransfer, PERIODS, num, plural as pl, minutesText, periodTitle, statFacts } from './social.js';
 
 const api = window.nyao;
@@ -2081,6 +2082,8 @@ function devCardHtml() {
     group('Приколы', `<div class="hint">Ломают вид и поведение, но приложение остаётся рабочим. Только в этом окне: перезапуск, плашка «Сбросить приколы» или Ctrl+Shift+Backspace — и всё как было.</div>
       <div class="dev-btns">${PRANKS.map(([id, title, hint]) => `<button class="btn ${pranks.has(id) ? 'primary' : ''}" data-action="dev-prank" data-v="${id}" title="${esc(hint)}">${pranks.has(id) ? '✓ ' : ''}${esc(title)}</button>`).join('')}</div>
       ${pranks.active().length ? '<div class="dev-btns"><button class="btn" data-action="dev-prank-reset">Сбросить все приколы</button></div>' : ''}`),
+    group('Итоги Nyao', `<div class="hint">Сторис за сезон (с 8 октября) по твоей истории. Видно только в этом разделе — для всех включим через nAutomator.</div>
+      <div class="dev-btns">${btn('dev-recap', 'Открыть итоги')}</div>`),
     group('Флаги', `<div class="pref-row"><span><b>Новый интерфейс</b><span class="hint">Пробный вид главной, исполнителя, альбома и настроек, плавающий плеер и новый вход (аккаунт или гость). Данные и плеер те же — выключил, и всё как было.</span></span><button class="switch ${ui2.on() ? 'on' : ''}" role="switch" aria-checked="${ui2.on()}" aria-label="Новый интерфейс" data-action="dev-ui2"><span></span></button></div>${ui2.on() ? '<div class="dev-btns"><button class="btn" data-action="dev-ui2-welcome">Показать новый вход</button></div>' : ''}<div class="pref-row"><span><b>Spotify (librespot)</b><span class="hint">Экспериментальный нативный плеер. Добавляет отдельную привязку Spotify в сервисах. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.native?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.native?.flag}" aria-label="Spotify (librespot)" data-action="dev-librespot-flag"><span></span></button></div>${state.spotify?.native?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-native">Открыть Spotify (librespot)</button>' : ''}`)
   ].join('');
 }
@@ -2343,6 +2346,11 @@ function pushControl() {
 player.audio.addEventListener('seeked', pushControl);
 player.audio.addEventListener('volumechange', pushControl);
 
+// «Итоги Nyao» (вариант B) — пока только из раздела «Разработчик»
+const recap = createRecap({
+  api, esc, num, plural: pl,
+  nick: () => (state.cloud.user && (state.cloud.user.username ? '@' + state.cloud.user.username : state.cloud.user.name)) || ''
+});
 const friends = createFriends({
   api, state, esc, coverHtml, badge, toast, go, player, copyText, ago,
   get view() { return view; },
@@ -3596,6 +3604,9 @@ async function handleAction(el, e) {
       RENDER[state.route]();
       break;
     }
+    case 'dev-recap':
+      recap.open();
+      break;
     case 'dev-prank':
       pranks.toggle(el.dataset.v);
       break;

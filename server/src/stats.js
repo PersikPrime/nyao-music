@@ -33,6 +33,7 @@ export function summarize(rows, { tz = 0 } = {}) {
   const hours = Array(24).fill(0);
   const weekdays = Array(7).fill(0); // 0 — понедельник
   const days = new Map();
+  const months = new Map(); // «ГГГГ-ММ» → секунды, для итогов сезона
   let seconds = 0;
   let plays = 0;
   let skips = 0;
@@ -68,6 +69,7 @@ export function summarize(rows, { tz = 0 } = {}) {
     weekdays[(local.getUTCDay() + 6) % 7] += listened;
     const day = local.toISOString().slice(0, 10);
     days.set(day, (days.get(day) || 0) + listened);
+    months.set(day.slice(0, 7), (months.get(day.slice(0, 7)) || 0) + listened);
   }
   // самая длинная серия дней подряд с музыкой
   const sortedDays = [...days.keys()].sort();
@@ -95,6 +97,7 @@ export function summarize(rows, { tz = 0 } = {}) {
     topHour,
     hours: hours.map(min),
     weekdays: weekdays.map(min),
+    months: [...months].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([month, s]) => ({ month, minutes: min(s) })),
     sources: Object.fromEntries(Object.entries(sources).map(([k, v]) => [k, min(v)]).sort((a, b) => b[1] - a[1])),
     topTracks: [...tracks.values()].sort((a, b) => b.plays - a.plays || b.seconds - a.seconds).slice(0, 10).map((t) => ({ ...t, minutes: min(t.seconds), seconds: undefined })),
     topArtists: [...artists.values()].sort((a, b) => b.seconds - a.seconds || b.plays - a.plays).slice(0, 10).map((a) => ({ name: a.name, plays: a.plays, minutes: min(a.seconds), cover: a.cover, tracks: a.tracks.size })),

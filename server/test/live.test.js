@@ -133,6 +133,7 @@ test('Итоги: минуты, топы, серия дней, часы с уч�
   assert.equal(s.longestStreak, 2, 'в поясе +4 это 2 и 3 октября');
   assert.equal(s.topHour, 0, '20:00 UTC — это полночь в Баку');
   assert.equal(s.first.title, 'One');
+  assert.deepEqual(s.months, [{ month: '2026-10', minutes: Math.round(520 / 60) }], 'минуты по месяцам — для итогов сезона');
   assert.equal(mainArtist('A x B'), 'A');
   assert.equal(mainArtist('Simon & Garfunkel'), 'Simon & Garfunkel');
   const r = periodRange('month', { now: Date.parse('2026-10-15T10:00:00Z'), tz: 240 });

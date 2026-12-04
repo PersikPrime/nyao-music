@@ -85,7 +85,14 @@ fun DevSettings() {
         }
     }
 
+    var showRecap by remember { mutableStateOf(false) }
+    if (showRecap) RecapDialog(onClose = { showRecap = false })
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Group("Итоги Nyao") {
+            Text("Сторис за сезон (с 8 октября) по твоей истории. Видно только здесь — для всех включим через nAutomator.", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
+            Buttons("Открыть итоги" to { showRecap = true })
+        }
         Group("Сборка") {
             Kv("Версия", BuildConfig.VERSION_NAME)
             Kv("Канал сборки", BuildConfig.CHANNEL)
