@@ -318,49 +318,6 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
     r.spans.forEach((s, i) => tl.add(t0 + i * gap, dur, (p) => { const v = tl.s(s); v.y = (1 - p) * r.size * 1.3; v.o = p > 0 ? 1 : 0; }, ease));
     tl.add(t0 - 0.05, dur + 0.5, (p) => { const v = tl.s(r.ghost); v.x = lerp(r.size * dx, 2, p); v.y = lerp(r.size * dy, -1, p); v.o = clamp(p * 4); }, E.outQuart);
   }
-  /** Розовая форма без «съезда»: проявляется в конце и остаётся с лёгким сдвигом */
-  function ghostLate(tl, r, t0, dx = 2, dy = -1) { tl.add(t0, 0.5, (p) => { const v = tl.s(r.ghost); v.o = p; v.x = dx; v.y = dy; }, E.outCubic); }
-  /** Протяжка листа: каждая строка печатается слева направо, валик чуть тянет её за собой */
-  function revealFeed(tl, r, t0, { gap = 0.16, dur = 1.1 } = {}) {
-    r.spans.forEach((sp, i) => tl.add(t0 + i * gap, dur, (p) => { const v = tl.s(sp); v.o = p > 0 ? 1 : 0; v.clip = `inset(-0.2em ${((1 - p) * 100).toFixed(2)}% -0.25em 0)`; v.x = (1 - p) * -r.size * 0.12; }, E.outQuart));
-    ghostLate(tl, r, t0 + dur + gap * r.spans.length);
-  }
-  /** Рассыпанный набор: литеры прилетают из своих мест и встают в строку (место — от зерна, кадры повторяемы) */
-  function revealScatter(tl, r, t0, seed) {
-    const rnd = rng(seed);
-    r.spans.forEach((sp) => {
-      const text = sp.textContent;
-      sp.textContent = '';
-      [...text].forEach((ch, j) => {
-        const c = el('span', '', sp, ch === ' ' ? NB : esc(ch));
-        c.style.display = 'inline-block';
-        const dx = (rnd() - 0.5) * r.size * 2.4, dy = (rnd() - 0.6) * r.size * 1.6, dr = (rnd() - 0.5) * 70;
-        tl.add(t0 + j * 0.035 + rnd() * 0.2, 1.05, (p) => { const v = tl.s(c); v.o = clamp(p * 3); v.x = dx * (1 - p); v.y = dy * (1 - p); v.r = dr * (1 - p); }, E.outQuart);
-      });
-    });
-    ghostLate(tl, r, t0 + 1.6, -2, 1.5);
-  }
-  /** Строки с разных сторон: нечётные слева, чётные справа — набор «сходится» к центру листа */
-  function revealSlide(tl, r, t0) {
-    r.spans.forEach((sp, i) => tl.add(t0 + i * 0.14, 1.15, (p) => { const v = tl.s(sp); v.o = p > 0 ? 1 : 0; v.x = (1 - p) * (i % 2 ? 1 : -1) * W * 0.45; }, E.outExpo));
-    ghostLate(tl, r, t0 + 1.2 + r.spans.length * 0.14);
-  }
-  /** Ракель: краска продавливается через сетку сверху вниз одним проходом по всему заголовку */
-  function revealSqueegee(tl, r, t0, dur = 1.1) {
-    r.spans.forEach((sp) => tl.s(sp));
-    tl.add(t0, dur, (p) => { const v = tl.s(r.box); v.clip = `inset(-0.2em -0.2em ${((1 - p) * 100).toFixed(2)}% -0.2em)`; v.o = p > 0 ? 1 : 0; }, E.inOutCubic);
-    tl.add(t0, dur + 0.3, (p) => { const v = tl.s(r.ghost); v.o = clamp(p * 2); v.x = 2; v.y = lerp(-r.size * 0.12, -1, p); }, E.outQuart);
-  }
-  /** Буквы-штампы: каждая литера прижимается с лёгким дотягом */
-  function revealStamp(tl, node, t0) {
-    const text = node.textContent;
-    node.textContent = '';
-    [...text].forEach((ch, j) => {
-      const c = el('span', '', node, ch === ' ' ? NB : esc(ch));
-      c.style.display = 'inline-block';
-      tl.add(t0 + j * 0.06, 0.42, (p) => { const v = tl.s(c); v.o = clamp(p * 4); v.s = lerp(1.6, 1, p); v.y = (1 - p) * -10; }, E.stamp);
-    });
-  }
   /** Фон: розовая форма живёт — чуть «плавает», как несовмещение на тираже */
   function idleGhost(tl, r, from) { tl.loop(from, (e, k) => { const v = tl.s(r.ghost); v.ix = Math.sin(e * 1.1) * 1.6 * k; v.iy = Math.cos(e * 0.9) * 1.2 * k; }); }
   function idleFloat(tl, node, from, amp = 3, rot = 0, ph = 0) { tl.loop(from, (e, k) => { const v = tl.s(node); v.iy = Math.sin(e * 0.75 + ph) * amp * k; v.ir = Math.sin(e * 0.55 + ph) * rot * k; }); }
@@ -442,8 +399,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         const note = at(el('div', 'rw-a rw-t', sc, esc(line)), P, ny + size * 1.04 + size * 0.34 + 18, Math.min(520, W - P * 2));
         tl.add(0.55, 0.6, (p) => { tl.s(k).o = p; }, E.outCubic);
         roll(tl, od, 0.75);
-        tl.s(unit);
-        revealStamp(tl, unit, 1.95);
+        tl.add(1.95, 0.9, (p) => { const v = tl.s(unit); v.o = p; v.x = (1 - p) * -30; }, E.outExpo);
         idleFloat(tl, od.box, 4.4, 2.5);
         fadeUp(tl, note, 2.6, 0.8);
         // месяцы печатаются полосами, как лист через валик
@@ -503,7 +459,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         tl.add(0.35, 1.4, (p) => { tl.s(cover).clip = p >= 1 ? 'none' : cookie(p * 1.5); }, E.inOutCubic);
         tl.add(0.35, 7, (p) => { tl.s(cover).s = 1.07 - 0.07 * p; }, E.outCubic);
         tl.add(1.3, 0.6, (p) => { tl.s(k).o = p; }, E.outCubic);
-        revealFeed(tl, title, 1.45);
+        regIn(tl, title, 1.45, { dx: 0.06, dy: -0.04 });
         fadeUp(tl, art, 2.1, 0.7, 12);
         tl.add(2.5, 0.42, (p) => { const v = tl.s(stamp); v.o = clamp(p * 4); v.s = lerp(1.6, 1, p); v.r = lerp(-18, -7, p); }, E.stamp);
         idleFloat(tl, stamp, 3.2, 2, 2.2);
@@ -604,7 +560,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
           v.o = p > 0 ? 1 : 0;
         }, E.outQuart));
         pile.forEach((o, i) => tl.add(0.55 + i * 0.15, 1.2, (p) => { tl.s(o.c).r = lerp(30, o.topmost ? -3 : o.rot, p); }, E.stamp));
-        revealScatter(tl, title, 1.5, hashStr(tp.title));
+        regIn(tl, title, 1.6, { dx: -0.08, dy: 0.04 });
         fadeUp(tl, meta, 2.5, 0.7, 12);
         pile.forEach((o, i) => idleFloat(tl, o.c, 3.6, o.topmost ? 5 : 2.5, o.topmost ? 1.4 : 0.8, i * 0.9));
         rows.forEach((rw, i) => tl.add(2.8 + i * 0.09, 0.7, (p) => { const v = tl.s(rw); v.o = p; v.x = (1 - p) * 24; }, E.outCubic));
@@ -633,11 +589,11 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         const pz = this.pose(0);
         const labels = [0, 6, 12, 18].map((hr) => {
           const a = -Math.PI / 2 + (hr / 24) * Math.PI * 2;
-          return at(el('div', 'rw-a rw-k', sc, String(hr).padStart(2, '0')), pz.x + Math.cos(a) * pz.R * 1.17 - 11, pz.y + Math.sin(a) * pz.R * 1.17 - 8);
+          return at(el('div', 'rw-a rw-k rw-fpx', sc, String(hr).padStart(2, '0')), pz.x + Math.cos(a) * pz.R * 1.17 - 11, pz.y + Math.sin(a) * pz.R * 1.17 - 8);
         });
         tl.add(0.5, 0.6, (p) => { tl.s(k).o = p; }, E.outCubic);
         labels.forEach((lb, i) => tl.add(0.8 + i * 0.55, 0.5, (p) => { tl.s(lb).o = p; }, E.outCubic));
-        revealSlide(tl, title, 2.6);
+        regIn(tl, title, 2.7);
         fadeUp(tl, note, 3.5, 0.7, 12);
         return { read: 4.2 };
       },
@@ -675,7 +631,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         const f1 = fact(data.longestStreak, `${pl(data.longestStreak, 'день', 'дня', 'дней')} подряд — самая длинная серия`);
         const f2 = fact(data.activeDays, `${pl(data.activeDays, 'день', 'дня', 'дней')} с музыкой за сезон`);
         tl.add(0.5, 0.6, (p) => { tl.s(k).o = p; }, E.outCubic);
-        revealSqueegee(tl, title, 0.75);
+        regIn(tl, title, 0.8);
         tl.add(1.5, 0.6, (p) => { tl.s(sub).o = p; }, E.outCubic);
         idleFloat(tl, f1, 4.4, 2.5, 0, 0);
         idleFloat(tl, f2, 4.4, 2.5, 0, 1.4);
@@ -732,7 +688,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         const T = 3.1;
         tl.add(T, 0.6, (p) => { tl.s(k).o = p; }, E.outCubic);
         roll(tl, od, T + 0.15);
-        tl.s(unit); revealStamp(tl, unit, T + 1.1);
+        tl.add(T + 1.1, 0.6, (p) => { tl.s(unit).o = p; }, E.outCubic);
         // строки печатаются по одной: линейка проходит, затем текст
         rows.forEach((r, i) => tl.add(T + 1.3 + i * 0.14, 0.8, (p) => { const v = tl.s(r); v.clip = `inset(0 ${((1 - p) * 100).toFixed(2)}% 0 0)`; v.o = p > 0 ? 1 : 0; }, E.outQuart));
         tl.add(2.6, 0.45, (p) => { const v = tl.s(stamp); v.o = clamp(p * 4); v.s = lerp(1.8, 1, p); v.r = lerp(12, -9, p); }, E.stamp);
@@ -819,11 +775,15 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
     const p = posed(cur, reduce() ? Math.max(t, cur.read) : t);
     // глубина: оттиск и набор чуть расходятся вслед за курсором
     const calm = reduce();
-    par.x += ((calm ? 0 : par.tx) - par.x) * 0.06;
-    par.y += ((calm ? 0 : par.ty) - par.y) * 0.06;
-    cur.el.style.translate = `${(par.x * 7).toFixed(2)}px ${(par.y * 5).toFixed(2)}px`;
+    par.x += ((calm ? 0 : par.tx) - par.x) * 0.035;
+    par.y += ((calm ? 0 : par.ty) - par.y) * 0.035;
+    // двигается только композиция; подписи по краям (верх, марка) стоят на месте
+    cur.el.style.setProperty('--px', `${(par.x * 3).toFixed(2)}px`);
+    cur.el.style.setProperty('--py', `${(par.y * 2).toFixed(2)}px`);
+    cur.el.style.setProperty('--fx', `${(-par.x * 7).toFixed(2)}px`);
+    cur.el.style.setProperty('--fy', `${(-par.y * 5).toFixed(2)}px`);
     g.clearRect(0, 0, W, H);
-    print.draw(g, { ...p, x: p.x - par.x * 16, y: p.y - par.y * 11, R: p.R * (1 + (calm ? 0 : level) * 0.02), W, surface: cur.def.surface,
+    print.draw(g, { ...p, x: p.x - par.x * 7, y: p.y - par.y * 5, R: p.R * (1 + (calm ? 0 : level) * 0.02), W, surface: cur.def.surface,
       pulse: calm ? 0 : level, breath: calm ? 0 : 1, time: performance.now() / 1000 });
     ui.querySelectorAll('.rw-seg b').forEach((b, i) => { b.style.width = `${i < idx ? 100 : i > idx ? 0 : cur.final ? 100 : clamp(t / total(cur)) * 100}%`; });
   }

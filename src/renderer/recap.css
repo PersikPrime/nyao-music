@@ -13,6 +13,9 @@
 .rw-scene.ink { color: var(--paper); }
 .rw-scene.leaving { transition: opacity .32s ease, transform .4s cubic-bezier(.4, 0, 1, 1); opacity: 0; transform: translateY(-2.5vmin); pointer-events: none; }
 .rw-a { position: absolute; will-change: transform, opacity; }
+/* параллакс глубины: композиция чуть следует за курсором, подписи по краям — нет */
+.rw-scene > .rw-a:not(.rw-k) { translate: var(--px, 0) var(--py, 0); }
+.rw-scene > .rw-a.rw-fpx { translate: var(--fx, 0) var(--fy, 0); }
 /* интерфейс поверх: прогресс, закрыть, подсказка */
 .rw-ui { position: absolute; z-index: 5; left: var(--pad); right: var(--pad); top: calc(var(--pad) * .45); display: flex; gap: 6px; align-items: center; }
 .rw-seg { flex: 1; height: 14px; border: 0; padding: 5px 0; background: none; cursor: pointer; display: flex; color: inherit; }
