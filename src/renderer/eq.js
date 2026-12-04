@@ -88,6 +88,20 @@ export class Equalizer {
     return true;
   }
 
+  /**
+   * Анализатор на выходе цепочки — для визуализаций (итоги). Только если граф уже построен:
+   * сам по себе не строит его, чтобы не перезапускать поток ради картинки. Подключение параллельное, звук не трогает.
+   */
+  tap() {
+    if (!this.ctx || !this.fader) return null;
+    if (!this.analyser) {
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 1024;
+      this.fader.connect(this.analyser);
+    }
+    return this.analyser;
+  }
+
   /** Усиление трека в дБ (выравнивание громкости). 0 — без изменений */
   setTrackGain(db) {
     const v = Math.pow(10, (Number(db) || 0) / 20);

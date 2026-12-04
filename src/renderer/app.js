@@ -2349,6 +2349,7 @@ player.audio.addEventListener('volumechange', pushControl);
 // «Итоги Nyao» (вариант B) — пока только из раздела «Разработчик»
 const recap = createRecap({
   api, esc, num, plural: pl,
+  analyser: () => (player.audio && !player.audio.paused ? eq.tap() : null),
   nick: () => (state.cloud.user && (state.cloud.user.username ? '@' + state.cloud.user.username : state.cloud.user.name)) || ''
 });
 const friends = createFriends({
