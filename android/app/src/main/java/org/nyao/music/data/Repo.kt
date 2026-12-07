@@ -529,6 +529,7 @@ object Repo {
 
     /** Страница исполнителя: у Яндекса и YouTube — настоящая, у SoundCloud и VK — его треки из поиска */
     suspend fun artistPage(source: String, id: String?, name: String): ArtistPage {
+        org.nyao.music.DesignHook.artist?.let { return it(source, id, name) }
         val page = runCatching {
             when {
                 source == SOURCE_YA && id != null && ya.loggedIn -> ya.artist(id)
@@ -553,7 +554,7 @@ object Repo {
         return ArtistPage(source, id, main, mine.firstOrNull()?.cover, null, mine, emptyList())
     }
 
-    suspend fun trackDetails(t: Track): TrackDetails = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    suspend fun trackDetails(t: Track): TrackDetails = org.nyao.music.DesignHook.details?.invoke(t) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         runCatching {
             when (t.source) {
                 SOURCE_YA -> if (ya.loggedIn) ya.trackDetails(t.srcId) else TrackDetails()

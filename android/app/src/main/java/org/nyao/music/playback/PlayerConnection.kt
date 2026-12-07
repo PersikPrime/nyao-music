@@ -351,7 +351,7 @@ object PlayerConnection {
 
     // ---------- Положение ----------
 
-    fun positionMs(): Long = controller?.currentPosition ?: 0L
+    fun positionMs(): Long = org.nyao.music.DesignHook.posMs ?: controller?.currentPosition ?: 0L
 
     fun durationMs(): Long {
         val d = controller?.duration ?: 0L

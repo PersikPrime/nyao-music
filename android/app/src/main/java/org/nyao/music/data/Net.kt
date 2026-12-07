@@ -23,6 +23,7 @@ object Net {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
+        .addInterceptor { chain -> org.nyao.music.DesignHook.http?.intercept(chain) ?: chain.proceed(chain.request()) }
         .build()
 
     /** Для «длинного» опроса живых событий: сервер держит запрос до 25 секунд */

@@ -165,7 +165,7 @@ private fun isProfileArea(r: Route, s: org.nyao.music.data.Settings): Boolean {
 @Composable
 fun NyaoRoot() {
     val scope = rememberCoroutineScope()
-    val model = remember { AppModel(scope) }
+    val model = remember { AppModel(scope).also { org.nyao.music.DesignHook.model = it } }
     val settings by Repo.prefs.settings.collectAsState()
     var toast by remember { mutableStateOf<Toast?>(null) }
     var requiredUpdate by remember { mutableStateOf<org.nyao.music.data.UpdateInfo?>(null) }
@@ -217,7 +217,7 @@ fun NyaoRoot() {
         }
         // новое уведомление сразу заменяет старое (без очереди); одинаковое — просто продлевает показ
         var seq = 0L
-        PlaybackEvents.messages.collect { text -> toast = Toast(text, ++seq) }
+        PlaybackEvents.messages.collect { text -> if (!org.nyao.music.DesignHook.active) toast = Toast(text, ++seq) }
     }
 
     BackHandler(enabled = model.loginFor != null || model.nowPlayingOpen || model.stack.size > 1 || model.route != Route.Home) {
