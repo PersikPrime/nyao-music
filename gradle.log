@@ -1,0 +1,155 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:checkDebugAarMetadata
+> Task :app:processDebugNavigationResources
+> Task :app:generateDebugResValues
+> Task :app:compileDebugNavigationResources
+> Task :app:processDebugGoogleServices
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:javaPreCompileDebug
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:processDebugResources
+> Task :app:processDebugUnitTestManifest
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:generateDebugUnitTestConfig
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/data/ScApi.kt:29:22 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/data/ScApi.kt:124:28 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/data/ScApi.kt:141:57 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/data/ScApi.kt:142:63 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/data/ScApi.kt:144:121 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/data/ScApi.kt:146:40 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/data/ScApi.kt:157:27 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/data/VkApi.kt:374:19 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/data/VkApi.kt:374:49 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/DevSettings.kt:55:16 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/FriendsScreens.kt:737:61 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/HistoryScreen.kt:63:53 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/HistoryScreen.kt:125:34 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/LibraryScreens.kt:718:136 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/NowPlayingScreen.kt:452:45 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/NowPlayingScreen.kt:470:109 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/NowPlayingScreen.kt:504:45 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/SettingsScreen.kt:357:57 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/SocialScreens.kt:269:16 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/SocialScreens.kt:637:90 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/SpotifyScreen.kt:69:16 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/main/java/org/nyao/music/ui/screens/StorageScreen.kt:75:47 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:processDebugJavaRes
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+
+> Task :app:compileDebugUnitTestKotlin
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/test/java/org/nyao/music/design/DesignExportTest.kt:123:13 This declaration needs opt-in. Its usage should be marked with '@com.github.takahirom.roborazzi.ExperimentalRoborazziApi' or '@OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)'
+w: file:///home/runner/work/nyao-music/nyao-music/android/app/src/test/java/org/nyao/music/design/DesignExportTest.kt:161:36 This declaration needs opt-in. Its usage should be marked with '@coil3.annotation.DelicateCoilApi' or '@OptIn(coil3.annotation.DelicateCoilApi::class)'
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:testDebugUnitTest
+
+DesignExportTest > expressive STANDARD_OUT
+    ok expressive/01_onboarding
+    ok expressive/02_home
+    ok expressive/03_home_wave_layout
+    ok expressive/04_wave
+    ok expressive/05_radio
+    ok expressive/06_search
+    ok expressive/07_library_liked
+    ok expressive/08_library_playlists
+    ok expressive/09_library_artists
+    ok expressive/10_playlist
+    ok expressive/11_artist
+    ok expressive/12_now_playing
+    ok expressive/13_now_playing_lyrics
+    ok expressive/14_now_playing_queue
+    ok expressive/15_profile
+    ok expressive/16_settings_profile
+    ok expressive/17_settings_account
+    ok expressive/18_settings_sound
+    ok expressive/19_settings_wave
+    ok expressive/20_settings_view
+    ok expressive/21_settings_theme
+    ok expressive/22_settings_widgets
+    ok expressive/23_settings_lyrics
+    ok expressive/24_settings_cache
+    ok expressive/25_settings_lastfm
+    ok expressive/26_settings_updates
+    ok expressive/27_settings_about
+    ok expressive/28_settings_svc_ya
+    ok expressive/29_settings_dev
+    ok expressive/30_together
+    ok expressive/31_stats
+    ok expressive/32_history
+    ok expressive/33_user
+    ok expressive/34_spotlight
+    ok expressive/35_connect
+    ok expressive/36_mix_builder
+    ok expressive/37_maintenance
+
+
+DesignExportTest > expressive PASSED
+
+DesignExportTest > mono STANDARD_OUT
+    ok mono/01_onboarding
+    ok mono/02_home
+    ok mono/03_home_wave_layout
+    ok mono/04_wave
+    ok mono/05_radio
+    ok mono/06_search
+    ok mono/07_library_liked
+    ok mono/08_library_playlists
+    ok mono/09_library_artists
+    ok mono/10_playlist
+    ok mono/11_artist
+    ok mono/12_now_playing
+    ok mono/13_now_playing_lyrics
+    ok mono/14_now_playing_queue
+    ok mono/15_profile
+    ok mono/16_settings_profile
+    ok mono/17_settings_account
+    ok mono/18_settings_sound
+    ok mono/19_settings_wave
+    ok mono/20_settings_view
+    ok mono/21_settings_theme
+    ok mono/22_settings_widgets
+    ok mono/23_settings_lyrics
+    ok mono/24_settings_cache
+    ok mono/25_settings_lastfm
+    ok mono/26_settings_updates
+    ok mono/27_settings_about
+    ok mono/28_settings_svc_ya
+    ok mono/29_settings_dev
+    ok mono/30_together
+    ok mono/31_stats
+    ok mono/32_history
+    ok mono/33_user
+    ok mono/34_spotlight
+    ok mono/35_connect
+    ok mono/36_mix_builder
+    ok mono/37_maintenance
+
+
+DesignExportTest > mono PASSED
+
+BUILD SUCCESSFUL in 3m 57s
+32 actionable tasks: 32 executed
