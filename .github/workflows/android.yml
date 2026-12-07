@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   design:
@@ -31,6 +31,16 @@ jobs:
           set -o pipefail
           ./gradlew testDebugUnitTest --tests 'org.nyao.music.design.*' --no-daemon --continue 2>&1 | tee "$RUNNER_TEMP/gradle.log" || { grep -E '^e: |FAILED|Exception' "$RUNNER_TEMP/gradle.log" | head -30 | sed 's/^/::error::/'; }
           ls -la app/build/design/* || true
+      - name: Результат в ветку design/figma-out
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd android/app/build/design
+          cp "$RUNNER_TEMP/gradle.log" . || true
+          git init -q && git checkout -q -b design/figma-out
+          git add -A && git -c user.name=nyao-ci -c user.email=ci@withnyao.app commit -qm "render ${{ github.sha }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" design/figma-out
       - uses: actions/upload-artifact@v5
         if: always()
         with:
