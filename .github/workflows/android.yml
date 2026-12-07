@@ -23,6 +23,16 @@ jobs:
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+      - name: Образ Android для Robolectric (с повторами — Maven Central иногда отвечает 429)
+        run: |
+          V=15-robolectric-13954326-i7
+          D="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$V"
+          mkdir -p "$D"
+          for ext in jar pom; do
+            curl -fsSL --retry 8 --retry-delay 20 --retry-all-errors -o "$D/android-all-instrumented-$V.$ext" \
+              "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$V/android-all-instrumented-$V.$ext" || echo "::warning::не скачался $ext"
+          done
+          ls -la "$D"
       - name: Рендер экранов
         working-directory: android
         run: |
