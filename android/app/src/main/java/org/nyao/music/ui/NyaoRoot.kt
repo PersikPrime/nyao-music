@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.widthIn
 
 import androidx.compose.ui.input.pointer.pointerInput
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 
 import org.nyao.music.ui.components.NyaoIcons
@@ -721,7 +722,7 @@ private fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().height(64.dp).bouncy().clip(RoundedCornerShape(32.dp)).background(pal.surface)
             .pointerInput(Unit) {
                 var x = 0f
-                androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                detectHorizontalDragGestures(
                     onDragStart = { armed = false; x = shift.value },
                     onDragEnd = {
                         val dx = x
