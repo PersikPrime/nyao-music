@@ -178,8 +178,24 @@ fun WavyProgress(
     trackColor: Color = Color.White.copy(alpha = 0.18f),
     height: Dp = 28.dp,
     wavy: Boolean = true,
+    /** Доля шкалы между тактильными делениями при перетаскивании (0 — без делений) */
+    tickEvery: Float = 0f,
 ) {
     var drag by remember { mutableStateOf<Float?>(null) }
+    val step by rememberUpdatedState(tickEvery)
+    var lastSeg by remember { mutableStateOf(-1) }
+    fun feel(f: Float) {
+        if (f <= 0f || f >= 1f) {
+            val edge = if (f <= 0f) -2 else -3
+            if (lastSeg != edge) org.nyao.music.ui.Haptics.edge()
+            lastSeg = edge
+            return
+        }
+        if (step <= 0f) return
+        val seg = (f / step).toInt()
+        if (lastSeg >= 0 && seg != lastSeg) org.nyao.music.ui.Haptics.segment()
+        lastSeg = seg
+    }
     val seek by rememberUpdatedState(onSeek)
     val amp by animateFloatAsState(if (wavy && playing && drag == null) 1f else 0f, tween(500), label = "amp")
     val anim = rememberInfiniteTransition(label = "wave")
@@ -192,10 +208,10 @@ fun WavyProgress(
             .pointerInput(Unit) { detectTapGestures { o -> seek((o.x / size.width).coerceIn(0f, 1f)) } }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
-                    onDragStart = { o -> drag = (o.x / size.width).coerceIn(0f, 1f) },
+                    onDragStart = { o -> lastSeg = -1; drag = (o.x / size.width).coerceIn(0f, 1f).also { lastSeg = if (step > 0f) (it / step).toInt() else -1 } },
                     onDragEnd = { drag?.let { seek(it) }; drag = null },
                     onDragCancel = { drag = null },
-                    onHorizontalDrag = { change, _ -> drag = (change.position.x / size.width).coerceIn(0f, 1f) },
+                    onHorizontalDrag = { change, _ -> drag = (change.position.x / size.width).coerceIn(0f, 1f).also { feel(it) } },
                 )
             },
     ) {
@@ -318,7 +334,11 @@ fun BalanceBar(share: Int, onChange: (Int) -> Unit, onFinish: (Int) -> Unit, mod
                     onDragStart = { o -> live = toShare(o.x, size.width).also { change(it) } },
                     onDragEnd = { live?.let { finish(it) }; live = null },
                     onDragCancel = { live = null },
-                    onHorizontalDrag = { c, _ -> live = toShare(c.position.x, size.width).also { change(it) } },
+                    onHorizontalDrag = { c, _ ->
+                        val v = toShare(c.position.x, size.width)
+                        if (v != live) org.nyao.music.ui.Haptics.tick()
+                        live = v.also { change(it) }
+                    },
                 )
             },
     ) {
@@ -350,7 +370,7 @@ fun PillChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Mo
             .height(36.dp)
             .bouncy().clip(RoundedCornerShape(18.dp))
             .background(if (selected) NyaoColors.Lavender else NyaoColors.S2)
-            .clickable(onClick = onClick)
+            .clickable { if (!selected) org.nyao.music.ui.Haptics.tick(); onClick() }
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -1,5 +1,6 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.Haptics
 import androidx.compose.foundation.basicMarquee
 
 import org.nyao.music.ui.components.NyaoIcons
@@ -162,8 +163,9 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
                 AnimatedContent(
                     t,
                     transitionSpec = {
-                        (slideInHorizontally(spring(dampingRatio = 0.8f, stiffness = 300f)) { it / 2 } + fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith
-                            (slideOutHorizontally(spring(dampingRatio = 0.9f, stiffness = 300f)) { -it / 2 } + fadeOut() + scaleOut(targetScale = 0.85f))
+                        val dir = Haptics.skipDir.also { Haptics.skipDir = 1 }
+                        (slideInHorizontally(spring(dampingRatio = 0.8f, stiffness = 300f)) { dir * it / 2 } + fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith
+                            (slideOutHorizontally(spring(dampingRatio = 0.9f, stiffness = 300f)) { -dir * it / 2 } + fadeOut() + scaleOut(targetScale = 0.85f))
                     },
                     contentKey = { it.id },
                     label = "cover",
@@ -243,6 +245,7 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
                     progress = if (dur > 0) pos.toFloat() / dur else 0f,
                     playing = playing,
                     onSeek = { f -> PlayerConnection.seekTo((f * dur).toLong()) },
+                    tickEvery = if (dur > 0) (10_000f / dur).coerceIn(0.01f, 0.25f) else 0f,
                     color = pal.accent,
                     trackColor = pal.container.copy(alpha = 0.7f),
                     wavy = !mono,
@@ -261,18 +264,18 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(64.dp).bouncy().clip(CircleShape).background(pal.surface).clickable { PlayerConnection.prev() },
+                    Modifier.size(64.dp).bouncy().clip(CircleShape).background(pal.surface).clickable { Haptics.skip(-1); PlayerConnection.prev() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(NyaoIcons.SkipPrevious, "Предыдущий", tint = pal.onContainer, modifier = Modifier.size(30.dp)) }
                 Box(
-                    Modifier.size(92.dp).bouncy().clip(playButtonShape(playing)).background(pal.accent).clickable { PlayerConnection.toggle() },
+                    Modifier.size(92.dp).bouncy().clip(playButtonShape(playing)).background(pal.accent).clickable { Haptics.tap(); PlayerConnection.toggle() },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (buffering && !playing) CircularProgressIndicator(color = pal.onAccent, modifier = Modifier.size(30.dp), strokeWidth = 3.dp)
                     else Icon(if (playing) NyaoIcons.Pause else NyaoIcons.PlayArrow, if (playing) "Пауза" else "Играть", tint = pal.onAccent, modifier = Modifier.size(40.dp))
                 }
                 Box(
-                    Modifier.size(64.dp).bouncy().clip(CircleShape).background(pal.surface).clickable { PlayerConnection.next() },
+                    Modifier.size(64.dp).bouncy().clip(CircleShape).background(pal.surface).clickable { Haptics.skip(1); PlayerConnection.next() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(NyaoIcons.SkipNext, "Следующий", tint = pal.onContainer, modifier = Modifier.size(30.dp)) }
             }
@@ -281,18 +284,18 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
             val playRadius by animateFloatAsState(if (playing) 20f else 40f, spring(dampingRatio = 0.65f), label = "pr")
             Row(Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
-                    Modifier.weight(1f).height(80.dp).bouncy().clip(RoundedCornerShape(28.dp, 12.dp, 12.dp, 28.dp)).background(pal.container).clickable { PlayerConnection.prev() },
+                    Modifier.weight(1f).height(80.dp).bouncy().clip(RoundedCornerShape(28.dp, 12.dp, 12.dp, 28.dp)).background(pal.container).clickable { Haptics.skip(-1); PlayerConnection.prev() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(NyaoIcons.SkipPrevious, "Предыдущий", tint = pal.onContainer, modifier = Modifier.size(32.dp)) }
                 Box(
-                    Modifier.weight(playWeight).height(80.dp).bouncy().clip(RoundedCornerShape(playRadius.dp)).background(pal.accent).clickable { PlayerConnection.toggle() },
+                    Modifier.weight(playWeight).height(80.dp).bouncy().clip(RoundedCornerShape(playRadius.dp)).background(pal.accent).clickable { Haptics.tap(); PlayerConnection.toggle() },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (buffering && !playing) CircularProgressIndicator(color = pal.onAccent, modifier = Modifier.size(30.dp), strokeWidth = 3.dp)
                     else Icon(if (playing) NyaoIcons.Pause else NyaoIcons.PlayArrow, if (playing) "Пауза" else "Играть", tint = pal.onAccent, modifier = Modifier.size(38.dp))
                 }
                 Box(
-                    Modifier.weight(1f).height(80.dp).bouncy().clip(RoundedCornerShape(12.dp, 28.dp, 28.dp, 12.dp)).background(pal.container).clickable { PlayerConnection.next() },
+                    Modifier.weight(1f).height(80.dp).bouncy().clip(RoundedCornerShape(12.dp, 28.dp, 28.dp, 12.dp)).background(pal.container).clickable { Haptics.skip(1); PlayerConnection.next() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(NyaoIcons.SkipNext, "Следующий", tint = pal.onContainer, modifier = Modifier.size(32.dp)) }
             }
@@ -613,20 +616,38 @@ private fun LikeCookie(liked: Boolean, pal: CoverPalette, onClick: () -> Unit) {
     val depth by animateFloatAsState(if (liked) 0.08f else 0.0f, spring(dampingRatio = 0.5f), label = "like")
     // «Хлопок» при лайке: сердце подпрыгивает и чуть поворачивается
     val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+    // Искры: при лайке из «печеньки» разлетаются точки цвета обложки
+    val sparks = remember { androidx.compose.animation.core.Animatable(1f) }
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(liked) {
         if (first) {
             first = false
             return@LaunchedEffect
         }
+        if (liked) launch { sparks.snapTo(0f); sparks.animateTo(1f, androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
         pop.snapTo(if (liked) 1.3f else 0.8f)
         pop.animateTo(1f, spring(dampingRatio = 0.3f, stiffness = 500f))
+    }
+    Box(contentAlignment = Alignment.Center) {
+    androidx.compose.foundation.Canvas(Modifier.size(56.dp)) {
+        val t = sparks.value
+        if (t >= 1f) return@Canvas
+        val r0 = size.minDimension / 2f
+        val fly = 30.dp.toPx() * t
+        for (i in 0 until 8) {
+            val ang = i * (Math.PI * 2 / 8) + 0.35
+            val far = if (i % 2 == 0) 1f else 0.7f
+            val d = r0 * 0.85f + fly * far
+            val c = androidx.compose.ui.geometry.Offset(center.x + (kotlin.math.cos(ang) * d).toFloat(), center.y + (kotlin.math.sin(ang) * d).toFloat())
+            drawCircle(pal.accent.copy(alpha = (1f - t).coerceIn(0f, 1f)), radius = (if (i % 2 == 0) 3.5f else 2.5f).dp.toPx() * (1f - t * 0.6f), center = c)
+        }
     }
     Box(
         Modifier.size(56.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value; rotationZ = (pop.value - 1f) * 40f }.bouncy().clip(if (Look.current.mono) CircleShape else PolarShape(9, depth)).background(if (liked) pal.accent else pal.surface).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(if (liked) NyaoIcons.Favorite else NyaoIcons.FavoriteBorder, if (liked) "Убрать из «Мне нравится»" else "Нравится", tint = if (liked) pal.onAccent else pal.sub)
+    }
     }
 }
 

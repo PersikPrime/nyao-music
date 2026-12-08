@@ -1006,7 +1006,7 @@ private fun PrivacySwitch(title: String, hint: String, on: Boolean, onChange: (B
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(hint, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
         }
-        Switch(checked = on, onCheckedChange = onChange)
+        Switch(checked = on, onCheckedChange = { org.nyao.music.ui.Haptics.toggle(it); onChange(it) })
     }
 }
 

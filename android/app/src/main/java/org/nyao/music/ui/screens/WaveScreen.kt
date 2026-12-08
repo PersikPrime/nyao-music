@@ -372,7 +372,7 @@ fun WaveSettings(onChanged: () -> Unit, modifier: Modifier = Modifier, showMood:
                     style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
             }
             Spacer(Modifier.width(12.dp))
-            androidx.compose.material3.Switch(checked = settings.waveNyao, onCheckedChange = { Repo.prefs.setWaveNyao(it); onChanged() })
+            androidx.compose.material3.Switch(checked = settings.waveNyao, onCheckedChange = { org.nyao.music.ui.Haptics.toggle(it); Repo.prefs.setWaveNyao(it); onChanged() })
         }
     }
 }

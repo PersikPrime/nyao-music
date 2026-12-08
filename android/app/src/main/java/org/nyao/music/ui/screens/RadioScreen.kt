@@ -330,7 +330,7 @@ private fun OnAirCard(model: AppModel, t: Track, playing: Boolean) {
                 Repo.prefs.setRadioFavs(if (fav) settings.radioFavs - slug else listOf(slug) + settings.radioFavs)
                 model.message(if (fav) "Убрал из «Моих станций»" else "Станция в «Моих станциях»")
             }) { Icon(if (fav) NyaoIcons.StarFilled else NyaoIcons.Star, if (fav) "Убрать из моих станций" else "В мои станции", tint = if (fav) accent() else NyaoColors.Muted) }
-            Box(Modifier.size(48.dp).bouncy().clip(org.nyao.music.ui.theme.smallButtonShape()).background(if (look.mono) Color.White else NyaoColors.Primary).clickable { PlayerConnection.toggle() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).bouncy().clip(org.nyao.music.ui.theme.smallButtonShape()).background(if (look.mono) Color.White else NyaoColors.Primary).clickable { org.nyao.music.ui.Haptics.tap(); PlayerConnection.toggle() }, contentAlignment = Alignment.Center) {
                 Icon(if (playing) NyaoIcons.Stop else NyaoIcons.PlayArrow, if (playing) "Остановить эфир" else "Слушать", tint = if (look.mono) Color.Black else NyaoColors.OnPrimary)
             }
         }

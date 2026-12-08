@@ -61,6 +61,7 @@ fun LyricsSettings() {
                         Icon(NyaoIcons.KeyboardArrowDown, "Ниже")
                     }
                     Switch(checked = on, onCheckedChange = { v ->
+                        org.nyao.music.ui.Haptics.toggle(v)
                         val next = order.map { if (it.first == id) it.first to v else it }
                         // хотя бы один источник остаётся включённым
                         if (next.any { it.second }) Repo.prefs.setLyricsOrder(next)
@@ -77,7 +78,7 @@ fun LyricsSettings() {
                 Text("Караоке LyricLabs важнее порядка", style = MaterialTheme.typography.titleSmall, color = NyaoColors.Text)
                 Text("Если в Nyao LyricLabs у песни размечены слова — берётся он, даже когда источник выше нашёл текст по строкам", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
             }
-            Switch(checked = s.lyricsWordsFirst, onCheckedChange = { Repo.prefs.setLyricsWordsFirst(it) })
+            Switch(checked = s.lyricsWordsFirst, onCheckedChange = { org.nyao.music.ui.Haptics.toggle(it); Repo.prefs.setLyricsWordsFirst(it) })
         }
         TextButton(onClick = {
             Repo.prefs.setLyricsOrder(null)

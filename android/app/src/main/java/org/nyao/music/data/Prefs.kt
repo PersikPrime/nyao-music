@@ -22,6 +22,8 @@ data class Settings(
     val waveTab: Boolean = false,
     /** Вкладка «Радио» (эфир Яндекс Радио) в панели */
     val radioTab: Boolean = true,
+    /** Тактильный отклик на лайк, скип, перемотку, свайпы и переключатели */
+    val haptics: Boolean = true,
     /** «Мои станции» Яндекс Радио (slug) — синхронизируются с ПК */
     val radioFavs: List<String> = emptyList(),
     /** Эквалайзер: 10 полос (31 Гц … 16 кГц), дБ от -12 до 12 — как на ПК */
@@ -79,6 +81,7 @@ class Prefs(context: Context) {
         splitLiked = sp.getBoolean("splitLiked", false),
         waveTab = sp.getBoolean("waveTab", false),
         radioTab = sp.getBoolean("radioTab", true),
+        haptics = sp.getBoolean("haptics", true),
         radioFavs = (sp.getString("radioFavs", null) ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() },
         eqOn = sp.getBoolean("eqOn", false),
         eqPreset = sp.getString("eqPreset", "flat") ?: "flat",
@@ -156,6 +159,7 @@ class Prefs(context: Context) {
     fun setWidgetStyle(v: String) = update { putString("widgetStyle", v) }
     fun setLookNavLabels(v: Boolean) = update { putBoolean("lookNavLabels", v) }
     fun setWaveTab(v: Boolean) = update { putBoolean("waveTab", v) }.also { onSyncChange?.invoke("prefs") }
+    fun setHaptics(v: Boolean) = update { putBoolean("haptics", v) }
     fun setRadioTab(v: Boolean) = update { putBoolean("radioTab", v) }.also { onSyncChange?.invoke("prefs") }
     fun setRadioFavs(v: List<String>) = update { putString("radioFavs", v.distinct().take(50).joinToString(",")) }.also { onSyncChange?.invoke("prefs") }
 

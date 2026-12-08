@@ -225,6 +225,7 @@ class AppModel(private val scope: CoroutineScope) {
     }
 
     fun like(track: Track, on: Boolean) {
+        if (on) Haptics.confirm() else Haptics.tick()
         scope.launch {
             try {
                 Repo.like(track, on)
