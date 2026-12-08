@@ -50,6 +50,9 @@ object Haptics {
     /** Край шкалы — чуть сильнее */
     fun edge() = fire(if (api34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.VIRTUAL_KEY)
 
+    /** Отпустил перетаскиваемое — встало на место */
+    fun drop() = fire(if (api30) HapticFeedbackConstants.GESTURE_END else HapticFeedbackConstants.VIRTUAL_KEY)
+
     /** Переключатель */
     fun toggle(on: Boolean) = fire(if (api34) (if (on) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF) else HapticFeedbackConstants.CLOCK_TICK)
 }

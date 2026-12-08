@@ -760,13 +760,27 @@ export class FullScreen {
     const D = 760;
     art.style.willChange = 'transform';
     this.el.animate([{ backgroundColor: 'transparent' }, { backgroundColor: bg }], { duration: 380, easing: 'ease-out' });
-    // печенька вкатывается из плашки на место: растёт, проворачивается на треть оборота и чуть пружинит
+    // печенька вкатывается из плашки на место: растёт и чуть пружинит. Докатывается только кромка — по ходу
+    // своего постоянного вращения, а картинка стоит ровно, как и потом.
+    // Довороты добавляются ПОВЕРХ CSS-вращения (composite: 'add'), а не вместо него: раньше задняя печенька
+    // в конце анимации прыгала на угол, где уже была бы её CSS-анимация, — это и был «зависший кадр».
     const fly = art.animate([
-      { transform: `${this.flight(from, to)} rotate(-90deg)` },
-      { transform: 'translate(0px, 0px) scale(1) rotate(0deg)' }
+      { transform: this.flight(from, to) },
+      { transform: 'translate(0px, 0px) scale(1)' }
     ], { duration: D, easing: spring });
+    const add = { duration: D, easing: spring, composite: 'add' };
+    const roll = this.$('.fs-roll');
+    const img = roll && roll.querySelector('img');
+    if (roll && roll.animate) roll.animate([{ transform: 'rotate(-120deg)' }, { transform: 'rotate(0deg)' }], add); // кромка — по часовой, как катится
+    if (img && img.animate) img.animate([{ transform: 'rotate(120deg)' }, { transform: 'rotate(0deg)' }], add); // картинка — ровно
     const halo = this.$('.fs-halo');
-    if (halo && halo.animate) halo.animate([{ opacity: 0, transform: 'scale(.6) rotate(-60deg)' }, { opacity: 0, transform: 'scale(.7) rotate(-40deg)', offset: 0.4 }, { opacity: 1, transform: 'scale(1) rotate(0deg)' }], { duration: D + 240, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    if (halo && halo.animate) {
+      const hEase = 'cubic-bezier(.2, .8, .2, 1)';
+      // прозрачность заканчивается на той же .9, что в стилях, — без скачка яркости
+      halo.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 0.9 }], { duration: D + 240, easing: hEase });
+      // задняя печенька катится против часовой — и вкатывается так же
+      halo.animate([{ transform: 'scale(.6) rotate(70deg)' }, { transform: 'scale(1) rotate(0deg)' }], { duration: D + 240, easing: hEase, composite: 'add' });
+    }
     // остальное поднимается следом, по очереди сверху вниз
     this.parts().forEach((p, i) => p.animate([
       { opacity: 0, transform: 'translateY(26px)' },
@@ -795,20 +809,27 @@ export class FullScreen {
     this.parts().forEach((p) => p.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(14px)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }));
     const halo = this.$('.fs-halo');
     if (halo && halo.animate) halo.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' });
-    // обратно в плашку одним движением: сжимается, докатывается на четверть оборота и к концу полёта
-    // разворачивается в квадрат обложки плашки. Раньше это были две анимации подряд, и на стыке был рывок.
+    // обратно в плашку одним движением: сжимается, кромка докатывается дальше по ходу вращения (по часовой),
+    // а к концу полёта печенька разворачивается в квадрат обложки плашки. Картинка всё время стоит ровно —
+    // раньше она поворачивалась на −90° и обратно, и этот разворот на ходу выглядел как подтормаживание.
     const roll = this.$('.fs-roll');
     const landed = this.flight(to, from);
     const m = /matrix\(([^,]+),\s*([^,]+)/.exec((roll && getComputedStyle(roll).transform) || '');
     const ang = m ? (Math.atan2(Number(m[2]), Number(m[1])) * 180) / Math.PI : 0; // печенька всё время медленно катится
     if (roll) roll.style.clipPath = 'none'; // дальше кромку режет сама обложка, повернув её на текущий угол
     art.style.willChange = 'transform, clip-path';
-    const cookie = cookiePolygon(10, 0.05, 120, ang);
-    const fly = art.animate([
-      { transform: 'translate(0px, 0px) scale(1) rotate(0deg)', clipPath: cookie, offset: 0 },
-      { transform: `${landed} rotate(-90deg)`, clipPath: cookie, offset: 0.62, easing: 'cubic-bezier(.3, .7, .2, 1)' },
-      { transform: `${landed} rotate(0deg)`, clipPath: squarePolygon(120, 7), offset: 1 }
-    ], { duration: 640, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
+    const LAND = 0.62;
+    const SPIN = 60; // на сколько градусов докатывается кромка за полёт
+    const frames = [{ transform: 'translate(0px, 0px) scale(1)', clipPath: cookiePolygon(10, 0.05, 120, ang), offset: 0 }];
+    // поворот кромки — частыми кадрами, чтобы точки фигуры шли по дуге, а не срезали её
+    for (let i = 1; i <= 6; i++) {
+      const k = i / 6;
+      const f = { clipPath: cookiePolygon(10, 0.05, 120, ang + SPIN * k), offset: LAND * k };
+      if (i === 6) { f.transform = landed; f.easing = 'cubic-bezier(.3, .7, .2, 1)'; }
+      frames.push(f);
+    }
+    frames.push({ transform: landed, clipPath: squarePolygon(120, 7), offset: 1 });
+    const fly = art.animate(frames, { duration: 640, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
     const end = () => {
       if (roll) roll.style.clipPath = '';
       art.style.willChange = '';

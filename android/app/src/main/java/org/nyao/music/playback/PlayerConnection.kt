@@ -440,6 +440,11 @@ object PlayerConnection {
         if (index != c.currentMediaItemIndex && index in 0 until c.mediaItemCount) c.removeMediaItem(index)
     }
 
+    /** Вернуть трек в очередь на прежнее место (отмена «Убрать») */
+    fun insertAt(index: Int, t: Track) = withController { c ->
+        c.addMediaItem(index.coerceIn(0, c.mediaItemCount), Repo.mediaItem(t))
+    }
+
     /** Переставить трек в очереди */
     fun move(from: Int, to: Int) = withController { c ->
         if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount && from != to) c.moveMediaItem(from, to)
