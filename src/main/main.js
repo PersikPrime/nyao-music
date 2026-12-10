@@ -1237,8 +1237,9 @@ function registerIpc() {
     await requireNativeDeveloper();
     if (!spExperiment.goVisible || typeof on !== 'boolean') throw new Error('Сначала включи флаг go-librespot');
     if (on) {
-      await goEngine.awaitReady();
-      if (!spExperiment.goVisible || !standardApi.loggedIn) { goEngine.release(); throw new Error('Подключение отменено'); }
+      const engine = spExperiment.goEngine;
+      await engine.awaitReady();
+      if (!spExperiment.goVisible || !spExperiment.standardApi.loggedIn) { engine.release(); throw new Error('Подключение отменено'); }
     }
     spExperiment.selectGo(on);
     return spStatus();

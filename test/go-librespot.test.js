@@ -73,3 +73,25 @@ test('Go playback is developer gated and does not change the library account', (
   assert.equal(exp.engine.name, 'native');
   assert.equal(config.goLibrespotActive, false);
 });
+
+test('Go settings IPC reaches the initialized engine and only enables after readiness', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8');
+  const start = source.indexOf("  handle('dev:goLibrespotUse',");
+  const end = source.indexOf("\n  handle(", start + 1);
+  let enable;
+  const calls = [];
+  const exp = {
+    goVisible: true, standardApi: { loggedIn: true },
+    goEngine: { async awaitReady() { calls.push('ready'); }, release() { calls.push('release'); } },
+    selectGo(on) { calls.push(on); },
+  };
+  new Function('handle', 'requireNativeDeveloper', 'spExperiment', 'spStatus', source.slice(start, end))(
+    (_name, fn) => { enable = fn; }, async () => { calls.push('authorized'); }, exp, () => 'status',
+  );
+  assert.equal(await enable(true), 'status');
+  assert.deepEqual(calls, ['authorized', 'ready', true]);
+  exp.goEngine.awaitReady = async () => { exp.standardApi.loggedIn = false; };
+  await assert.rejects(enable(true), /отменено/);
+  assert.deepEqual(calls.slice(3), ['authorized', 'release']);
+});
