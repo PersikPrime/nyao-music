@@ -291,3 +291,13 @@ test('Yandex aborts a stalled metadata request at its deadline', async () => {
   } });
   await assert.rejects(ya.likedTracks(), { name: 'TimeoutError' });
 });
+
+test('Spotify distinguishes an omitted profile tier from an explicit free account', async () => {
+  const sp = new SpotifyProvider({});
+  for (const [product, expected] of [[undefined, null], [null, null], ['', null], ['free', false], ['premium', true]]) {
+    sp.request = async () => ({ id: 'alice', product });
+    const account = await sp.getAccount();
+    assert.equal(account.premium, expected);
+    assert.equal(account.uid, 'alice');
+  }
+});

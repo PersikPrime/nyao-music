@@ -1264,7 +1264,7 @@ function registerIpc() {
     spExperiment.select(false);
     await spExperiment.nativeApi.login();
     const account = await spExperiment.nativeApi.getAccount(); nativeAccount = account;
-    if (!account.premium) throw new Error('Для librespot нужен Spotify Premium');
+    if (account.premium === false) throw new Error('Для librespot нужен Spotify Premium');
     await spExperiment.nativeEngine.awaitReady();
     // The worker has proved that it can establish its own Spotify session.
     if (spExperiment.nativeEngine.username && spExperiment.nativeEngine.username !== account.uid) {
@@ -1279,7 +1279,7 @@ function registerIpc() {
     spExperiment.select(false);
     if (on === true) {
       const account = await spExperiment.nativeApi.getAccount(); nativeAccount = account;
-      if (!account.premium) throw new Error('Для librespot нужен Spotify Premium');
+      if (account.premium === false) throw new Error('Для librespot нужен Spotify Premium');
       await spExperiment.nativeEngine.awaitReady(); spExperiment.select(true);
     }
     wave.invalidateLikes(); return spStatus();
