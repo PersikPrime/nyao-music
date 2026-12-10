@@ -183,10 +183,10 @@ export class SpotifyEngine {
     this.win.loadURL(PLAYER_URL);
   }
 
-  release() {
+  release(status = { state: 'idle' }) {
     this.generation++;
     this.startPromise = null;
-    for (const waiter of this.readyWaiters.splice(0)) waiter({ state: 'failed', message: 'Плеер Spotify остановлен' });
+    for (const waiter of this.readyWaiters.splice(0)) waiter({ state: 'failed', message: status.message || 'Плеер Spotify остановлен' });
     if (this.started) {
       this.exec("window.__engine && window.__engine.call(0, 'disconnect', '[]')");
       this.win.destroy();
@@ -195,7 +195,7 @@ export class SpotifyEngine {
     for (const c of this.calls.values()) { clearTimeout(c.timer); c.reject(new Error('Плеер Spotify остановлен')); }
     this.calls.clear();
     this.snapshot = null;
-    this.setStatus({ state: 'idle' });
+    this.setStatus(status);
   }
 
   exec(js) {
@@ -210,7 +210,10 @@ export class SpotifyEngine {
     const waiting = new Promise(resolve => {
       waiter = resolve;
       this.readyWaiters.push(waiter);
-      timer = setTimeout(() => resolve({ state: 'failed', message: 'Плеер Spotify не ответил — попробуй ещё раз' }), timeoutMs);
+      timer = setTimeout(() => {
+        // A timed-out startup must not leave the next Play waiting on the same window.
+        this.release({ state: 'failed', kind: 'engine', message: 'Плеер Spotify не ответил — попробуй ещё раз' });
+      }, timeoutMs);
     });
     this.start().catch(() => waiter({ state: 'failed', message: 'Не удалось запустить плеер Spotify' }));
     try {

@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('nyao', {
   coverColor: (url) => call('cover:color', url),
   dev: {
     info: () => call('dev:info'),
+    goLibrespotFlag: (on) => call('dev:goLibrespotFlag', on),
+    goLibrespotUse: (on) => call('dev:goLibrespotUse', on),
     librespotFlag: (on) => call('dev:librespotFlag', on),
     librespotClientId: (id) => call('dev:librespotClientId', id),
     librespotLogin: () => call('dev:librespotLogin'),

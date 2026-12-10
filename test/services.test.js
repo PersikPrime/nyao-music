@@ -210,6 +210,20 @@ test('Spotify readiness deadline includes a stalled engine start and removes its
   assert.equal(engine.readyWaiters.length, 0);
 });
 
+test('Spotify starts a fresh engine when Play is retried after a startup timeout', async () => {
+  const Engine = engineClass();
+  const engine = new Engine({ sp: {}, widevine: Promise.resolve({ ok: true }) });
+  let starts = 0;
+  engine.open = () => {
+    if (++starts === 1) return new Promise(() => {});
+    engine.setStatus({ state: 'ready', deviceId: 'new-device' });
+    return Promise.resolve();
+  };
+  await assert.rejects(engine.awaitReady(20), /не ответил/);
+  assert.equal(await engine.awaitReady(1000), 'new-device');
+  assert.equal(starts, 2);
+});
+
 test('Spotify concurrent readiness requests share startup and release rejects pending waiters', async () => {
   const Engine = engineClass();
   const engine = new Engine({ sp: {}, widevine: Promise.resolve({ ok: true }) });

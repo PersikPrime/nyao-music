@@ -453,6 +453,7 @@ function openAccountMenu(anchor) {
         <button class="acc-act ${st ? '' : 'primary'}" data-a="${st ? 'logout' : 'login'}" data-svc="${s.id}">${st ? 'Выйти' : 'Войти'}</button>
       </div>`;
     }).join('')}
+    ${state.spotify?.go?.flag ? '<button data-a="go-settings">Spotify (go-librespot)</button>' : ''}
     ${nativeVisible() ? '<button data-a="native-settings">Spotify (librespot)</button>' : ''}
     <button data-a="settings">${SETTINGS_ICON_SM} Настройки аккаунтов</button>`;
   menu.hidden = false;
@@ -466,6 +467,7 @@ function openAccountMenu(anchor) {
     const b = e.target.closest('[data-a]');
     if (!b) return;
     e.stopPropagation();
+    if (b.dataset.a === 'go-settings') { menu.hidden = true; return go('settings', { section: 'svc:sp-go' }); }
     if (b.dataset.a === 'native-settings') { menu.hidden = true; return go('settings', { section: 'svc:sp-native' }); }
     if (b.dataset.a === 'settings') {
       menu.hidden = true;
@@ -1676,6 +1678,7 @@ const SECTIONS = {
   lastfm: 'Last.fm', addons: 'Дополнения', discord: 'Discord', updates: 'Обновления', about: 'О приложении', wave: 'Моя волна'
 };
 function sectionTitle(sec) {
+  if (sec === 'svc:sp-go') return 'Spotify (go-librespot)';
   if (sec === 'svc:sp-native') return 'Spotify (librespot)';
   if (sec && sec.startsWith('svc:')) return (SERVICES.find((x) => x.id === sec.slice(4)) || {}).name || 'Сервис';
   return SECTIONS[sec] || 'Настройки';
@@ -1719,7 +1722,7 @@ function renderSettings() {
     ${sgroup('Оформление', [
       srow({ icon: RI.palette, title: 'Вид приложения', value: layout() === 'wave' ? 'Моя волна' : 'Плеер', sec: 'view' })
     ])}
-    ${sgroup('Сервисы', [...SERVICES.map((x) => srow({ lead: svcDot(x), title: x.name, value: state.status[x.id] ? 'подключено' : 'войти', ok: !!state.status[x.id], sec: 'svc:' + x.id })), ...(nativeVisible() ? [srow({ lead: svcDot(SERVICES.find(x => x.id === 'sp')), title: 'Spotify (librespot)', value: state.spotify.native.active ? 'используется' : 'эксперимент', ok: state.spotify.native.active, sec: 'svc:sp-native' })] : [])])}
+    ${sgroup('Сервисы', [...SERVICES.map((x) => srow({ lead: svcDot(x), title: x.name, value: state.status[x.id] ? 'подключено' : 'войти', ok: !!state.status[x.id], sec: 'svc:' + x.id })), ...(state.spotify?.go?.flag ? [srow({ lead: svcDot(SERVICES.find(x => x.id === 'sp')), title: 'Spotify (go-librespot)', value: state.spotify.go.active ? 'используется' : 'эксперимент', ok: state.spotify.go.active, sec: 'svc:sp-go' })] : []), ...(nativeVisible() ? [srow({ lead: svcDot(SERVICES.find(x => x.id === 'sp')), title: 'Spotify (librespot)', value: state.spotify.native.active ? 'используется' : 'эксперимент', ok: state.spotify.native.active, sec: 'svc:sp-native' })] : [])])}
     ${sgroup('Интеграции', [
       srow({ icon: RI.puzzle, title: 'Дополнения', value: addonsOn() ? `включено ${addonsOn()}` : 'Last.fm, оверлей для OBS', ok: addonsOn() > 0, sec: 'addons' }),
       srow({ lead: '<span class="dot" style="background:#5865F2;color:#fff">D</span>', title: 'Статус в Discord', value: state.settings.discordRpc ? 'включён' : 'выключен', ok: !!state.settings.discordRpc, sec: 'discord' })
@@ -1759,6 +1762,7 @@ function renderSettingsSection(sec) {
       <div class="pref-row"><span><b>«Настройки» отдельной кнопкой</b><span class="hint">В профиле остаются аккаунт, статистика и устройства, всё остальное — на своей странице</span></span>
         <button class="switch ${navPrefs() ? 'on' : ''}" role="switch" aria-checked="${navPrefs()}" aria-label="«Настройки» отдельной кнопкой" data-action="toggle-nav" data-k="navPrefs"><span></span></button></div>
     </section>`;
+  else if (sec === 'svc:sp-go' && state.spotify?.go?.flag) body = `<div class="pref-row"><span><b>Spotify (go-librespot)</b><span class="hint">Запусти go-librespot с API на 127.0.0.1:3678 и войди в тот же аккаунт Spotify, что и в Nyao.</span></span><button class="btn" data-action="dev-go-use">${state.spotify.go.active ? 'Вернуться к обычному Spotify' : 'Использовать go-librespot'}</button></div>`;
   else if (sec === 'svc:sp-native' && nativeVisible()) body = librespotCard(state.spotify.native, esc);
   else if (sec === 'svc:sp') body = spCard();
   else if (sec.startsWith('svc:')) body = svcCard(sec.slice(4));
@@ -2084,7 +2088,7 @@ function devCardHtml() {
       ${pranks.active().length ? '<div class="dev-btns"><button class="btn" data-action="dev-prank-reset">Сбросить все приколы</button></div>' : ''}`),
     group('Итоги Nyao', `<div class="hint">Сторис за сезон (с 8 октября) по твоей истории. Видно только в этом разделе — для всех включим через nAutomator.</div>
       <div class="dev-btns">${btn('dev-recap', 'Открыть итоги')}</div>`),
-    group('Флаги', `<div class="pref-row"><span><b>Новый интерфейс</b><span class="hint">Пробный вид главной, исполнителя, альбома и настроек, плавающий плеер и новый вход (аккаунт или гость). Данные и плеер те же — выключил, и всё как было.</span></span><button class="switch ${ui2.on() ? 'on' : ''}" role="switch" aria-checked="${ui2.on()}" aria-label="Новый интерфейс" data-action="dev-ui2"><span></span></button></div>${ui2.on() ? '<div class="dev-btns"><button class="btn" data-action="dev-ui2-welcome">Показать новый вход</button></div>' : ''}<div class="pref-row"><span><b>Spotify (librespot)</b><span class="hint">Экспериментальный нативный плеер. Добавляет отдельную привязку Spotify в сервисах. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.native?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.native?.flag}" aria-label="Spotify (librespot)" data-action="dev-librespot-flag"><span></span></button></div>${state.spotify?.native?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-native">Открыть Spotify (librespot)</button>' : ''}`)
+    group('Флаги', `<div class="pref-row"><span><b>Новый интерфейс</b><span class="hint">Пробный вид главной, исполнителя, альбома и настроек, плавающий плеер и новый вход (аккаунт или гость). Данные и плеер те же — выключил, и всё как было.</span></span><button class="switch ${ui2.on() ? 'on' : ''}" role="switch" aria-checked="${ui2.on()}" aria-label="Новый интерфейс" data-action="dev-ui2"><span></span></button></div>${ui2.on() ? '<div class="dev-btns"><button class="btn" data-action="dev-ui2-welcome">Показать новый вход</button></div>' : ''}<div class="pref-row"><span><b>Spotify (librespot)</b><span class="hint">Экспериментальный нативный плеер. Добавляет отдельную привязку Spotify в сервисах. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.native?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.native?.flag}" aria-label="Spotify (librespot)" data-action="dev-librespot-flag"><span></span></button></div>${state.spotify?.native?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-native">Открыть Spotify (librespot)</button>' : ''}<div class="pref-row"><span><b>Spotify (go-librespot)</b><span class="hint">Эксперимент с отдельным локальным плеером. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.go?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.go?.flag}" aria-label="Spotify (go-librespot)" data-action="dev-go-flag"><span></span></button></div>${state.spotify?.go?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-go">Открыть Spotify (go-librespot)</button>' : ''}`)
   ].join('');
 }
 async function loadDevInfo() {
@@ -2374,7 +2378,8 @@ const RENDER = { friends: () => friends.renderFriends(), user: () => friends.ren
 // ---------- Загрузка данных ----------
 /** Может ли Spotify играть сам; если нет — треки Spotify играют копиями из других сервисов */
 function syncSpMode() {
-  const previousNative = spMode.native;
+  const previousNative = spMode.native, previousGo = spMode.go;
+  spMode.go = !!state.spotify?.go?.active;
   const native = state.spotify?.native?.permitted && state.spotify.native.flag && state.spotify.native.active;
   spMode.native = !!native;
   const s = native ? state.spotify.native : state.spotify;
@@ -2383,7 +2388,7 @@ function syncSpMode() {
   spMode.fallback = !(s && s.loggedIn && !s.regionBlocked && a && !a.error && a.premium !== false);
   // Spotify снова может играть сам — значки «SP → Я» и пометки о копиях больше не нужны
   if (!spMode.fallback) spMode.subs.clear();
-  if ((was !== spMode.fallback || previousNative !== spMode.native) && player.current && player.current.source === 'sp') { spotifySync.resetBackend(); player.reload(); }
+  if ((was !== spMode.fallback || previousNative !== spMode.native || previousGo !== spMode.go) && player.current && player.current.source === 'sp') { spotifySync.resetBackend(); player.reload(); }
 }
 async function loadStatus() {
   state.status = await api.auth.status().catch(() => ({ ya: null, yt: null, sc: null, vk: null }));
@@ -3934,6 +3939,18 @@ async function handleAction(el, e) {
     case 'dev-ui2-welcome':
       ui2.welcome(true);
       break;
+    case 'dev-go-flag':
+    case 'dev-go-use': {
+      el.disabled = true;
+      try {
+        state.spotify = el.dataset.action === 'dev-go-flag'
+          ? await api.dev.goLibrespotFlag(!state.spotify?.go?.flag)
+          : await api.dev.goLibrespotUse(!state.spotify?.go?.active);
+        syncSpMode();
+        await afterAuthChange();
+      } catch (error) { toast(error.message, true); await loadStatus(); renderSettings(); }
+      break;
+    }
     case 'dev-librespot-flag':
     case 'native-save-id':
     case 'native-login':

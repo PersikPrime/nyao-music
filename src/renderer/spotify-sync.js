@@ -87,6 +87,7 @@ export class SpotifySync {
 
   /** Текущий трек и идущие за ним подряд треки Spotify, до 20 */
   upcoming() {
+    if (spMode.go) return [this.player.current.srcId];
     const q = this.player.queue;
     const out = [];
     for (let i = this.player.index; i >= 0 && i < q.length && out.length < 20; i++) {
@@ -144,7 +145,7 @@ export class SpotifySync {
     const wantPlay = !this.audio.paused;
     if (!wantPlay) {
       // на паузе: глушим Spotify; если трек сменили на паузе — включим его, когда нажмут «играть»
-      if (this.loaded === id && this.confirmed) this.command(() => this.api.pause());
+      if (this.loaded === id && (this.confirmed || spMode.go)) this.command(() => this.api.pause());
       return;
     }
     if (this.loaded === id) {
@@ -188,6 +189,7 @@ export class SpotifySync {
         // A stale play completion must not pause a newer Spotify request.
         if (!isSp(this.player.current) || this.audio.paused) this.api.pause().catch(() => {});
       }
+      else if (spMode.go && this.audio.paused) this.api.pause().catch(() => {});
       else this.api.volume(this.audio.muted ? 0 : this.audio.volume).catch(() => {});
     }).catch((e) => {
       if (token !== this.starting || this.loaded !== id) return;

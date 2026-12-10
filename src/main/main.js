@@ -16,6 +16,7 @@ import { VKProvider } from './providers/vk.js';
 import { SpotifyProvider, SP_REDIRECT } from './providers/spotify.js';
 import { SpotifyEngine, silenceResponse } from './spotify/spotify-engine.js';
 import { versionLabel } from './version.js';
+import { GoLibrespotEngine } from './spotify/go-librespot-engine.js';
 import { LibrespotEngine } from './spotify/librespot-engine.js';
 import { SpotifyExperiment } from './spotify/experiment.js';
 import { checkUpdate, downloadAsset, fetchHot } from './updates.js';
@@ -430,7 +431,7 @@ function initProviders() {
     fetchFn, openUrl: url => shell.openExternal(url), redirectUri: LIBRESPOT_REDIRECT,
   });
   const standardEngine = new SpotifyEngine({ sp: standardApi, widevine: widevineReady(), onChange: st => {
-    if (!spExperiment?.active) send('spotify:state', { ...st, backend: 'sdk' });
+    if (!spExperiment?.active && !spExperiment?.goActive) send('spotify:state', { ...st, backend: 'sdk' });
   } });
   const nativeName = 'nyao-librespot' + (process.platform === 'win32' ? '.exe' : '');
   const nativeBinary = app.isPackaged
@@ -450,11 +451,19 @@ function initProviders() {
       send('spotify:state', st);
     },
   });
-  spExperiment = new SpotifyExperiment({ standardApi, standardEngine, nativeApi, nativeEngine, allowed: nativeAllowed, settings });
+  const goEngine = new GoLibrespotEngine({
+    allowed: () => !!spExperiment?.goVisible && standardApi.loggedIn,
+    account: () => standardApi.getAccount(),
+    onChange: st => { if (spExperiment?.goActive) send('spotify:state', { ...st, backend: 'go-librespot' }); },
+  });
+  spExperiment = new SpotifyExperiment({ standardApi, standardEngine, nativeApi, nativeEngine, goEngine, allowed: nativeAllowed, settings });
   sp = spExperiment.api;
   spEngine = spExperiment.engine;
   nativeEngine.volume = settings.get().volume ?? 0.8;
-  setInterval(() => { if (nativeEngine.started && !spExperiment.visible) nativeEngine.release(); }, 2000).unref();
+  setInterval(() => {
+    if (nativeEngine.started && !spExperiment.visible) nativeEngine.release();
+    if (goEngine.started && !spExperiment.goActive) goEngine.release();
+  }, 2000).unref();
   cloud = new NyaoCloud({
     dir: app.getPath('userData'),
     getToken: () => secrets.get('nyaoToken'),
@@ -1021,7 +1030,7 @@ function registerIpc() {
     return user;
   });
   handle('cloud:cancel', () => cloud.cancelLogin());
-  handle('cloud:logout', async () => { spExperiment?.nativeEngine.release(); nativePermission = false; await cloud.logout(); });
+  handle('cloud:logout', async () => { spExperiment?.nativeEngine.release(); spExperiment?.goEngine.release(); nativePermission = false; await cloud.logout(); });
   handle('cloud:me', () => cloud.me());
   // мини-соцсеть: профиль, друзья, приглашения, входящие — только эти адреса сервера
   // весь путь целиком: без «..», «//» и чужих адресов вроде /friends/../devices/5
@@ -1210,12 +1219,30 @@ function registerIpc() {
     ]);
     return { clientId: standard.clientId, hasClientId: standard.hasClientId,
       loggedIn: standard.loggedIn, regionBlocked: standard.regionBlocked, redirect: SP_REDIRECT,
-      widevine: wv, engine: spExperiment.standardEngine.status, account, native };
+      widevine: wv, engine: spEngine.status, account, native,
+      go: { flag: spExperiment.goVisible, active: spExperiment.goActive } };
   };
   handle('spotify:status', () => spStatus());
   handle('spotify:setClientId', id => { spExperiment.standardApi.setClientId(id); return spStatus(); });
   handle('spotify:login', async () => { await spExperiment.standardApi.login(); showWindow(); return spStatus(); });
-  handle('spotify:logout', () => { spExperiment.standardEngine.release(); spExperiment.standardApi.logout(); return spStatus(); });
+  handle('spotify:logout', () => { spExperiment.selectGo(false); spExperiment.standardEngine.release(); spExperiment.standardApi.logout(); return spStatus(); });
+  handle('dev:goLibrespotFlag', async on => {
+    await requireNativeDeveloper();
+    if (typeof on !== 'boolean') throw new Error('Неизвестное значение флага');
+    if (!on) spExperiment.selectGo(false);
+    settings.set({ experimentalGoLibrespot: on });
+    return spStatus();
+  });
+  handle('dev:goLibrespotUse', async on => {
+    await requireNativeDeveloper();
+    if (!spExperiment.goVisible || typeof on !== 'boolean') throw new Error('Сначала включи флаг go-librespot');
+    if (on) {
+      await goEngine.awaitReady();
+      if (!spExperiment.goVisible || !standardApi.loggedIn) { goEngine.release(); throw new Error('Подключение отменено'); }
+    }
+    spExperiment.selectGo(on);
+    return spStatus();
+  });
   handle('dev:librespotFlag', async on => {
     await requireNativeDeveloper();
     if (on !== true && on !== false) throw new Error('Неизвестное значение флага');
@@ -1803,7 +1830,7 @@ function applyShortcuts() {
   }
 }
 app.on('will-quit', () => { globalShortcut.unregisterAll(); controlSrv?.stop(); addons?.stopAll(); });
-app.on('before-quit', () => { quitting = true; spExperiment?.nativeEngine.release(); });
+app.on('before-quit', () => { quitting = true; spExperiment?.nativeEngine.release(); spExperiment?.goEngine.release(); });
 
 app.on('window-all-closed', () => {
   rpc.disconnect();
