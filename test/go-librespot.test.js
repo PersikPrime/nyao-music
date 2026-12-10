@@ -89,6 +89,10 @@ test('Go settings IPC reaches the initialized engine and only enables after read
   new Function('handle', 'requireNativeDeveloper', 'spExperiment', 'spStatus', source.slice(start, end))(
     (_name, fn) => { enable = fn; }, async () => { calls.push('authorized'); }, exp, () => 'status',
   );
+  exp.standardApi.loggedIn = false;
+  await assert.rejects(enable(true), /Войди в обычный Spotify/);
+  assert.deepEqual(calls.splice(0), ['authorized']);
+  exp.standardApi.loggedIn = true;
   assert.equal(await enable(true), 'status');
   assert.deepEqual(calls, ['authorized', 'ready', true]);
   exp.goEngine.awaitReady = async () => { exp.standardApi.loggedIn = false; };

@@ -1762,7 +1762,7 @@ function renderSettingsSection(sec) {
       <div class="pref-row"><span><b>«Настройки» отдельной кнопкой</b><span class="hint">В профиле остаются аккаунт, статистика и устройства, всё остальное — на своей странице</span></span>
         <button class="switch ${navPrefs() ? 'on' : ''}" role="switch" aria-checked="${navPrefs()}" aria-label="«Настройки» отдельной кнопкой" data-action="toggle-nav" data-k="navPrefs"><span></span></button></div>
     </section>`;
-  else if (sec === 'svc:sp-go' && state.spotify?.go?.flag) body = `<div class="pref-row"><span><b>Spotify (go-librespot)</b><span class="hint">Запусти go-librespot с API на 127.0.0.1:3678 и войди в тот же аккаунт Spotify, что и в Nyao.</span></span><button class="btn" data-action="dev-go-use">${state.spotify.go.active ? 'Вернуться к обычному Spotify' : 'Использовать go-librespot'}</button></div>`;
+  else if (sec === 'svc:sp-go' && state.spotify?.go?.flag) body = `<div class="pref-row"><span><b>Spotify (go-librespot)</b><span class="hint">${state.spotify.loggedIn ? 'Запусти go-librespot с API на 127.0.0.1:3678 и войди в тот же аккаунт Spotify, что и в Nyao.' : 'Сначала подключи обычный Spotify в Nyao: он нужен для поиска и библиотеки.'}</span></span>${!state.spotify.loggedIn ? '<button class="btn" data-action="set-sec" data-sec="svc:sp">Открыть обычный Spotify</button>' : `<button class="btn" data-action="dev-go-use">${state.spotify.go.active ? 'Вернуться к обычному Spotify' : 'Использовать go-librespot'}</button>`}</div>`;
   else if (sec === 'svc:sp-native' && nativeVisible()) body = librespotCard(state.spotify.native, esc);
   else if (sec === 'svc:sp') body = spCard();
   else if (sec.startsWith('svc:')) body = svcCard(sec.slice(4));

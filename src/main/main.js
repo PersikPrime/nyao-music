@@ -1235,8 +1235,10 @@ function registerIpc() {
   });
   handle('dev:goLibrespotUse', async on => {
     await requireNativeDeveloper();
-    if (!spExperiment.goVisible || typeof on !== 'boolean') throw new Error('Сначала включи флаг go-librespot');
+    if (typeof on !== 'boolean') throw new Error('Неизвестный режим Spotify');
     if (on) {
+      if (!spExperiment.goVisible) throw new Error('Сначала включи флаг go-librespot');
+      if (!spExperiment.standardApi.loggedIn) throw new Error('Войди в обычный Spotify в настройках Nyao — go-librespot использует эту привязку для библиотеки');
       const engine = spExperiment.goEngine;
       await engine.awaitReady();
       if (!spExperiment.goVisible || !spExperiment.standardApi.loggedIn) { engine.release(); throw new Error('Подключение отменено'); }

@@ -33,7 +33,7 @@ export class GoLibrespotEngine {
 
   async awaitReady() {
     const epoch = this.epoch;
-    if (!this.allowed()) throw new Error('Флаг go-librespot выключен');
+    if (!this.allowed()) throw new Error('Подключение go-librespot сейчас недоступно');
     if (this.started) return 'go-librespot';
     const [state, account] = await Promise.all([this.request('/status'), this.account()]);
     if (epoch !== this.epoch || !this.allowed()) throw new Error('Подключение go-librespot отменено');
