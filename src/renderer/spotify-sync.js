@@ -26,6 +26,10 @@ export class SpotifySync {
     this.modesSet = false;
     this.starting = 0;
     this.pendingSince = 0;
+    this.disruption = null;
+    this.internalSeek = null;
+    this.pendingSeek = null;
+    this.startProbe = null;
   }
 
   start() {
@@ -78,6 +82,18 @@ export class SpotifySync {
     return !!snap && (snap.uri === `spotify:track:${id}` || snap.linked === `spotify:track:${id}`);
   }
 
+  displayPosition() {
+    const cur = this.player.current;
+    if (isSp(cur) && cur.srcId === this.loaded && !this.confirmed) return this.startPos / 1000;
+    if (isSp(cur) && cur.srcId === this.loaded && this.disruption) return this.disruption.position;
+    return this.audio.currentTime || 0;
+  }
+
+  alignAudio(ms) {
+    this.internalSeek = { token: this.starting, ms };
+    this.audio.currentTime = ms / 1000;
+  }
+
   posNow(snap) {
     if (!snap) return 0;
     if (snap.paused) return snap.position;
@@ -105,6 +121,7 @@ export class SpotifySync {
   resetBackend() {
     this.resumeAt = { id: this.player.current?.srcId, position: this.audio.currentTime * 1000 };
     this.loaded = null; this.confirmed = false; this.starting++;
+    this.disruption = null; this.pendingSeek = null; this.internalSeek = null;
     this.snap = null; this.spList = []; this.modesSet = false; this.autoWaitUntil = 0;
   }
 
@@ -119,13 +136,17 @@ export class SpotifySync {
     const cur = this.player.current;
     if (!isSp(cur) || cur.srcId !== this.loaded) return;
     const ms = this.audio.currentTime * 1000;
+    const alignment = this.internalSeek;
+    this.internalSeek = null;
+    if (alignment?.token === this.starting && Math.abs(alignment.ms - ms) < 100) return;
     if (!this.confirmed) {
+      this.pendingSeek = ms;
       // перемотали, пока Spotify грузится — начнём с нового места
       this.startPos = ms;
       return;
     }
     // свою подстройку под позицию Spotify обратно в Spotify не шлём
-    if (this.snap && this.isTrack(this.snap, this.loaded) && Math.abs(this.posNow(this.snap) - ms) < 1200) return;
+
     this.command(() => this.api.seek(ms));
   }
 
@@ -150,7 +171,6 @@ export class SpotifySync {
     }
     if (this.loaded === id) {
       if (this.confirmed) this.command(() => this.api.resume());
-      else this.pendingSince = Date.now();
       return;
     }
     const prev = this.loaded;
@@ -159,6 +179,9 @@ export class SpotifySync {
     if (prev && this.spList.includes(id) && this.isTrack(snap, id) && !snap.paused) {
       this.loaded = id;
       this.confirmed = true;
+      this.starting++;
+      this.disruption = null;
+      this.alignAudio(this.posNow(snap));
       return;
     }
     // следующий по списку: Spotify его уже подгрузил
@@ -166,6 +189,9 @@ export class SpotifySync {
     if (prev && this.confirmed && pi >= 0 && this.spList[pi + 1] === id && this.audio.currentTime < 1.5) {
       this.loaded = id;
       this.confirmed = false;
+      this.pendingSeek = null;
+      this.disruption = null;
+      this.starting++;
       this.pendingSince = Date.now();
       this.startPos = 0;
       if (auto) this.autoWaitUntil = Date.now() + 3000; // доиграл сам — Spotify перейдёт без команды
@@ -173,6 +199,8 @@ export class SpotifySync {
       return;
     }
     this.autoWaitUntil = 0;
+    this.pendingSeek = null;
+    this.disruption = null;
     this.loaded = id;
     this.confirmed = false;
     this.pendingSince = Date.now();
@@ -189,7 +217,7 @@ export class SpotifySync {
         // A stale play completion must not pause a newer Spotify request.
         if (!isSp(this.player.current) || this.audio.paused) this.api.pause().catch(() => {});
       }
-      else if (spMode.go && this.audio.paused) this.api.pause().catch(() => {});
+      else if (this.audio.paused) this.api.pause().catch(() => {});
       else this.api.volume(this.audio.muted ? 0 : this.audio.volume).catch(() => {});
     }).catch((e) => {
       if (token !== this.starting || this.loaded !== id) return;
@@ -215,49 +243,101 @@ export class SpotifySync {
       this.stopSp();
       return;
     }
-    if (this.isTrack(snap, id)) {
-      if (!this.confirmed && !snap.paused) {
+    const matches = this.isTrack(snap, id);
+    if (matches && !snap.paused && (this.confirmed || snap.at >= this.pendingSince)) {
+      this.disruption = null;
+      if (!this.confirmed) {
         this.confirmed = true;
+        const target = this.pendingSeek;
+        this.pendingSeek = null;
+        this.alignAudio(target ?? this.posNow(snap));
+        if (target != null) this.command(() => this.api.seek(target));
         if (!this.modesSet) {
           this.modesSet = true;
           this.api.modes().catch(() => {});
         }
       }
-      if (!this.confirmed) return this.holdStart();
-      if (!snap.paused && !playing) {
+      if (!playing) {
         if (now - this.lastCommand > 1000) this.command(() => this.api.pause());
-      } else if (!snap.paused) {
+      } else {
         // только по свежему состоянию: после перемотки Spotify сообщает новое место не сразу
         if (snap.at > this.lastCommand) {
           const d = this.posNow(snap) - this.audio.currentTime * 1000;
-          if (Math.abs(d) > 1500) this.audio.currentTime = this.posNow(snap) / 1000;
+          if (Math.abs(d) > 1500) this.alignAudio(this.posNow(snap));
         }
-      } else if (playing && now - this.lastCommand > 2500 && snap.at > this.lastCommand) {
-        // поставили на паузу из самого Spotify
-        const nearEnd = snap.duration > 0 && snap.duration - snap.position < 1500;
-        if (!nearEnd) this.audio.pause();
       }
     } else if (!this.confirmed) {
       this.holdStart();
+      if (playing && now - this.pendingSince > 1800) this.probeStartup(id);
       if (this.autoWaitUntil && now > this.autoWaitUntil) {
         this.autoWaitUntil = 0;
         this.loaded = null;
         this.reconcile();
       }
-    } else if (playing && now - this.lastCommand > 4000) {
-      // Spotify перешёл к следующему треку списка чуть раньше Nyao — это не «другое устройство»
+    } else if (playing && now - this.lastCommand > 2500) {
+      // SDK may briefly emit null, paused or an old URI while buffering.
       const next = this.spList[this.spList.indexOf(id) + 1];
-      if (next && this.isTrack(snap, next)) return;
-      this.loaded = null;
-      this.confirmed = false;
-      this.audio.pause();
-      this.msg('Spotify играет на другом устройстве — поставил Nyao на паузу');
+      if ((next && this.isTrack(snap, next)) ||
+          (matches && snap.duration > 0 && snap.duration - snap.position < 1500)) return;
+      this.checkDisruption(id);
     }
   }
 
-  /** Пока Spotify грузит трек, ползунок Nyao не убегает вперёд */
+  probeStartup(id) {
+    const token = this.starting;
+    if (this.startProbe?.token === token) return;
+    this.startProbe = { token };
+    Promise.resolve().then(() => this.api.snapshot?.(true)).then(result => {
+      if (token !== this.starting || this.confirmed || this.loaded !== id || this.audio.paused) return;
+      const snap = result?.verified && result.snapshot;
+      if (this.isTrack(snap, id) && !snap.paused && snap.at >= this.pendingSince) {
+        this.snap = snap;
+        this.tick();
+      }
+    }).catch(() => {});
+  }
+
+  checkDisruption(id) {
+    if (!this.disruption) this.disruption = { token: this.starting, at: Date.now(), position: this.audio.currentTime || 0 };
+    const check = this.disruption;
+    if (check.pending || Date.now() - check.at < 1800) return;
+    check.pending = true;
+    const command = this.lastCommand;
+    // Confirm with a fresh SDK query; the event that triggered this check can be stale.
+    Promise.resolve().then(() => this.api.snapshot?.(true)).then(result => {
+      if (this.disruption !== check || check.token !== this.starting || this.loaded !== id ||
+          this.lastCommand !== command || this.audio.paused) return;
+      if (!result?.verified) return;
+      const snap = result.snapshot;
+      this.snap = snap;
+      if (this.isTrack(snap, id) && !snap.paused) {
+        this.disruption = null;
+        this.alignAudio(this.posNow(snap));
+        return;
+      }
+      if (!snap || !this.isTrack(snap, id)) {
+        const next = this.spList[this.spList.indexOf(id) + 1];
+        if (next && this.isTrack(snap, next)) { this.disruption = null; return; }
+        // Keep the queue and position; don't pause another track/device.
+        this.loaded = null;
+        this.confirmed = false;
+        this.disruption = null;
+        this.snap = null;
+        this.alignAudio(check.position * 1000);
+        this.audio.pause();
+        this.msg('Spotify перестал отдавать звук — нажми «Играть», чтобы продолжить');
+      } else if (!(snap.duration > 0 && snap.duration - snap.position < 1500)) {
+        this.alignAudio(snap.position);
+        this.audio.pause();
+      }
+    }).catch(() => {}).finally(() => { check.pending = false; check.at = Date.now(); });
+  }
+
+  /** Keep the silent clock from consuming the queue during a long startup. */
   holdStart() {
-    if (!this.audio.paused && this.audio.currentTime * 1000 - this.startPos > 800) this.audio.currentTime = this.startPos / 1000;
+    const duration = this.audio.duration;
+    if (!this.audio.paused && Number.isFinite(duration) && this.audio.currentTime > duration - 1 &&
+        this.audio.currentTime * 1000 > this.startPos + 800) this.alignAudio(this.startPos);
   }
 
   /** Не играет один трек — переходим к следующему (волна не должна вставать из-за одного трека) */

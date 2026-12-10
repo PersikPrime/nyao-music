@@ -1304,7 +1304,12 @@ function registerIpc() {
   handle('spotify:next', () => spEngine.nextTrack());
   handle('spotify:volume', (v) => (spEngine.started ? spEngine.setVolume(v) : null));
   handle('spotify:modes', () => spEngine.ensureModes());
-  handle('spotify:snapshot', () => ({ status: spEngine.status, snapshot: spEngine.snapshot }));
+  handle('spotify:snapshot', async refresh => {
+    if (refresh === true && !spExperiment.active && !spExperiment.goActive) {
+      return spExperiment.standardEngine.verifiedSnapshot();
+    }
+    return { status: spEngine.status, snapshot: spEngine.snapshot, verified: refresh === true && !!spEngine.snapshot };
+  });
   handle('spotify:debug', async () => {
     const wv = await Promise.race([widevineReady(), new Promise((r) => setTimeout(() => r({ ok: false, reason: 'ещё загружается' }), 300))]);
     return [

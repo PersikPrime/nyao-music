@@ -245,6 +245,19 @@ export class SpotifyEngine {
   nextTrack() { return this.call('nextTrack'); }
   setVolume(v) { return this.call('setVolume', Math.min(1, Math.max(0, v))); }
 
+  async verifiedSnapshot() {
+    if (!this.started || this.status.state !== 'ready') return { verified: false };
+    const generation = this.generation;
+    const sampledAt = Date.now();
+    const raw = JSON.parse(await this.call('getCurrentState'));
+    if (generation !== this.generation) return { verified: false };
+    const track = raw?.track_window?.current_track;
+    return { verified: true, snapshot: track ? {
+      uri: track.uri, linked: track.linked_from?.uri, paused: !!raw.paused,
+      position: raw.position || 0, duration: raw.duration || 0, at: sampledAt,
+    } : null };
+  }
+
   async playUris(uris, positionMs = 0) {
     const dev = await this.awaitReady();
     await this.sp.playUris(dev, uris, positionMs);

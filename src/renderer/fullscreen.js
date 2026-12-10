@@ -1177,7 +1177,7 @@ export class FullScreen {
   paintKaraoke() {
     const L = this.kLine;
     if (!L) return;
-    const t = (this.d.player.audio.currentTime || 0) + 0.04; // чуть раньше звука — глаз успевает за голосом
+    const t = (this.d.player.displayPosition?.() ?? (this.d.player.audio.currentTime || 0)) + 0.04; // чуть раньше звука — глаз успевает за голосом
     // свет за строкой вспыхивает в начале каждого слова и гаснет за треть секунды
     const w0 = L.words.find((w) => t >= w.time && t < w.end);
     const beat = w0 ? Math.max(0, 1 - (t - w0.time) / 0.35) : 0;
@@ -1206,9 +1206,8 @@ export class FullScreen {
     // страховка: если на экране не тот трек, что играет (событие смены потерялось или упало), обновляемся сами
     const cur = this.d.player.current;
     if (cur && cur.id !== this.trackId) return this.update();
-    const a = this.d.player.audio;
     const dur = this.duration();
-    const pos = a.currentTime || 0;
+    const pos = this.d.player.displayPosition?.() ?? (this.d.player.audio.currentTime || 0);
     // пока тянут ползунок, он стоит под курсором, а не там, где играет
     if (this.seeking == null) this.paintProgress(dur ? Math.min(1, pos / dur) : 0, dur);
     this.safe(() => this.syncVideo(pos));

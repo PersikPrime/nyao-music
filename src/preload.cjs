@@ -105,7 +105,7 @@ contextBridge.exposeInMainWorld('nyao', {
     next: () => call('spotify:next'),
     volume: (v) => call('spotify:volume', v),
     modes: () => call('spotify:modes'),
-    snapshot: () => call('spotify:snapshot'),
+    snapshot: (refresh) => call('spotify:snapshot', refresh === true),
     debug: () => call('spotify:debug'),
     onState: (fn) => on('spotify:state', fn),
     // трек Spotify играет копией из другого сервиса (нет Premium): { id, track }

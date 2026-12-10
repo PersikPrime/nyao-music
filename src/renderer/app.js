@@ -37,6 +37,7 @@ const player = new Player($('#audio'));
 installImageFallback(document);
 // треки Spotify: <audio> ведёт очередь (тишина той же длины), звук — устройство Spotify в главном процессе
 const spotifySync = new SpotifySync(player, window.nyao && window.nyao.spotify, { onMessage: (m) => toast(m, true), onBackendChange: () => afterAuthChange() });
+player.displayPosition = () => spotifySync.displayPosition();
 if (window.nyao && window.nyao.spotify) spotifySync.start();
 const eq = new Equalizer(player.audio);
 
@@ -4210,11 +4211,12 @@ function updateTime() {
     $('#pb-dur').textContent = sub && sub.name ? sub.name : '';
     return;
   }
-  $('#pb-cur').textContent = fmt(a.currentTime);
+  const pos = spotifySync.displayPosition();
+  $('#pb-cur').textContent = fmt(pos);
   $('#pb-dur').textContent = fmt(dur);
   if (!seeking) {
     const seek = $('#pb-seek');
-    seek.value = dur ? Math.round((a.currentTime / dur) * 1000) : 0;
+    seek.value = dur ? Math.round((pos / dur) * 1000) : 0;
     setRangeFill(seek);
   }
 }

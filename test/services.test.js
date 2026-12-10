@@ -301,3 +301,53 @@ test('Spotify distinguishes an omitted profile tier from an explicit free accoun
     assert.equal(account.uid, 'alice');
   }
 });
+
+test('Spotify holds the displayed clock while starting and never echoes a sync seek', () => {
+  const commands = [];
+  const audio = { currentTime: 1.2, paused: false, duration: 180 };
+  const sync = new SpotifySync({ current: song, audio }, {
+    seek: async ms => commands.push(ms), modes: async () => {},
+  });
+  sync.loaded = song.srcId;
+  sync.pendingSince = Date.now() - 1500;
+  sync.tick();
+  assert.equal(audio.currentTime, 1.2);
+  assert.equal(sync.displayPosition(), 0);
+  sync.snap = { uri: 'spotify:track:1', at: Date.now(), position: 100, duration: 180000, paused: false };
+  sync.tick();
+  assert.ok(sync.confirmed);
+  sync.onSeeked();
+  assert.deepEqual(commands, []);
+});
+
+test('Spotify verifies an apparent stop before pausing and ignores recovered SDK playback', async () => {
+  const now = Date.now();
+  const audio = { currentTime: 15, paused: false, pause() { this.paused = true; } };
+  const playing = { uri: 'spotify:track:1', at: now, position: 15000, duration: 180000, paused: false };
+  let fresh = playing;
+  let polls = 0;
+  const sync = new SpotifySync({ current: song, audio }, {
+    snapshot: async refresh => { assert.equal(refresh, true); polls++; return { verified: true, snapshot: fresh }; },
+  });
+  sync.loaded = song.srcId;
+  sync.confirmed = true;
+  sync.snap = null;
+  sync.tick();
+  assert.equal(audio.paused, false);
+  assert.equal(polls, 0);
+  sync.disruption.at = now - 2000;
+  sync.tick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(polls, 1);
+  assert.equal(audio.paused, false);
+  assert.equal(sync.loaded, song.srcId);
+  fresh = null;
+  sync.snap = null;
+  sync.tick();
+  sync.disruption.at = now - 2000;
+  sync.tick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(audio.paused, true);
+  assert.equal(sync.loaded, null);
+  assert.ok(audio.currentTime >= 15);
+});
