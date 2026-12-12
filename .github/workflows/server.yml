@@ -54,7 +54,7 @@ jobs:
 
       - name: Файл .env
         env:
-          GOOGLE_ID: ${{ vars.NYAO_GOOGLE_CLIENT_ID }}
+          GOOGLE_ID: ${{ secrets.NYAO_GOOGLE_CLIENT_ID || vars.NYAO_GOOGLE_CLIENT_ID }}
           GOOGLE_SECRET: ${{ secrets.NYAO_GOOGLE_CLIENT_SECRET }}
           TG_SECRET: ${{ secrets.NYAO_TG_CLIENT_SECRET }}
           DB_PASSWORD: ${{ secrets.NYAO_DB_PASSWORD }}
