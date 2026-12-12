@@ -13,7 +13,7 @@ import { LogBuffer } from '../src/logbuf.js';
 import { GitHub } from '../src/github.js';
 import { parseAdminIds, ROLES, cleanParams } from '../src/admin.js';
 
-export async function setupAdmin({ admins = '777:owner', github = null, push = null, mem = newDb(), initialize = migrate } = {}) {
+export async function setupAdmin({ admins = '777:owner', github = null, push = null, google = null, mem = newDb(), initialize = migrate } = {}) {
   const { Pool } = mem.adapters.createPg();
   const pool = new Pool();
   await initialize(pool);
@@ -32,7 +32,7 @@ export async function setupAdmin({ admins = '777:owner', github = null, push = n
   const status = new StatusFile(path.join(dir, 'status.json'), 0);
   const logs = new LogBuffer(100);
   const mirror = { latest: () => ({ tag_name: 'v0.8.94', mirrored: true, assets: [] }), file: () => null, release: null, channels: {}, ready: new Set(), sync: async () => {}, dir };
-  const app = createApp({ db: pool, tg, mirror, status, logs, push, log: (t) => logs.push('info', t), adminIds: parseAdminIds(admins), github, dataDir: dir });
+  const app = createApp({ db: pool, tg, google, mirror, status, logs, push, log: (t) => logs.push('info', t), adminIds: parseAdminIds(admins), github, dataDir: dir });
   await app.admin.init();
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, r));

@@ -124,24 +124,35 @@ export class NyaoCloud {
   }
 
   /** Вход: открываем Telegram в браузере и ждём, пока сервер скажет «готово» */
-  async login({ timeoutMs = 10 * 60_000, interval = 2000 } = {}) {
+  async login({ provider = 'telegram', link = false, timeoutMs = 10 * 60_000, interval = 2000 } = {}) {
     this.cancelLogin();
     const ctrl = { aborted: false };
     this.loginAbort = ctrl;
-    const start = await this.request('POST', '/auth/start', { device: this.device, platform: this.platform });
+    const google = provider === 'google';
+    const originalToken = this.getToken();
+    if (link && (!google || !originalToken)) throw new Error('Сначала войди в аккаунт Nyao');
+    if (google && !link && originalToken) throw new Error('Google можно привязать в настройках аккаунта');
+    const endpoint = google ? '/auth/google/' + (link ? 'link' : 'start') : '/auth/start';
+    const start = await this.request('POST', endpoint, { device: this.device, platform: this.platform });
+    if (ctrl.aborted || this.getToken() !== originalToken) throw new Error('Вход отменён');
+    if (google && new URL(start.url).origin !== 'https://accounts.google.com') throw new Error('Неверный адрес входа Google');
     await this.openUrl(start.url);
     const until = Date.now() + Math.min(timeoutMs, (start.expiresIn || 600) * 1000);
     while (Date.now() < until) {
       await new Promise((r) => setTimeout(r, interval));
-      if (ctrl.aborted) throw new Error('Вход отменён');
+      if (ctrl.aborted || this.getToken() !== originalToken) throw new Error('Вход отменён');
       let r;
       try {
-        r = await this.request('GET', `/auth/poll?id=${encodeURIComponent(start.id)}`);
+        r = google ? await this.request('POST', link ? '/auth/google/link/poll' : '/auth/google/poll', { id: start.id })
+          : await this.request('GET', `/auth/poll?id=${encodeURIComponent(start.id)}`);
       } catch (e) {
-        if (e.status === 400 || e.status === 410) throw e;
+        if ([400, 401, 403, 409, 410, 426].includes(e.status)) throw e;
         continue; // сеть моргнула — пробуем дальше
       }
       if (r && r.status === 'done') {
+        if (ctrl.aborted || this.getToken() !== originalToken) throw new Error('Вход отменён');
+        this.loginAbort = null;
+        if (link) return true;
         this.setToken(r.token);
         this.user = r.user;
         writeJson(this.file('cloud-user.json'), r.user);
@@ -158,6 +169,7 @@ export class NyaoCloud {
   }
 
   async logout() {
+    this.cancelLogin();
     try {
       if (this.loggedIn) await this.request('POST', '/auth/logout');
     } catch {

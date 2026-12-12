@@ -54,6 +54,8 @@ jobs:
 
       - name: Файл .env
         env:
+          GOOGLE_ID: ${{ vars.NYAO_GOOGLE_CLIENT_ID }}
+          GOOGLE_SECRET: ${{ secrets.NYAO_GOOGLE_CLIENT_SECRET }}
           TG_SECRET: ${{ secrets.NYAO_TG_CLIENT_SECRET }}
           DB_PASSWORD: ${{ secrets.NYAO_DB_PASSWORD }}
           # адрес Cloudflare Worker из server/cloudflare-worker.js: в РФ ТСПУ режет серверу oauth.telegram.org
@@ -89,6 +91,8 @@ jobs:
             # разработчики: Telegram ID через запятую — секрет или переменная NYAO_DEV_IDS (Settings → Secrets and variables → Actions)
             echo "DEV_IDS=${{ secrets.NYAO_DEV_IDS || vars.NYAO_DEV_IDS }}"
             echo "ANDROID_CERT_SHA256=$CERT"
+            echo "GOOGLE_CLIENT_ID=$(q "$GOOGLE_ID")"
+            echo "GOOGLE_CLIENT_SECRET=$(q "$GOOGLE_SECRET")"
             echo "TG_CLIENT_ID=$TG_CLIENT_ID"
             echo "TG_CLIENT_SECRET=$(q "$TG_SECRET")"
             echo "POSTGRES_PASSWORD=$(q "$DB_PASSWORD")"

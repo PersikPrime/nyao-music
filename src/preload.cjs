@@ -200,7 +200,10 @@ contextBridge.exposeInMainWorld('nyao', {
   },
   cloud: {
     status: () => call('cloud:status'),
-    login: () => call('cloud:login'),
+    login: (provider) => call('cloud:login', provider),
+    providers: () => call('cloud:providers'),
+    googleLink: () => call('cloud:googleLink'),
+    googleUnlink: () => call('cloud:googleUnlink'),
     cancel: () => call('cloud:cancel'),
     logout: () => call('cloud:logout'),
     me: () => call('cloud:me'),

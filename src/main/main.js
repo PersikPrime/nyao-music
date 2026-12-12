@@ -1033,13 +1033,16 @@ function registerIpc() {
 
   // ---------- Аккаунт Nyao ----------
   handle('cloud:status', () => cloud.status());
-  handle('cloud:login', async () => {
-    const user = await cloud.login();
+  handle('cloud:login', async provider => {
+    const user = await cloud.login({ provider: provider === 'google' ? 'google' : 'telegram' });
     syncCloud();
     return user;
   });
   handle('cloud:cancel', () => cloud.cancelLogin());
   handle('cloud:logout', async () => { spExperiment?.nativeEngine.release(); spExperiment?.goEngine.release(); nativePermission = false; await cloud.logout(); });
+  handle('cloud:providers', () => cloud.request('GET', '/auth/providers'));
+  handle('cloud:googleLink', () => cloud.login({ provider: 'google', link: true }));
+  handle('cloud:googleUnlink', () => cloud.request('DELETE', '/auth/google/link'));
   handle('cloud:me', () => cloud.me());
   // мини-соцсеть: профиль, друзья, приглашения, входящие — только эти адреса сервера
   // весь путь целиком: без «..», «//» и чужих адресов вроде /friends/../devices/5

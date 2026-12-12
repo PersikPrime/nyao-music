@@ -102,6 +102,27 @@ fun NyaoAccountCard(model: AppModel) {
     LaunchedEffect(user != null) {
         devices = if (user != null) runCatching { Repo.cloud.devices() }.getOrNull() else null
     }
+    var googleAvailable by remember { mutableStateOf(false) }
+    var googleLinked by remember(user) { mutableStateOf(false) }
+    var confirmUnlink by remember(user) { mutableStateOf(false) }
+    LaunchedEffect(user, model.googleChanged) {
+        googleAvailable = runCatching { Repo.cloud.googleAvailable() }.getOrDefault(false)
+        googleLinked = user != null && googleAvailable && runCatching { Repo.cloud.googleLinked() }.getOrDefault(false)
+    }
+    if (confirmUnlink) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmUnlink = false },
+        title = { Text("Отвязать Google?") },
+        text = { Text("Вход через Telegram останется.") },
+        confirmButton = { TextButton(onClick = {
+            confirmUnlink = false
+            scope.launch {
+                try { Repo.cloud.unlinkGoogle(); googleLinked = false }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { model.message(e.message ?: "Не удалось отвязать Google") }
+            }
+        }) { Text("Отвязать") } },
+        dismissButton = { TextButton(onClick = { confirmUnlink = false }) { Text("Отмена") } },
+    )
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
             .background(Brush.linearGradient(listOf(NyaoColors.Tonal, MaterialTheme.colorScheme.surfaceContainer)))
@@ -115,7 +136,7 @@ fun NyaoAccountCard(model: AppModel) {
                 Text(
                     when {
                         user != null -> (user?.username?.let { "@$it · " } ?: "") + "синхронизация включена"
-                        model.cloudLogging -> "Подтверди вход в Telegram и возвращайся сюда"
+                        model.cloudLogging -> "Подтверди вход в браузере и возвращайся сюда"
                         else -> "История, волна без повторов и «продолжить с компа»"
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -134,6 +155,23 @@ fun NyaoAccountCard(model: AppModel) {
         if (model.cloudLogging) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             Text("Жду подтверждения…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (googleAvailable) {
+            if (user == null && !model.cloudLogging) OutlinedButton(onClick = { model.cloudGoogle(context, false) }) {
+                Text("Войти через Google")
+            }
+            if (user != null) {
+                Text("Способы входа", style = MaterialTheme.typography.labelLarge)
+                Text("Telegram · подключён", style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (googleLinked) "Google · подключён" else "Google · не подключён", modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        if (model.cloudLogging) model.cancelCloudLogin()
+                        else if (googleLinked) confirmUnlink = true
+                        else model.cloudGoogle(context, true)
+                    }) { Text(if (model.cloudLogging) "Отмена" else if (googleLinked) "Отвязать" else "Привязать") }
+                }
+            }
         }
         val list = devices
         if (user != null && list != null) {

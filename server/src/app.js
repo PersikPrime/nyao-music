@@ -108,13 +108,19 @@ export function clientBuild(req) {
 }
 
 /** minBuild — минимальная разрешённая сборка: старее — сервер просит обновиться (426) */
-export function createApp({ db, tg, mirror = null, log = console.log, minBuild = 0, status = null, hub = new Hub(), push = null, publicUrl = '', webUrl = '', webHosts = [], androidCerts = [], lyricsHosts = [], lyricsApiHosts = [], lyricsAdmins = [], devIds = [], yaCatalog = null, adminIds = new Map(), github = null, logs = null, dataDir = '/data', images = null, waveMix = null, waveMood = null }) {
+export function createApp({ db, tg, google = null, mirror = null, log = console.log, minBuild = 0, status = null, hub = new Hub(), push = null, publicUrl = '', webUrl = '', webHosts = [], androidCerts = [], lyricsHosts = [], lyricsApiHosts = [], lyricsAdmins = [], devIds = [], yaCatalog = null, adminIds = new Map(), github = null, logs = null, dataDir = '/data', images = null, waveMix = null, waveMood = null }) {
   // минимальная сборка: из переменной окружения, но Automator может поменять её на лету (хранится в app_settings)
   const cfg = { minBuild, minBuildEnv: minBuild };
   const logins = new Map(); // state → { verifier, device, platform, at, status, token?, user?, error? }
+  const googleFlows = new Map(); // OAuth state is distinct from the secret used by the app to redeem it.
+  const googlePolls = new Map();
   setInterval(() => {
     const now = Date.now();
     for (const [k, v] of logins) if (now - v.at > LOGIN_TTL) logins.delete(k);
+    for (const [id, flow] of googlePolls) if (now >= flow.expires) {
+      googleFlows.delete(flow.state);
+      googlePolls.delete(id);
+    }
   }, 60_000).unref();
   const authLimit = limiter(30);
   const apiLimit = limiter(600);
@@ -179,6 +185,59 @@ export function createApp({ db, tg, mirror = null, log = console.log, minBuild =
     Object.assign(login, { status: 'done', token, user: publicUser(user) });
   }
 
+  async function startGoogle(req, ip, session = null) {
+    authLimit(ip);
+    if (!google?.configured) throw new HttpError(503, 'Вход через Google пока недоступен');
+    if (!session && cfg.minBuild && clientBuild(req) < cfg.minBuild) throw new HttpError(426, 'Обнови Nyao Music');
+    const body = await readJson(req);
+    if (googlePolls.size >= 1000) throw new HttpError(429, 'Слишком много попыток входа — попробуй позже');
+    const state = newToken(), id = newToken(), nonce = newToken();
+    const { verifier, challenge } = pkce();
+    const flow = { state, verifier, nonce, expires: Date.now() + LOGIN_TTL,
+      uid: session?.uid, sid: session?.sid, device: clip(body.device, 64) || 'Устройство',
+      platform: clip(body.platform, 16), status: 'pending' };
+    googleFlows.set(state, flow);
+    googlePolls.set(id, flow);
+    return { id, url: google.authUrl({ state, challenge, nonce }), expiresIn: LOGIN_TTL / 1000 };
+  }
+
+  async function finishGoogle(req, ip, session = null) {
+    if (!session) apiLimit(ip);
+    if (!session && cfg.minBuild && clientBuild(req) < cfg.minBuild) throw new HttpError(426, 'Обнови Nyao Music');
+    const { id } = await readJson(req);
+    if (!google?.configured) throw new HttpError(503, 'Вход через Google пока недоступен');
+    const flow = googlePolls.get(id);
+    if (!flow || Date.now() >= flow.expires || flow.sid !== session?.sid || flow.uid !== session?.uid) {
+      throw new HttpError(410, 'Попытка входа устарела — начни заново');
+    }
+    if (flow.status === 'pending') return { status: 'pending' };
+    googlePolls.delete(id);
+    if (flow.status !== 'done') throw new HttpError(400, 'Google не подтвердил вход или вход отменён');
+    if (session) {
+      // Insert only if the confirmed session is still valid. Constraints reject both kinds of conflict.
+      const linked = await q(`INSERT INTO auth_identities (provider, subject, user_id)
+        SELECT 'google', $1, user_id FROM sessions
+        WHERE id = $2 AND user_id = $3 AND NOT EXISTS (SELECT 1 FROM user_bans WHERE user_id = $3)
+        ON CONFLICT DO NOTHING RETURNING user_id`, [flow.subject, session.sid, session.uid]);
+      if (!linked.rows.length) {
+        const { rows } = await q("SELECT subject FROM auth_identities WHERE user_id = $1 AND provider = 'google'", [session.uid]);
+        if (rows[0]?.subject !== flow.subject) throw new HttpError(409, 'Google уже привязан к профилю или в этом профиле есть другая привязка');
+      }
+      return { status: 'done' };
+    }
+    const { rows } = await q(`SELECT u.* FROM auth_identities a JOIN users u ON a.user_id = u.id
+      LEFT JOIN user_bans b ON b.user_id = u.id
+      WHERE a.provider = 'google' AND a.subject = $1 AND b.user_id IS NULL`, [flow.subject]);
+    if (!rows.length) throw new HttpError(403, 'Вход через Google недоступен. Если Google ещё не привязан, войди через Telegram и привяжи его в настройках.');
+    const user = rows[0], token = newToken();
+    const inserted = await q(`INSERT INTO sessions (user_id, token_hash, device, platform)
+      SELECT user_id, $1, $2, $3 FROM auth_identities WHERE provider = 'google' AND subject = $4 AND user_id = $5
+        AND NOT EXISTS (SELECT 1 FROM user_bans WHERE user_id = $5)
+      RETURNING id`, [sha256(token), flow.device, flow.platform, flow.subject, user.id]);
+    if (!inserted.rows.length) throw new HttpError(403, 'Вход через Google недоступен');
+    return { status: 'done', token, user: publicUser(user) };
+  }
+
   const social = socialRoutes({ q, hub, push, HttpError, readJson, clip, cleanTrack, page, publicUrl, webUrl, sharePage: (o) => sharePage({ ...o, mirror }), dataDir, limiter });
   const share = shareRoutes({ q, mirror, androidCerts, webHosts });
   const lyrics = lyricsRoutes({ q, HttpError, readJson, clip, limiter, admins: lyricsAdmins, catalog: yaCatalog });
@@ -227,6 +286,31 @@ export function createApp({ db, tg, mirror = null, log = console.log, minBuild =
     }],
 
     // ---------- Вход ----------
+    ['GET', /^\/auth\/providers$/, async () => ({ google: !!google?.configured })],
+    ['POST', /^\/auth\/google\/start$/, ({ req, ip }) => startGoogle(req, ip)],
+    ['POST', /^\/auth\/google\/poll$/, ({ req, ip }) => finishGoogle(req, ip)],
+    ['POST', /^\/auth\/google\/link$/, ({ req, ip, s }) => startGoogle(req, ip, s), true],
+    ['POST', /^\/auth\/google\/link\/poll$/, ({ req, ip, s }) => finishGoogle(req, ip, s), true],
+    ['GET', /^\/auth\/google\/callback$/, async ({ url, ip }) => {
+      authLimit(ip);
+      const state = url.searchParams.get('state') || '';
+      const flow = googleFlows.get(state);
+      if (!flow || Date.now() >= flow.expires) return page('Ссылка устарела', 'Начни заново в Nyao Music.', false);
+      googleFlows.delete(state);
+      try {
+        if (url.searchParams.has('error')) throw new Error('Cancelled');
+        flow.subject = await google.exchange(url.searchParams.get('code'), flow.verifier, flow.nonce);
+        flow.status = 'done';
+        return page('Google подтвердил аккаунт', 'Вернись в Nyao Music, чтобы завершить.');
+      } catch {
+        flow.status = 'error';
+        return page('Google не подтвердил вход', 'Вернись в Nyao Music и попробуй снова.', false);
+      }
+    }],
+    ['DELETE', /^\/auth\/google\/link$/, async ({ s }) => {
+      await q("DELETE FROM auth_identities WHERE provider = 'google' AND user_id = $1", [s.uid]);
+      return { ok: true };
+    }, true],
     ['POST', /^\/auth\/start$/, async ({ req, ip }) => {
       authLimit(ip);
       if (!tg.configured) throw new HttpError(503, 'Вход через Telegram ещё не настроен на сервере');
@@ -281,6 +365,7 @@ export function createApp({ db, tg, mirror = null, log = console.log, minBuild =
       const { rows } = await q('SELECT id, device, platform, created_at, last_seen FROM sessions WHERE user_id = $1 ORDER BY last_seen DESC', [s.uid]);
       return {
         user: s.user,
+        ...(google?.configured ? { signIn: { telegram: true, google: !!(await q("SELECT subject FROM auth_identities WHERE provider = 'google' AND user_id = $1", [s.uid])).rows.length } } : {}),
         devices: rows.map((d) => ({ id: String(d.id), device: d.device, platform: d.platform, createdAt: d.created_at, lastSeen: d.last_seen, current: Number(d.id) === s.sid }))
       };
     }, true],

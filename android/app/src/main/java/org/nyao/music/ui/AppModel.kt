@@ -350,12 +350,47 @@ class AppModel(private val scope: CoroutineScope) {
         }
     }
 
+    var googleChanged by mutableStateOf(0)
+        private set
+
+    fun cloudGoogle(context: android.content.Context, link: Boolean) {
+        if (cloudLogging || Repo.cloud.loggedIn != link) return
+        cloudLogging = true
+        loginJob = scope.launch {
+            try {
+                val (id, url) = Repo.cloud.startGoogle(android.os.Build.MODEL, link)
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                val deadline = android.os.SystemClock.elapsedRealtime() + 10 * 60_000L
+                while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                    kotlinx.coroutines.delay(2000)
+                    val done = try {
+                        Repo.cloud.pollGoogle(id, link)
+                    } catch (e: org.nyao.music.data.ApiException) {
+                        if (e.code in listOf(400, 401, 403, 409, 410, 426)) throw e
+                        false
+                    } catch (_: java.io.IOException) { false }
+                    if (done) {
+                        googleChanged++
+                        message(if (link) "Google привязан" else "Вход через Google выполнен")
+                        if (!link) loadOthers()
+                        return@launch
+                    }
+                }
+                message("Время входа вышло — попробуй ещё раз")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { message(e.message ?: "Вход не удался") }
+            finally { cloudLogging = false }
+        }
+    }
+
     fun cancelCloudLogin() {
         loginJob?.cancel()
         cloudLogging = false
     }
 
     fun cloudLogout() {
+        cancelCloudLogin()
         scope.launch {
             org.nyao.music.data.Repo.cloud.logout()
             others = emptyList()

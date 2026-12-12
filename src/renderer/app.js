@@ -1505,9 +1505,10 @@ function nyaoCardHtml() {
     return `<section class="card nyao-card">
       <div class="svc">${nyaoAvatar('logo')}
         <div class="info"><div class="name">Аккаунт Nyao</div>
-          <div class="st">${c.logging ? 'Открыл Telegram в браузере — подтверди вход там, а потом возвращайся сюда.' : 'Миксы, настройки волны и история на всех твоих устройствах + «продолжить с телефона».'}</div></div>
+          <div class="st">${c.logging ? 'Подтверди вход в браузере, а потом возвращайся сюда.' : 'Миксы, настройки волны и история на всех твоих устройствах + «продолжить с телефона».'}</div></div>
         ${c.logging ? '<button class="btn" data-action="cloud-cancel">Отмена</button>' : `<button class="btn primary tg" data-action="cloud-login">${TG_ICON}Войти через Telegram</button>`}
       </div>
+      ${!c.logging && c.googleAvailable ? '<button class="btn" data-action="cloud-google-login">Войти через Google</button>' : ''}
       <div class="hint">Токены Яндекса, YouTube и SoundCloud на сервер не отправляются — они остаются только на этом устройстве.</div>
     </section>`;
   }
@@ -1519,6 +1520,13 @@ function nyaoCardHtml() {
       <button class="btn" data-action="go" data-route="profile">Мой профиль</button>
       <button class="btn danger" data-action="cloud-logout">Выйти</button>
     </div>
+    ${c.signIn ? `<div class="devices">
+      <div class="eyebrow">Способы входа</div>
+      <div class="dev"><span class="dev-info"><b>Telegram</b><span>Подключён</span></span></div>
+      <div class="dev"><span class="dev-info"><b>Google</b><span>${c.signIn.google ? 'Подключён' : 'Не подключён'}</span></span>
+        ${c.googleLinking ? '<button class="btn" data-action="cloud-cancel">Отмена</button>' : `<button class="btn" data-action="${c.signIn.google ? 'cloud-google-unlink' : 'cloud-google-link'}">${c.signIn.google ? 'Отвязать' : 'Привязать'}</button>`}
+      </div>
+    </div>` : ''}
     <div class="devices">
       <div class="eyebrow">Устройства</div>
       ${devs ? devs.map((d) => `<div class="dev"><span class="dev-ic">${d.platform === 'android' ? '📱' : '💻'}</span><span class="dev-info"><b>${esc(d.device || PLATFORM_NAME[d.platform] || 'Устройство')}</b><span>${d.current ? 'это устройство' : 'был ' + ago(d.lastSeen)}</span></span>${d.current ? '' : `<button class="link-plain" data-action="cloud-device-remove" data-id="${esc(d.id)}">Отключить</button>`}</div>`).join('') : '<div class="skeleton" style="height:44px"></div>'}
@@ -1535,6 +1543,10 @@ async function loadCloud() {
   if (!st) return;
   state.cloud.loggedIn = st.loggedIn;
   state.cloud.user = st.user;
+  Promise.resolve(api.cloud.providers?.()).then(providers => {
+    state.cloud.googleAvailable = providers?.google === true;
+    if (isSettingsRoute()) renderSettings();
+  }).catch(() => {});
   if (st.loggedIn && ui2) ui2.closeWelcome();
   await loadStatus();
   renderAccounts();
@@ -1554,6 +1566,7 @@ async function loadCloudDevices(silent = false) {
     const me = await api.cloud.me();
     state.cloud.user = me.user;
     state.cloud.devices = me.devices;
+    state.cloud.signIn = me.signIn;
   } catch (e) {
     const st = await api.cloud.status().catch(() => ({ loggedIn: false }));
     state.cloud.loggedIn = st.loggedIn;
@@ -1573,12 +1586,12 @@ async function loadOthers() {
   }
   if (state.route === 'home') renderHome();
 }
-async function cloudLogin() {
+async function cloudLogin(provider) {
   if (state.cloud.logging) return;
   state.cloud.logging = true;
   if (isSettingsRoute()) renderSettings();
   try {
-    const user = await api.cloud.login();
+    const user = await api.cloud.login(provider);
     state.cloud.loggedIn = true;
     state.cloud.user = user;
     await loadStatus();
@@ -3610,6 +3623,26 @@ async function handleAction(el, e) {
       renderSettings();
       pushRpc();
       setTimeout(refreshRpcStatus, 1500);
+      break;
+    case 'cloud-google-login':
+      cloudLogin('google');
+      break;
+    case 'cloud-google-link':
+      if (state.cloud.googleLinking) break;
+      state.cloud.googleLinking = true;
+      renderSettings();
+      try {
+        await api.cloud.googleLink();
+        toast('Google привязан');
+        await loadCloudDevices();
+      } catch (e) { if (!/отмен/i.test(e.message)) toast(e.message, true); }
+      finally { state.cloud.googleLinking = false; if (isSettingsRoute()) renderSettings(); }
+      break;
+    case 'cloud-google-unlink':
+      if (await askConfirm('Убрать Google из способов входа? Вход через Telegram останется.', 'Отвязать')) {
+        try { await api.cloud.googleUnlink(); await loadCloudDevices(); }
+        catch (e) { toast(e.message, true); }
+      }
       break;
     case 'cloud-login':
       cloudLogin();

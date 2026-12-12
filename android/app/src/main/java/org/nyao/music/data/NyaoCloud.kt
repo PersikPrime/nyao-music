@@ -131,6 +131,31 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
 
     // ---------- Вход ----------
 
+    suspend fun googleAvailable(): Boolean = request("GET", "/auth/providers").optBoolean("google")
+    suspend fun googleLinked(): Boolean = request("GET", "/me").obj("signIn")?.optBoolean("google") == true
+    suspend fun unlinkGoogle() { request("DELETE", "/auth/google/link") }
+
+    suspend fun startGoogle(device: String, link: Boolean): Pair<String, String> {
+        val route = if (link) "link" else "start"
+        val r = request("POST", "/auth/google/$route", JSONObject().put("device", device).put("platform", "android"))
+        val url = r.getString("url")
+        val uri = java.net.URI(url)
+        if (uri.scheme != "https" || uri.host != "accounts.google.com" || uri.rawUserInfo != null || uri.port !in listOf(-1, 443)) {
+            throw ApiException("Неверный адрес входа Google")
+        }
+        return r.getString("id") to url
+    }
+
+    suspend fun pollGoogle(id: String, link: Boolean): Boolean {
+        val route = if (link) "link/poll" else "poll"
+        val token = prefs.nyaoToken
+        val r = request("POST", "/auth/google/$route", JSONObject().put("id", id))
+        if (token != prefs.nyaoToken) throw ApiException("Сессия изменилась")
+        if (r.optString("status") != "done") return false
+        if (!link) acceptSession(r)
+        return true
+    }
+
     /** Шаг 1: ссылка на Telegram, которую надо открыть в браузере, и id для опроса */
     suspend fun startLogin(device: String): Pair<String, String> {
         val r = request("POST", "/auth/start", JSONObject().put("device", device).put("platform", "android"))
@@ -141,6 +166,10 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
     suspend fun poll(id: String): CloudUser? {
         val r = request("GET", "/auth/poll?id=${java.net.URLEncoder.encode(id, "UTF-8")}")
         if (r.optString("status") != "done") return null
+        return acceptSession(r)
+    }
+
+    private fun acceptSession(r: JSONObject): CloudUser {
         prefs.nyaoToken = r.getString("token")
         val u = r.getJSONObject("user")
         prefs.nyaoUser = u.toString()
