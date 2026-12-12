@@ -80,6 +80,11 @@ jobs:
           test -n "$TG_SECRET" || echo "::warning::Нет секрета NYAO_TG_CLIENT_SECRET — вход через Telegram будет выключен"
           test -n "$FCM" || echo "::warning::Нет секрета NYAO_FCM_SERVICE_ACCOUNT — push-уведомления будут выключены"
           test -n "$GH_ADMIN_TOKEN" || echo "::warning::Нет секрета NYAO_GH_ADMIN_TOKEN — в Nyao Automator не будет сборок, заметок к релизам и операций с сервером"
+          if [ -n "$GOOGLE_ID" ] && [ -n "$GOOGLE_SECRET" ]; then
+            echo "Google sign-in: configuration present"
+          else
+            echo "::warning::Google sign-in: configuration incomplete"
+          fi
           q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
           {
             echo "DOMAIN=$DOMAIN"
