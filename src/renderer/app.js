@@ -2232,14 +2232,47 @@ function injectOutage() {
   </div>`);
 }
 
-function applyStatus(s) {
+let maintenanceKey = '';
+let maintenanceAccess = false;
+let maintenanceBypass = false;
+let maintenanceCheck = 0;
+
+async function verifyMaintenanceAccess(open = false) {
+  const request = ++maintenanceCheck;
+  const key = maintenanceKey;
+  const allowed = await Promise.resolve(api.status.maintenanceAdmin?.()).catch(() => false);
+  if (request !== maintenanceCheck || key !== maintenanceKey || !key) return;
+  maintenanceAccess = allowed === true;
+  maintenanceBypass = maintenanceAccess && (open || maintenanceBypass);
+  applyStatus(svcStatus, false);
+}
+
+function applyStatus(s, verify = true) {
   const was = svcStatus.maintenance && svcStatus.maintenance.active;
   const wasBlocked = (svcStatus.blocked || []).join();
   svcStatus = { maintenance: (s && s.maintenance) || { active: false }, outages: (s && s.outages) || [], blocked: (s && s.blocked) || [] };
   if (wasBlocked !== svcStatus.blocked.join()) { $('.outage.wl', view)?.remove(); const box = $('.scroll', view); if (box) injectWhitelist(box); }
   const m = svcStatus.maintenance;
+  const key = m.active ? JSON.stringify([m.title, m.text, m.until]) : '';
+  if (key !== maintenanceKey) {
+    maintenanceKey = key;
+    maintenanceAccess = false;
+    maintenanceBypass = false;
+    maintenanceCheck++;
+  }
+  if (verify && key) verifyMaintenanceAccess();
+  let notice = $('#mt-admin-notice');
+  if (maintenanceBypass && !notice) {
+    notice = document.createElement('div');
+    notice.id = 'mt-admin-notice';
+    notice.className = 'mt-admin-notice';
+    notice.setAttribute('role', 'status');
+    notice.textContent = 'Идут техработы · режим проверки';
+    document.body.appendChild(notice);
+  } else if (!maintenanceBypass) notice?.remove();
   let el = $('#mt');
-  if (m.active) {
+  const hadOverlay = !!el;
+  if (m.active && !maintenanceBypass) {
     if (!el) {
       el = document.createElement('div');
       el.id = 'mt';
@@ -2254,16 +2287,17 @@ function applyStatus(s) {
         ${m.until ? `<div class="mt-eta"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${esc(m.until)}</div>` : ''}
         <button class="btn primary mt-retry" data-mt="retry">Проверить снова</button>
       </div>
-      <div class="mt-foot">Лайки, плейлисты и входы в сервисы в порядке · проверяем каждые 2 минуты сами</div>`;
+      <div class="mt-foot">Лайки, плейлисты и входы в сервисы в порядке · проверяем каждые 2 минуты сами${maintenanceAccess ? '<button class="mt-admin-open" data-mt="open">Открыть Nyao для проверки</button>' : ''}</div>`;
+    el.querySelector('[data-mt="open"]')?.addEventListener('click', () => verifyMaintenanceAccess(true));
     el.querySelector('[data-mt="retry"]').onclick = async (e) => {
       e.currentTarget.disabled = true;
       applyStatus(await api.status.get(true).catch(() => svcStatus));
       if (svcStatus.maintenance.active) toast('Пока ещё чиним — загляни чуть позже');
     };
-    if (!was && player.playing) player.toggle();
+    if (!hadOverlay && player.playing) player.audio.pause();
   } else if (el) {
     el.remove();
-    if (was) toast('Nyao снова работает');
+    if (was && !m.active) toast('Nyao снова работает');
   }
   if (state.route === 'home') RENDER.home();
 }
@@ -3584,6 +3618,8 @@ async function handleAction(el, e) {
       api.cloud.cancel().catch(() => {});
       break;
     case 'cloud-logout':
+      maintenanceCheck++; maintenanceAccess = false; maintenanceBypass = false;
+      applyStatus(svcStatus, false);
       await api.cloud.logout();
       state.cloud = { loggedIn: false, user: null, logging: false, devices: null, others: [] };
       await loadStatus();

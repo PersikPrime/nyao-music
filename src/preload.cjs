@@ -80,6 +80,7 @@ contextBridge.exposeInMainWorld('nyao', {
   },
   status: {
     get: (force) => call('status:get', force),
+    maintenanceAdmin: () => call('status:maintenanceAdmin'),
     onChange: (cb) => ipcRenderer.on('status', (_e, s) => cb(s))
   },
   fsvideo: { get: (artist, title, force) => call('fsvideo:get', artist, title, force) },

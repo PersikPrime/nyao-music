@@ -80,6 +80,12 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
         return json
     }
 
+    suspend fun maintenanceAdmin(): Boolean {
+        val token = prefs.nyaoToken ?: return false
+        val role = request("GET", "/admin/me").str("role")
+        return !role.isNullOrBlank() && token == prefs.nyaoToken
+    }
+
     // ---------- Своя волна Nyao (без входа тоже работает) ----------
 
     /** Похожее по открытым данным: сервер отдаёт «исполнитель — трек — почему», найти трек в сервисах — наша задача */

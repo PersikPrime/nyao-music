@@ -1568,3 +1568,5 @@ body.live-mode #pb-shuffle, body.live-mode #pb-repeat, body.live-mode #pb-radio,
 
 .lib-track-search { margin: 0 0 14px; }
 .lib-track-search input { width: min(100%, 360px); padding: 10px 15px; border-radius: 20px; border: 1px solid var(--line); background: var(--bg); color: inherit; font: inherit; }
+.mt-admin-open { display: block; margin: 8px auto 0; border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; -webkit-app-region: no-drag; }
+.mt-admin-notice { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1100; padding: 4px 10px; border-radius: 12px; background: var(--s2); color: var(--text); font-size: 11px; pointer-events: none; }

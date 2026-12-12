@@ -65,7 +65,7 @@ private fun Waves(modifier: Modifier = Modifier) {
 
 /** Техработы: заглушка на весь экран. Скачанное можно слушать и сейчас */
 @Composable
-fun MaintenanceScreen(model: AppModel) {
+fun MaintenanceScreen(model: AppModel, onAdminOpen: (() -> Unit)? = null) {
     val st by Repo.status.collectAsState()
     val m = st.maintenance
     val scope = rememberCoroutineScope()
@@ -113,6 +113,9 @@ fun MaintenanceScreen(model: AppModel) {
             ) { Text(if (checking) "Проверяю…" else "Проверить снова") }
         }
         Text("Лайки, плейлисты и входы в сервисы в порядке", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Outline, textAlign = TextAlign.Center)
+        if (onAdminOpen != null) androidx.compose.material3.TextButton(onClick = onAdminOpen) {
+            Text("Открыть Nyao для проверки", color = NyaoColors.Muted, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

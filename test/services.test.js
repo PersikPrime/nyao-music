@@ -351,3 +351,34 @@ test('Spotify verifies an apparent stop before pausing and ignores recovered SDK
   assert.equal(sync.loaded, null);
   assert.ok(audio.currentTime >= 15);
 });
+
+test('maintenance access requires a live admin role and the same Nyao session', async () => {
+  const source = readFileSync('src/main/main.js', 'utf8');
+  const start = source.indexOf('async function maintenanceAdmin()');
+  const end = source.indexOf('async function pollStatus()', start);
+  const status = { maintenance: { active: true } };
+  let token = 'session-1', role = 'owner', requests = 0;
+  const cloud = {
+    get loggedIn() { return !!token; },
+    getToken: () => token,
+    request: async (method, path) => {
+      assert.equal(method + ' ' + path, 'GET /admin/me');
+      requests++;
+      return { role };
+    },
+  };
+  const allowed = new Function('svcStatus', 'cloud', source.slice(start, end) + ';return maintenanceAdmin;')(status, cloud);
+  assert.equal(await allowed(), true);
+  role = null;
+  assert.equal(await allowed(), false);
+  token = null;
+  assert.equal(await allowed(), false);
+  assert.equal(requests, 2);
+  token = 'session-1';
+  role = 'owner';
+  const pending = allowed();
+  token = 'session-2';
+  assert.equal(await pending, false);
+  status.maintenance.active = false;
+  assert.equal(await allowed(), false);
+});

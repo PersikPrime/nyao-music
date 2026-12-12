@@ -143,6 +143,14 @@ const fetchFn = (url, opts) => net.fetch(url, opts);
 
 // Статус с сервера Nyao: техработы (заглушка на весь экран) и сбои отдельных сервисов (плашка, их треки пропускаем)
 let svcStatus = { maintenance: { active: false }, outages: [] };
+async function maintenanceAdmin() {
+  if (!svcStatus.maintenance.active || !cloud?.loggedIn) return false;
+  const token = cloud.getToken();
+  try {
+    const result = await cloud.request('GET', '/admin/me');
+    return !!result?.role && token === cloud.getToken() && !!svcStatus.maintenance.active;
+  } catch { return false; }
+}
 async function pollStatus() {
   try {
     const res = await net.fetch(`${cloud ? cloud.base : API_BASE}/status`, { headers: { 'X-Nyao-Build': String(readVersion().build || 0) } });
@@ -795,6 +803,7 @@ function registerIpc() {
   });
   handle('win:maximize', () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
   handle('win:close', () => win.close());
+  handle('status:maintenanceAdmin', () => maintenanceAdmin());
   handle('status:get', (force) => (force ? pollStatus() : svcStatus));
   handle('fsvideo:get', (artist, title, force) => fsVideoFor(artist, title, !!force));
   handle('win:fullscreen', (on) => {

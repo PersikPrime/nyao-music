@@ -269,8 +269,47 @@ fun NyaoRoot() {
 
         // техработы — заглушка поверх всего (скачанное слушать можно)
         val svc by Repo.status.collectAsState()
-        AnimatedVisibility(svc.maintenance.active, enter = fadeIn(), exit = fadeOut()) {
-            org.nyao.music.ui.screens.MaintenanceScreen(model)
+        val maintenanceUser by Repo.cloud.user.collectAsState()
+        val maintenance = svc.maintenance
+        var maintenanceAccess by remember(maintenance, maintenanceUser) { mutableStateOf(false) }
+        var maintenanceBypass by remember(maintenance, maintenanceUser) { mutableStateOf(false) }
+        var openingMaintenance by remember(maintenance, maintenanceUser) { mutableStateOf(false) }
+
+        LaunchedEffect(maintenance, maintenanceUser, openingMaintenance) {
+            if (!maintenance.active || maintenanceUser == null) return@LaunchedEffect
+            while (true) {
+                val allowed = try {
+                    Repo.cloud.maintenanceAdmin()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                maintenanceAccess = allowed
+                if (!allowed && maintenanceBypass) PlayerConnection.pauseIfPlaying()
+                maintenanceBypass = allowed && (maintenanceBypass || openingMaintenance)
+                if (openingMaintenance) {
+                    openingMaintenance = false
+                    return@LaunchedEffect
+                }
+                delay(120_000L)
+            }
+        }
+
+        AnimatedVisibility(maintenance.active && !maintenanceBypass, enter = fadeIn(), exit = fadeOut()) {
+            org.nyao.music.ui.screens.MaintenanceScreen(
+                model, onAdminOpen = if (maintenanceAccess && !openingMaintenance) {
+                    { openingMaintenance = true }
+                } else null,
+            )
+        }
+        if (maintenance.active && maintenanceBypass) {
+            Text(
+                "Идут техработы · режим проверки",
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                    .background(NyaoColors.S3, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+                color = NyaoColors.Text, style = MaterialTheme.typography.labelSmall,
+            )
         }
 
         TopToast(toast, onDismiss = { toast = null }, modifier = Modifier.align(Alignment.TopCenter))
