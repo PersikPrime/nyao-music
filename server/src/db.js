@@ -11,6 +11,17 @@ export const SCHEMA = [
     picture TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
+  // Keep the Telegram column for older clients, admin roles and rollback.
+  `CREATE TABLE IF NOT EXISTS auth_identities (
+    provider TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (provider, subject),
+    UNIQUE (user_id, provider)
+  )`,
+  `INSERT INTO auth_identities (provider, subject, user_id)
+     SELECT 'telegram', tg_id, id FROM users
+     ON CONFLICT DO NOTHING`,
   `CREATE TABLE IF NOT EXISTS sessions (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

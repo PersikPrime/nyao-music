@@ -13,11 +13,10 @@ import { LogBuffer } from '../src/logbuf.js';
 import { GitHub } from '../src/github.js';
 import { parseAdminIds, ROLES, cleanParams } from '../src/admin.js';
 
-export async function setupAdmin({ admins = '777:owner', github = null, push = null } = {}) {
-  const mem = newDb();
+export async function setupAdmin({ admins = '777:owner', github = null, push = null, mem = newDb(), initialize = migrate } = {}) {
   const { Pool } = mem.adapters.createPg();
   const pool = new Pool();
-  await migrate(pool);
+  await initialize(pool);
   const { publicKey, privateKey } = await generateKeyPair('RS256');
   const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' };
   // кто входит — меняется между входами (profile.id)

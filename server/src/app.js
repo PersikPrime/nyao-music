@@ -171,6 +171,9 @@ export function createApp({ db, tg, mirror = null, log = console.log, minBuild =
       e.banned = true;
       throw e;
     }
+    // Keep identities current for Telegram accounts created after the backfill.
+    await q(`INSERT INTO auth_identities (provider, subject, user_id)
+             VALUES ('telegram', $1, $2) ON CONFLICT DO NOTHING`, [user.tg_id, user.id]);
     const token = newToken();
     await q('INSERT INTO sessions (user_id, token_hash, device, platform) VALUES ($1, $2, $3, $4)', [user.id, sha256(token), login.device, login.platform]);
     Object.assign(login, { status: 'done', token, user: publicUser(user) });
