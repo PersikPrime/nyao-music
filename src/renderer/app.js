@@ -1,3 +1,4 @@
+import { playlistMatches } from './playlist-search.js';
 import { Player } from './player.js';
 import { spMode } from './sp-mode.js';
 import { librespotCard } from './librespot-ui.js';
@@ -938,8 +939,16 @@ function libraryCounts() {
 let libCookieShown = null;
 let libCookieAt = 0;
 const LIB_COOKIE_MS = 700;
+function libraryTrackRows(lib, empty) {
+  lists.lib = lib.tracks;
+  const rows = playlistMatches(lib.tracks, lib.trackQuery);
+  if (!rows.length) return `<div class="empty">${lib.trackQuery?.trim() ? 'Ничего не найдено' : empty}</div>`;
+  return `<div class="tracks">${rows.map(({ track, index }) => rowHtml(track, index, 'lib')).join('')}</div>`;
+}
+
 function renderLibrary() {
   const lib = state.lib;
+  const activeSearch = document.activeElement?.dataset.input === 'lib-track-q' ? document.activeElement : null;
   const c = libraryCounts();
   const likes = likedEntries();
   const all = lib.lists || lib.counts ? [...likes, ...(lib.lists || [])] : null;
@@ -986,16 +995,22 @@ function renderLibrary() {
           <div class="row-actions">
             <button class="btn primary lib-play" data-action="pl-play" ${tr && tr.length ? '' : 'disabled'}>${ICONS.play}Слушать</button>
             <button class="btn lib-shuffle" data-action="pl-shuffle" ${tr && tr.length ? '' : 'disabled'}>${ICONS.shuffle}Перемешать</button>
+            ${tr?.length ? `<button class="icbtn" data-action="lib-track-search" aria-label="Поиск по списку" title="Поиск по списку" aria-expanded="${!!lib.trackSearch}">${ICONS.search}</button>` : ''}
             ${tr && tr.length ? `<button class="icbtn" data-action="pl-transfer" aria-label="Перенести в другой сервис" title="Перенести в другой сервис">${ICONS.transfer}</button>` : ''}
             ${sel.source === 'mix' && !isLiked(sel) ? `<button class="icbtn" data-action="del-mix" aria-label="Удалить микс" title="Удалить микс">${ICONS.ban}</button>` : ''}
             <span class="grow"></span>
             ${tr ? `<span class="counts">${['ya', 'yt', 'sc', 'vk', 'sp'].map(count).join('')}</span>` : ''}
           </div>
         </header>
-        ${tr ? (tr.length ? tracksHtml(tr, 'lib') : `<div class="empty">${isLiked(sel) ? 'В этом сервисе лайков пока нет.' : sel.source === 'mix' ? 'Микс пустой. Добавляй треки через «⋯» в любом списке.' : 'Здесь пока пусто'}</div>`) : `<div class="tracks">${'<div class="trow"><span class="sk" style="width:44px;height:44px;border-radius:10px"></span><span class="sk" style="width:38%;height:13px;border-radius:6px"></span></div>'.repeat(7)}</div>`}
+        ${tr ? `${lib.trackSearch ? `<div class="lib-track-search"><input type="search" data-input="lib-track-q" aria-label="Поиск по трекам" placeholder="${isLiked(sel) ? 'Найти в любимом' : 'Найти в плейлисте'}" value="${esc(lib.trackQuery || '')}"></div>` : ''}
+        <div data-lib-track-rows>${libraryTrackRows(lib, isLiked(sel) ? 'В этом сервисе лайков пока нет.' : sel.source === 'mix' ? 'Микс пустой. Добавляй треки через «⋯» в любом списке.' : 'Здесь пока пусто')}</div>` : `<div class="tracks">${'<div class="trow"><span class="sk" style="width:44px;height:44px;border-radius:10px"></span><span class="sk" style="width:38%;height:13px;border-radius:6px"></span></div>'.repeat(7)}</div>`}
       </div>` : '<div class="empty lib-empty">Выбери плейлист слева</div>'}
     </section>
   </div>`;
+  if (activeSearch) {
+    const input = $('[data-input="lib-track-q"]', view);
+    input?.focus({ preventScroll: true });
+  }
   // фигура укатывается, пока листаешь к трекам: 0 — на месте, 1 — ушла (полностью к 280 px прокрутки)
   const libScroll = $('.lib-main-scroll', view);
   if (libScroll) {
@@ -2478,15 +2493,22 @@ async function loadLiked() {
   return lib.liked || [];
 }
 async function selectPlaylist(id) {
-  state.lib.selected = id;
-  state.lib.tracks = null;
+  if (state.lib.selected !== id) {
+    state.lib.trackQuery = '';
+    state.lib.trackSearch = false;
+  }
+  const lib = state.lib;
+  const request = lib.selectionRequest = {};
+  lib.selected = id;
+  lib.tracks = null;
   if (state.route === 'library') renderLibrary();
   try {
     const tracks = id === 'liked' ? await loadLiked() : id.startsWith('liked:') ? (await loadLiked()).filter((t) => t.source === id.slice(6)) : await api.library.tracks(id);
-    if (state.lib.selected !== id) return;
-    state.lib.tracks = tracks;
+    if (state.lib !== lib || lib.selected !== id || lib.selectionRequest !== request) return;
+    lib.tracks = tracks;
   } catch (e) {
-    state.lib.tracks = [];
+    if (state.lib !== lib || lib.selected !== id || lib.selectionRequest !== request) return;
+    lib.tracks = [];
     toast(e.message, true);
   }
   if (state.route === 'library') renderLibrary();
@@ -2498,6 +2520,10 @@ function libLabel() {
   return l ? l.title : 'Мне нравится';
 }
 function openPlaylist(id) {
+  if (state.lib.selected !== id) {
+    state.lib.trackQuery = '';
+    state.lib.trackSearch = false;
+  }
   state.lib.selected = id;
   state.lib.tracks = null;
   go('library');
@@ -3780,6 +3806,12 @@ async function handleAction(el, e) {
       state.settings = await api.settings.set({ sourcePref: el.dataset.v });
       RENDER[state.route]();
       break;
+    case 'lib-track-search':
+      state.lib.trackSearch = !state.lib.trackSearch;
+      if (!state.lib.trackSearch) state.lib.trackQuery = '';
+      renderLibrary();
+      $('[data-input="lib-track-q"]', view)?.focus();
+      break;
     case 'lib-select':
       selectPlaylist(el.dataset.id);
       break;
@@ -4090,6 +4122,12 @@ view.addEventListener('submit', async (e) => {
 });
 
 view.addEventListener('input', (e) => {
+  if (e.target.dataset.input === 'lib-track-q') {
+    state.lib.trackQuery = e.target.value;
+    const rows = $('[data-lib-track-rows]', view);
+    if (rows && state.lib.tracks) rows.innerHTML = libraryTrackRows(state.lib, 'Здесь пока пусто');
+    return;
+  }
   if (e.target.dataset.input === 'radio-q') {
     state.radio.q = e.target.value;
     clearTimeout(radioQTimer);

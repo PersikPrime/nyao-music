@@ -89,7 +89,7 @@ fun ProfileScreen(model: AppModel, part: String = "all") {
                         },
                         style = MaterialTheme.typography.bodyMedium, color = NyaoColors.Muted, maxLines = 1,
                     )
-                    val connected = org.nyao.music.data.ALL_SOURCES.filter { accounts[it] != null }
+                    val connected = (org.nyao.music.data.ALL_SOURCES + org.nyao.music.data.SOURCE_SP).filter { accounts[it] != null }
                     if (connected.isNotEmpty()) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         connected.forEach { ServiceLogo(it, size = 24) }
                     }

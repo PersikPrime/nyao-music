@@ -1565,3 +1565,6 @@ body.live-mode #pb-shuffle, body.live-mode #pb-repeat, body.live-mode #pb-radio,
 .wave-stats .ws-rows { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .wave-stats .ws-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .wave-stats .ws-row > span:first-child { display: inline-flex; gap: 6px; align-items: center; }
+
+.lib-track-search { margin: 0 0 14px; }
+.lib-track-search input { width: min(100%, 360px); padding: 10px 15px; border-radius: 20px; border: 1px solid var(--line); background: var(--bg); color: inherit; font: inherit; }
