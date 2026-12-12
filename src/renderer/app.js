@@ -477,7 +477,7 @@ function openAccountMenu(anchor) {
     }
     if (b.dataset.a === 'cloud-login') {
       menu.hidden = true;
-      return cloudLogin();
+      return openCloudSignIn();
     }
     const svc = b.dataset.svc;
     const meta = SERVICES.find((s) => s.id === svc);
@@ -1506,9 +1506,8 @@ function nyaoCardHtml() {
       <div class="svc">${nyaoAvatar('logo')}
         <div class="info"><div class="name">Аккаунт Nyao</div>
           <div class="st">${c.logging ? 'Подтверди вход в браузере, а потом возвращайся сюда.' : 'Миксы, настройки волны и история на всех твоих устройствах + «продолжить с телефона».'}</div></div>
-        ${c.logging ? '<button class="btn" data-action="cloud-cancel">Отмена</button>' : `<button class="btn primary tg" data-action="cloud-login">${TG_ICON}Войти через Telegram</button>`}
+        ${c.logging ? '<button class="btn" data-action="cloud-cancel">Отмена</button>' : `<button class="btn primary" data-action="cloud-login">Войти</button>`}
       </div>
-      ${!c.logging && c.googleAvailable ? '<button class="btn" data-action="cloud-google-login">Войти через Google</button>' : ''}
       <div class="hint">Токены Яндекса, YouTube и SoundCloud на сервер не отправляются — они остаются только на этом устройстве.</div>
     </section>`;
   }
@@ -1543,10 +1542,6 @@ async function loadCloud() {
   if (!st) return;
   state.cloud.loggedIn = st.loggedIn;
   state.cloud.user = st.user;
-  Promise.resolve(api.cloud.providers?.()).then(providers => {
-    state.cloud.googleAvailable = providers?.google === true;
-    if (isSettingsRoute()) renderSettings();
-  }).catch(() => {});
   if (st.loggedIn && ui2) ui2.closeWelcome();
   await loadStatus();
   renderAccounts();
@@ -1586,6 +1581,44 @@ async function loadOthers() {
   }
   if (state.route === 'home') renderHome();
 }
+function openCloudSignIn(onSelect = cloudLogin) {
+  if (!api.cloud || state.cloud.logging || state.cloud.loggedIn || $('#cloud-sign-in')) return;
+  const dialog = document.createElement('dialog');
+  dialog.id = 'cloud-sign-in';
+  dialog.className = 'modal cloud-sign-in';
+  dialog.setAttribute('aria-labelledby', 'cloud-sign-in-title');
+  dialog.innerHTML = `<h2 id="cloud-sign-in-title">Войти в Nyao</h2>
+    <div class="hint">Google подойдёт, если он уже привязан к твоему аккаунту Nyao.</div>
+    <button class="btn" data-provider="telegram" autofocus>${TG_ICON}Войти через Telegram</button>
+    <button class="btn" data-provider="google" disabled>Войти через Google</button>
+    <span class="hint" role="status">Проверяем доступность Google…</span>
+    <div class="modal-foot"><button class="btn" data-close>Не сейчас</button></div>`;
+  const google = $('[data-provider="google"]', dialog);
+  const status = $('[role="status"]', dialog);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  dialog.addEventListener('keydown', (event) => event.stopPropagation());
+  dialog.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button && event.target !== dialog) return;
+    if (event.target === dialog) {
+      const r = dialog.getBoundingClientRect();
+      if (event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom) return;
+    }
+    if (button?.disabled) return;
+    dialog.close();
+    if (button?.dataset.provider && !state.cloud.loggedIn) onSelect(button.dataset.provider);
+  });
+  document.body.appendChild(dialog);
+  dialog.showModal();
+  Promise.resolve(api.cloud.providers?.()).then((providers) => {
+    if (!dialog.open) return;
+    google.disabled = providers?.google !== true;
+    status.textContent = google.disabled ? 'Вход через Google сейчас недоступен.' : '';
+  }).catch(() => {
+    if (dialog.open) status.textContent = 'Не удалось проверить вход через Google. Попробуй открыть окно снова.';
+  });
+}
+
 async function cloudLogin(provider) {
   if (state.cloud.logging) return;
   state.cloud.logging = true;
@@ -1732,9 +1765,9 @@ function renderSettings() {
     <button class="pcard" ${c.loggedIn ? 'data-action="fr-me"' : 'data-action="set-sec" data-sec="account"'}>
       ${nyaoAvatar('pcard-av')}
       <span class="pcard-info"><b>${esc(c.loggedIn ? u.name || 'Аккаунт Nyao' : 'Аккаунт Nyao')}</b>
-        <span class="hint">${c.loggedIn ? (prof ? '@' + esc(prof.nick) : u.username ? '@' + esc(u.username) : 'синхронизация включена') : c.logging ? 'Подтверди вход в Telegram' : 'Войди, чтобы история, миксы и друзья были везде'}</span>
+        <span class="hint">${c.loggedIn ? (prof ? '@' + esc(prof.nick) : u.username ? '@' + esc(u.username) : 'синхронизация включена') : c.logging ? 'Подтверди вход в браузере' : 'Войди, чтобы история, миксы и друзья были везде'}</span>
         ${connected.length ? `<span class="pcard-svcs">${connected.map((x) => svcDot(x)).join('')}</span>` : ''}</span>
-      ${c.loggedIn ? '' : c.logging ? '<span class="btn" data-action="cloud-cancel">Отмена</span>' : `<span class="btn primary tg" data-action="cloud-login">${TG_ICON}Войти через Telegram</span>`}
+      ${c.loggedIn ? '' : c.logging ? '<span class="btn" data-action="cloud-cancel">Отмена</span>' : `<span class="btn primary" data-action="cloud-login">Войти</span>`}
     </button>
     ${sgroup('Профиль', [
       srow({ icon: RI.stats, title: 'Статистика', route: 'stats' }),
@@ -3624,9 +3657,6 @@ async function handleAction(el, e) {
       pushRpc();
       setTimeout(refreshRpcStatus, 1500);
       break;
-    case 'cloud-google-login':
-      cloudLogin('google');
-      break;
     case 'cloud-google-link':
       if (state.cloud.googleLinking) break;
       state.cloud.googleLinking = true;
@@ -3645,7 +3675,7 @@ async function handleAction(el, e) {
       }
       break;
     case 'cloud-login':
-      cloudLogin();
+      openCloudSignIn();
       break;
     case 'cloud-cancel':
       api.cloud.cancel().catch(() => {});
@@ -3655,10 +3685,11 @@ async function handleAction(el, e) {
       applyStatus(svcStatus, false);
       await api.cloud.logout();
       state.cloud = { loggedIn: false, user: null, logging: false, devices: null, others: [] };
-      await loadStatus();
       toast('Вышел из аккаунта Nyao');
       renderSettings();
       renderAccounts();
+      openCloudSignIn();
+      await loadStatus();
       break;
     case 'legacy-pair': {
       const code = await askText('Код с экрана Nyao Legacy', '', 'Подключить');
@@ -4439,7 +4470,7 @@ $('.vol').addEventListener('wheel', (e) => {
 ui2 = createUi2({
   api, state, player, view, lists, $, esc, fmt, ICONS, SERVICES, MOODS, DIVERSITY, RI, TG_ICON, ACCENTS, paletteFor, IS_MAC, Ribbon, normalizeEq,
   coverHtml, badge, artistLink, pick, sourcePref, favOf, greeting, homeName, continueHtml, releasesHtml, quickGridHtml, shelfSkeleton,
-  injectOutage, accentColor, loadLiked, svcDot, nyaoAvatar, layout, addonsOn, isDev, srcName, mergedRowHtml, tracksHtml, profileTabs, cloudLogin,
+  injectOutage, accentColor, loadLiked, svcDot, nyaoAvatar, layout, addonsOn, isDev, srcName, mergedRowHtml, tracksHtml, profileTabs, openCloudSignIn, cloudLogin,
   lyricsName: () => LYRIC_PROVIDERS[(lyricsOrder().find((p) => p.on) || { id: 'ya' }).id].name,
   setSettings: async (patch) => { state.settings = await api.settings.set(patch); return state.settings; },
   loginSvc: async (svc) => {

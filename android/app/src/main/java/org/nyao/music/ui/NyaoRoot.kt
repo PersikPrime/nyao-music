@@ -312,6 +312,8 @@ fun NyaoRoot() {
             )
         }
 
+        if (model.cloudSignInOpen && maintenanceUser == null) org.nyao.music.ui.screens.NyaoSignInSheet(model)
+
         TopToast(toast, onDismiss = { toast = null }, modifier = Modifier.align(Alignment.TopCenter))
 
         // ---- друзья: всплывашки, «отправить другу», ник при первом входе, ссылки-приглашения ----

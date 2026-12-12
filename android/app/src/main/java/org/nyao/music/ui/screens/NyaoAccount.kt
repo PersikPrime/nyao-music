@@ -20,11 +20,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,8 +59,6 @@ import org.nyao.music.ui.AppModel
 import org.nyao.music.ui.components.Cover
 import org.nyao.music.ui.components.bouncy
 import org.nyao.music.ui.theme.NyaoColors
-
-private val TelegramBlue = Color(0xFF2AABEE)
 
 /** Аватар аккаунта Nyao: фото из Telegram или первая буква */
 @Composable
@@ -106,8 +105,9 @@ fun NyaoAccountCard(model: AppModel) {
     var googleLinked by remember(user) { mutableStateOf(false) }
     var confirmUnlink by remember(user) { mutableStateOf(false) }
     LaunchedEffect(user, model.googleChanged) {
+        if (user == null) return@LaunchedEffect
         googleAvailable = runCatching { Repo.cloud.googleAvailable() }.getOrDefault(false)
-        googleLinked = user != null && googleAvailable && runCatching { Repo.cloud.googleLinked() }.getOrDefault(false)
+        googleLinked = googleAvailable && runCatching { Repo.cloud.googleLinked() }.getOrDefault(false)
     }
     if (confirmUnlink) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmUnlink = false },
@@ -146,31 +146,23 @@ fun NyaoAccountCard(model: AppModel) {
             when {
                 user != null -> OutlinedButton(onClick = { model.cloudLogout() }) { Text("Выйти") }
                 model.cloudLogging -> TextButton(onClick = { model.cancelCloudLogin() }) { Text("Отмена") }
-                else -> Button(
-                    onClick = { model.cloudLogin(context) },
-                    colors = ButtonDefaults.buttonColors(containerColor = TelegramBlue, contentColor = Color.White),
-                ) { Text("Telegram") }
+                else -> Button(onClick = model::openCloudSignIn) { Text("Войти") }
             }
         }
         if (model.cloudLogging) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             Text("Жду подтверждения…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (googleAvailable) {
-            if (user == null && !model.cloudLogging) OutlinedButton(onClick = { model.cloudGoogle(context, false) }) {
-                Text("Войти через Google")
-            }
-            if (user != null) {
-                Text("Способы входа", style = MaterialTheme.typography.labelLarge)
-                Text("Telegram · подключён", style = MaterialTheme.typography.bodyMedium)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (googleLinked) "Google · подключён" else "Google · не подключён", modifier = Modifier.weight(1f))
-                    TextButton(onClick = {
-                        if (model.cloudLogging) model.cancelCloudLogin()
-                        else if (googleLinked) confirmUnlink = true
-                        else model.cloudGoogle(context, true)
-                    }) { Text(if (model.cloudLogging) "Отмена" else if (googleLinked) "Отвязать" else "Привязать") }
-                }
+        if (user != null && googleAvailable) {
+            Text("Способы входа", style = MaterialTheme.typography.labelLarge)
+            Text("Telegram · подключён", style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (googleLinked) "Google · подключён" else "Google · не подключён", modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    if (model.cloudLogging) model.cancelCloudLogin()
+                    else if (googleLinked) confirmUnlink = true
+                    else model.cloudGoogle(context, true)
+                }) { Text(if (model.cloudLogging) "Отмена" else if (googleLinked) "Отвязать" else "Привязать") }
             }
         }
         val list = devices
@@ -227,6 +219,44 @@ fun ContinueCard(model: AppModel, r: RemoteNow, modifier: Modifier = Modifier) {
                 Icon(NyaoIcons.PlayArrow, "Продолжить", tint = NyaoColors.OnLavender)
             }
             IconButton(onClick = { model.dismissOther(r) }) { Icon(NyaoIcons.Close, "Скрыть", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NyaoSignInSheet(model: AppModel) {
+    val context = LocalContext.current
+    var googleAvailable by remember { mutableStateOf(false) }
+    var providerHint by remember { mutableStateOf("Проверяем доступность Google…") }
+    LaunchedEffect(Unit) {
+        try {
+            googleAvailable = Repo.cloud.googleAvailable()
+            providerHint = if (googleAvailable) "" else "Вход через Google сейчас недоступен."
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            providerHint = "Не удалось проверить вход через Google. Попробуй открыть окно снова."
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = model::closeCloudSignIn) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Войти в Nyao", style = MaterialTheme.typography.headlineSmall)
+            Text("Google подойдёт, если он уже привязан к твоему аккаунту Nyao.", style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = {
+                model.closeCloudSignIn()
+                model.cloudLogin(context)
+            }, modifier = Modifier.fillMaxWidth()) { Text("Войти через Telegram") }
+            OutlinedButton(onClick = {
+                model.closeCloudSignIn()
+                model.cloudGoogle(context, false)
+            }, modifier = Modifier.fillMaxWidth(), enabled = googleAvailable) { Text("Войти через Google") }
+            if (providerHint.isNotEmpty()) Text(providerHint, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = model::closeCloudSignIn, modifier = Modifier.align(Alignment.End)) { Text("Не сейчас") }
         }
     }
 }

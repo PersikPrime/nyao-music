@@ -685,6 +685,11 @@ details textarea, details input[type=text] { flex: 1; min-width: 0; background: 
 .modal { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--s1); border: 1px solid var(--line2); border-radius: 26px; padding: 26px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 40px 120px rgba(0, 0, 0, .6); }
 .modal h2 { margin: 0; font-family: var(--display); font-size: 22px; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; }
+.modal.cloud-sign-in { width: min(390px, calc(100% - 32px)); margin: auto; color: var(--text); }
+.cloud-sign-in:not([open]) { display: none; }
+.cloud-sign-in::backdrop { background: rgba(0, 0, 0, .62); }
+.cloud-sign-in [data-provider] { justify-content: center; }
+.cloud-sign-in [role="status"]:empty { display: none; }
 .mix-builder { width: min(940px, 100%); flex-direction: row; flex-wrap: wrap; padding: 0; gap: 0; overflow: hidden; }
 .mb-left, .mb-right { flex: 1 1 380px; min-width: 0; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
 .mb-right { background: #0a0a0d; border-left: 1px solid #1a1a1f; max-height: calc(100vh - 32px); }

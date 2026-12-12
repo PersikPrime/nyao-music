@@ -307,6 +307,17 @@ class AppModel(private val scope: CoroutineScope) {
 
     // ---- аккаунт Nyao ----
     var cloudLogging by mutableStateOf(false)
+    var cloudSignInOpen by mutableStateOf(false)
+        private set
+
+    fun openCloudSignIn() {
+        if (!Repo.cloud.loggedIn && !cloudLogging) cloudSignInOpen = true
+    }
+
+    fun closeCloudSignIn() {
+        cloudSignInOpen = false
+    }
+
     var others by mutableStateOf<List<RemoteNow>>(emptyList())
     private var loginJob: Job? = null
 
@@ -395,6 +406,7 @@ class AppModel(private val scope: CoroutineScope) {
             org.nyao.music.data.Repo.cloud.logout()
             others = emptyList()
             message("Вышел из аккаунта Nyao")
+            openCloudSignIn()
         }
     }
 

@@ -60,7 +60,6 @@ fun ProfileScreen(model: AppModel, part: String = "all") {
     val accounts by Repo.accounts.collectAsState()
     val s by Repo.prefs.settings.collectAsState()
     val lf by Repo.lastfm.state.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
     var legacyOpen by remember { mutableStateOf(false) }
     if (legacyOpen) LegacyPairDialog { legacyOpen = false }
     Column(
@@ -84,7 +83,7 @@ fun ProfileScreen(model: AppModel, part: String = "all") {
                     Text(
                         when {
                             user != null -> social?.nick?.let { "@$it" } ?: user?.username?.let { "@$it" } ?: "синхронизация включена"
-                            model.cloudLogging -> "Подтверди вход в Telegram"
+                            model.cloudLogging -> "Подтверди вход в браузере"
                             else -> "Войди, чтобы история и миксы были везде"
                         },
                         style = MaterialTheme.typography.bodyMedium, color = NyaoColors.Muted, maxLines = 1,
@@ -100,10 +99,9 @@ fun ProfileScreen(model: AppModel, part: String = "all") {
                     OutlinedButton(onClick = { model.cancelCloudLogin() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Отменить вход") }
                 } else {
                     Button(
-                        onClick = { model.cloudLogin(context) },
+                        onClick = model::openCloudSignIn,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF2AABEE), contentColor = Color.White),
-                    ) { Text("Войти через Telegram") }
+                    ) { Text("Войти") }
                 }
             }
         }
