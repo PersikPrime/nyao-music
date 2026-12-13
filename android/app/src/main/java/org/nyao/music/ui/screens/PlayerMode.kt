@@ -441,7 +441,7 @@ private fun AccentChoice(current: String, onPick: (String) -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)

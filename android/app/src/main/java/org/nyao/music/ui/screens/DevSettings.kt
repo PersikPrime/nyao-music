@@ -236,7 +236,13 @@ fun DevSettings() {
         }
 
         Group("Флаги") {
-            Text("Экспериментальных флагов пока нет — новые фичи сначала будут появляться здесь.", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
+            val settings by Repo.prefs.settings.collectAsState()
+            SwitchRow(
+                "Glass · Liquid Controls",
+                "Стеклянные кнопки с упругой анимацией в полном плеере. Только для темы Glass.",
+                settings.devGlassControls,
+                Repo.prefs::setDevGlassControls,
+            )
         }
     }
 }

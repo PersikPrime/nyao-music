@@ -127,6 +127,9 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
     val nextList by PlayerConnection.upNext.collectAsState()
     val playedList by PlayerConnection.played.collectAsState()
     val mono = Look.current.mono
+    val liquidControls = Look.current.glass &&
+        Repo.cloud.user.collectAsState().value?.dev == true &&
+        Repo.prefs.settings.collectAsState().value.devGlassControls
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -265,7 +268,14 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
             }
         }
         // Группа кнопок: «Играть» шире и меняет форму. В Mono — белая кнопка в выбранной форме между двумя круглыми
-        if (mono) item {
+        if (liquidControls) item {
+            GlassControls(
+                pal, playing, buffering,
+                previous = { Haptics.skip(-1); PlayerConnection.prev() },
+                toggle = { Haptics.tap(); PlayerConnection.toggle() },
+                next = { Haptics.skip(1); PlayerConnection.next() },
+            )
+        } else if (mono) item {
             Row(
                 Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),

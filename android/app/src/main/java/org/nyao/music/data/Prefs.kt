@@ -57,6 +57,7 @@ data class Settings(
     /** «Друзья» и «Настройки» отдельными кнопками в панели (иначе — внутри профиля) */
     val navFriends: Boolean = false,
     val navPrefs: Boolean = false,
+    val devGlassControls: Boolean = false,
 ) {
     val isWaveLayout: Boolean get() = layout == "wave"
 }
@@ -106,6 +107,7 @@ class Prefs(context: Context) {
         lyricsWordsFirst = sp.getBoolean("lyricsWordsFirst", true),
         navFriends = sp.getBoolean("navFriends", false),
         navPrefs = sp.getBoolean("navPrefs", false),
+        devGlassControls = sp.getBoolean("devGlassControls", false),
     )
 
     /** Вызывается, когда меняется то, что синхронизируется через аккаунт Nyao: "wave" или "prefs" */
@@ -155,6 +157,7 @@ class Prefs(context: Context) {
     fun setLyricsWordsFirst(v: Boolean) = update { putBoolean("lyricsWordsFirst", v) }.also { LyricsApi.clearCache(); onSyncChange?.invoke("prefs") }
     fun setNavFriends(v: Boolean) = update { putBoolean("navFriends", v) }
     fun setNavPrefs(v: Boolean) = update { putBoolean("navPrefs", v) }
+    fun setDevGlassControls(v: Boolean) = update { putBoolean("devGlassControls", v) }
     fun setUpdateChannel(v: String) = update { putString("updateChannel", v) }
     fun setWidgetStyle(v: String) = update { putString("widgetStyle", v) }
     fun setLookNavLabels(v: Boolean) = update { putBoolean("lookNavLabels", v) }
