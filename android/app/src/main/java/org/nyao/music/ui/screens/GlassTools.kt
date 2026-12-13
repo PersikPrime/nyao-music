@@ -34,8 +34,8 @@ internal fun GlassTools(
     tools: @Composable RowScope.() -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val menu = glassMotion(open)
-    val detach = glassMotion(playing || open || sleep)
+    val menu = glassMotion(open, expandMs = 410, collapseMs = 360)
+    val detach = glassMotion(playing || open || sleep, expandMs = 430, collapseMs = 380)
     val showPopup = open || menu > 0f
     val p = detach.phase(0.06f, 0.88f)
     val plus = Lens(106f, 0f, 48f, 48f + 12f * (1f - p), 15f + 9f * (1f - p))

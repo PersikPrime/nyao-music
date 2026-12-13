@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -60,9 +61,11 @@ data class UiLook(
     val grid: String = "carousels",   // carousels | tiles | mosaic
     val covers: String = "rounded",   // rounded | square | cookie
     val navLabels: Boolean = true,
+    val liquidEnabled: Boolean = false,
 ) {
     val mono: Boolean get() = theme == "mono"
     val glass: Boolean get() = theme == "glass"
+    val liquid: Boolean get() = glass && liquidEnabled
 
     companion object {
         /** Что меняет готовая тема, если ничего не собирать самому */
@@ -85,13 +88,28 @@ data class BasePalette(
         val Mono = BasePalette(Color(0xFF0B0B0C), Color(0xFF141416), Color(0xFF1A1A1C), Color(0xFF242427), Color(0xFFF2F2F3), Color(0xFF9A9AA2), Color(0xFF6E6E76), Color(0xFF2E2E32), Color(0xFF060607), Color(0xFF2E2E32))
         // стекло: полупрозрачные поверхности поверх цветного фона
         val Glass = BasePalette(Color(0xFF0E0C16), Color(0x14FFFFFF), Color(0x1AFFFFFF), Color(0x24FFFFFF), Color(0xFFF5F5F7), Color(0xB3F5F5F7), Color(0x80F5F5F7), Color(0x33FFFFFF), Color(0x0AFFFFFF), Color(0x2EFFFFFF))
+        val Liquid = BasePalette(
+            Color(0xFF0B101B), Color(0x101D3552), Color(0x15B8D5FF), Color(0x24B8D5FF),
+            Color(0xFFF2F6FF), Color(0xFFC1CDDF), Color(0x99CCE1FF), Color(0x2BBEDAFF),
+            Color(0xFF090D16), Color(0xFF28354B),
+        )
         fun of(theme: String) = when (theme) { "mono" -> Mono; "glass" -> Glass; else -> Expressive }
     }
 }
 
 object Look {
     var current by mutableStateOf(UiLook())
-    val base: BasePalette get() = BasePalette.of(current.theme)
+    val base: BasePalette get() = if (current.liquid) BasePalette.Liquid else BasePalette.of(current.theme)
+    val colors by androidx.compose.runtime.derivedStateOf {
+        val p = Accent.palette
+        if (!current.liquid) p else {
+            // Keep the user's accent, cooled slightly to match the frosted surface.
+            val tint = lerp(p.a, Color(0xFFC6DEFF), 0.38f)
+            val ink = Color(0xFF101A2D)
+            AccentPalette(tint, ink, lerp(ink, tint, 0.22f), Color(0xFFF1F6FF),
+                lerp(ink, tint, 0.14f), lerp(ink, tint, 0.10f))
+        }
+    }
 }
 
 /** Текущая палитра. Читается из NyaoColors — экраны перерисовываются сами, когда она меняется */
@@ -107,12 +125,12 @@ object NyaoColors {
     val S2: Color get() = Look.base.s2
     val S3: Color get() = Look.base.s3
     // Mono: акцент только точками — выбранное белым, крупные плашки серыми
-    val Tonal: Color get() = if (Look.current.mono) Color(0xFF222225) else Accent.palette.tonal
-    val Lavender: Color get() = Accent.palette.a
-    val OnLavender: Color get() = Accent.palette.onA
-    val Primary: Color get() = if (Look.current.mono) Color(0xFFF2F2F3) else Accent.palette.container
-    val OnPrimary: Color get() = if (Look.current.mono) Color(0xFF0B0B0C) else Accent.palette.onContainer
-    val Hero: Color get() = if (Look.current.mono) Color(0xFF1C1C1E) else Accent.palette.hero
+    val Tonal: Color get() = if (Look.current.mono) Color(0xFF222225) else Look.colors.tonal
+    val Lavender: Color get() = Look.colors.a
+    val OnLavender: Color get() = Look.colors.onA
+    val Primary: Color get() = if (Look.current.mono) Color(0xFFF2F2F3) else Look.colors.container
+    val OnPrimary: Color get() = if (Look.current.mono) Color(0xFF0B0B0C) else Look.colors.onContainer
+    val Hero: Color get() = if (Look.current.mono) Color(0xFF1C1C1E) else Look.colors.hero
     val Text: Color get() = Look.base.text
     val Muted: Color get() = Look.base.muted
     val Outline: Color get() = Look.base.outline
@@ -150,6 +168,13 @@ private val NyaoType = Typography(
     labelLarge = body(14, 700, 1.2f),
     labelMedium = body(12, 700, 1.2f),
     labelSmall = body(11, 600, 1.2f),
+)
+
+private val LiquidType = NyaoType.copy(
+    displayLarge = body(36, 700, 1.12f), displayMedium = body(32, 700, 1.15f),
+    displaySmall = body(28, 700, 1.15f), headlineLarge = body(28, 700, 1.16f),
+    headlineMedium = body(24, 700, 1.2f), headlineSmall = body(20, 600, 1.25f),
+    titleLarge = body(19, 600, 1.25f), titleMedium = body(16, 600), labelLarge = body(14, 600),
 )
 
 private fun scheme(p: AccentPalette, b: BasePalette, mono: Boolean, glass: Boolean = false) = darkColorScheme(
@@ -190,11 +215,19 @@ private val NyaoShapes = Shapes(
 /** Тема из макетов: палитра акцентного цвета, Unbounded для заголовков и Onest для текста */
 @Composable
 fun NyaoTheme(content: @Composable () -> Unit) {
-    val p = Accent.palette
+    val p = Look.colors
     val look = Look.current
-    val colors = remember(p, look.theme) { scheme(p, BasePalette.of(look.theme), look.mono, look.glass) }
+    val colors = remember(p, look.theme, look.liquid) {
+        val base = scheme(p, Look.base, look.mono, look.glass)
+        if (!look.liquid) base else base.copy(
+            surfaceContainerLow = Color(0xFA131D2D), surfaceContainer = Color(0xFA192537),
+            surfaceContainerHigh = Color(0xFC1D2B40), surfaceContainerHighest = Color(0xFC25344A),
+            surfaceTint = Color.Transparent, tertiary = p.a, onTertiary = p.onA,
+        )
+    }
+    val typography = if (look.liquid) LiquidType else NyaoType
     // прикол «Рукописный шрифт» из раздела «Разработчик»
-    val type = if (org.nyao.music.ui.Pranks.has("comic")) remember { org.nyao.music.ui.Pranks.cursive(NyaoType) } else NyaoType
+    val type = if (org.nyao.music.ui.Pranks.has("comic")) remember(typography) { org.nyao.music.ui.Pranks.cursive(typography) } else typography
     MaterialTheme(colorScheme = colors, typography = type, shapes = NyaoShapes, content = content)
 }
 

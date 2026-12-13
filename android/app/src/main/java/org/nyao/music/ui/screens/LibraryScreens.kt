@@ -1,16 +1,18 @@
 package org.nyao.music.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import org.nyao.music.ui.components.AppIconButton
+import org.nyao.music.ui.components.AppOutlinedButton
+import org.nyao.music.ui.components.AppTonalButton
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.components.rim
+import org.nyao.music.ui.theme.Look
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.width
 import org.nyao.music.ui.components.NyaoIcons
-
-import androidx.compose.foundation.rememberScrollState
-
 import androidx.compose.foundation.horizontalScroll
-
 import androidx.compose.material3.TextButton
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +42,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -142,11 +143,11 @@ private fun LibraryTrackSearch(query: String, change: (String) -> Unit, label: S
     TextField(
         value = query,
         onValueChange = change,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).rim(RoundedCornerShape(28.dp)),
         label = { Text(label) },
         leadingIcon = { Icon(NyaoIcons.Search, null) },
         trailingIcon = {
-            if (query.isNotEmpty()) IconButton(onClick = { change("") }) { Icon(NyaoIcons.Close, "Очистить") }
+            if (query.isNotEmpty()) AppIconButton(onClick = { change("") }) { Icon(NyaoIcons.Close, "Очистить") }
         },
         singleLine = true,
         shape = RoundedCornerShape(28.dp),
@@ -163,7 +164,7 @@ private fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, action: (@
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = if (onBack != null) 8.dp else 20.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) IconButton(onClick = onBack) { Icon(NyaoIcons.ArrowBack, "Назад", tint = NyaoColors.Text) }
+        if (onBack != null) AppIconButton(onClick = onBack) { Icon(NyaoIcons.ArrowBack, "Назад", tint = NyaoColors.Text) }
         Text(title, style = MaterialTheme.typography.displayMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         action?.invoke()
     }
@@ -171,7 +172,7 @@ private fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, action: (@
 
 @Composable
 private fun CircleButton(onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(Modifier.size(44.dp).bouncy().clip(CircleShape).background(NyaoColors.S2).clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
+    Box(Modifier.size(44.dp).bouncy().panel(CircleShape, NyaoColors.S2).clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
 }
 
 /** Пара кнопок «Слушать / Вперемешку» в стиле группы кнопок */
@@ -179,7 +180,7 @@ private fun CircleButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 private fun PlayButtons(tracks: List<Track>, label: String, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
-            Modifier.weight(1.4f).height(52.dp).bouncy().clip(RoundedCornerShape(26.dp, 10.dp, 10.dp, 26.dp)).background(NyaoColors.Lavender)
+            Modifier.weight(1.4f).height(52.dp).bouncy().panel(if (Look.current.liquid) CircleShape else RoundedCornerShape(26.dp, 10.dp, 10.dp, 26.dp), NyaoColors.Lavender)
                 .clickable(enabled = tracks.isNotEmpty()) { PlayerConnection.playList(tracks, 0, label) },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
@@ -189,7 +190,7 @@ private fun PlayButtons(tracks: List<Track>, label: String, modifier: Modifier =
             Text("Слушать", style = MaterialTheme.typography.labelLarge, color = NyaoColors.OnLavender)
         }
         Row(
-            Modifier.weight(1f).height(52.dp).bouncy().clip(RoundedCornerShape(10.dp, 26.dp, 26.dp, 10.dp)).background(NyaoColors.Tonal)
+            Modifier.weight(1f).height(52.dp).bouncy().panel(if (Look.current.liquid) CircleShape else RoundedCornerShape(10.dp, 26.dp, 26.dp, 10.dp), NyaoColors.Tonal)
                 .clickable(enabled = tracks.isNotEmpty()) { PlayerConnection.playList(tracks.shuffled(), 0, label) },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
@@ -240,7 +241,7 @@ fun LibraryScreen(model: AppModel, wide: Boolean) {
             items(favs.size) { i ->
                 val a = favs[i]
                 Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().bouncy().clip(RoundedCornerShape(20.dp)).background(NyaoColors.S2)
+                    Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().bouncy().panel(RoundedCornerShape(20.dp), NyaoColors.S2)
                         .clickable { model.go(Route.ArtistPage(a.ref.substringBefore(':'), a.ref.substringAfter(':'), a.name)) }.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -277,11 +278,11 @@ fun LibraryScreen(model: AppModel, wide: Boolean) {
                     if (!mono) item {
                         // Карточка «Мне нравится»: печенька с сердцем, счётчики и кнопки
                         Column(
-                            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(NyaoColors.Hero).padding(18.dp),
+                            Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel(RoundedCornerShape(32.dp), NyaoColors.Hero).padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Box(Modifier.size(64.dp).clip(PolarShape(9, 0.08f)).background(NyaoColors.Lavender), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(64.dp).panel(if (Look.current.liquid) RoundedCornerShape(32) else PolarShape(9, 0.08f), NyaoColors.Lavender), contentAlignment = Alignment.Center) {
                                     Icon(NyaoIcons.Favorite, null, tint = NyaoColors.OnLavender, modifier = Modifier.size(28.dp))
                                 }
                                 Column {
@@ -328,11 +329,11 @@ fun LibraryScreen(model: AppModel, wide: Boolean) {
             item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(horizontal = 0.dp)) { header() } }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(
-                    Modifier.fillMaxWidth().bouncy().clip(RoundedCornerShape(24.dp)).background(NyaoColors.Tonal).clickable { model.mixBuilderOpen = true }.padding(16.dp),
+                    Modifier.fillMaxWidth().bouncy().panel(RoundedCornerShape(24.dp), NyaoColors.Tonal).clickable { model.mixBuilderOpen = true }.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(Modifier.size(44.dp).clip(PolarShape(6, 0.1f)).background(NyaoColors.Lavender), contentAlignment = Alignment.Center) { Text("+", style = MaterialTheme.typography.titleLarge, color = NyaoColors.OnLavender) }
+                    Box(Modifier.size(44.dp).panel(if (Look.current.liquid) RoundedCornerShape(32) else PolarShape(6, 0.1f), NyaoColors.Lavender), contentAlignment = Alignment.Center) { Text("+", style = MaterialTheme.typography.titleLarge, color = NyaoColors.OnLavender) }
                     Column {
                         Text("Новый микс", style = MaterialTheme.typography.titleMedium)
                         Text("Из самого прослушиваемого или пустой", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
@@ -383,10 +384,10 @@ fun PlaylistScreen(model: AppModel, playlist: Playlist) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = BottomInset) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { model.back() }) { Icon(NyaoIcons.ArrowBack, "Назад", tint = NyaoColors.Text) }
+                AppIconButton(onClick = { model.back() }) { Icon(NyaoIcons.ArrowBack, "Назад", tint = NyaoColors.Text) }
                 Spacer(Modifier.weight(1f))
                 // перенести в другой сервис
-                if (!tracks.isNullOrEmpty()) IconButton(onClick = { model.transferFor = playlist to tracks }) { Icon(NyaoIcons.SwapHoriz, "Перенести в другой сервис", tint = NyaoColors.Text) }
+                if (!tracks.isNullOrEmpty()) AppIconButton(onClick = { model.transferFor = playlist to tracks }) { Icon(NyaoIcons.SwapHoriz, "Перенести в другой сервис", tint = NyaoColors.Text) }
                 // свой микс можно удалить
                 if (playlist.id.startsWith("mix:")) TextButton(onClick = {
                     Repo.mixStore.delete(playlist.id)
@@ -434,7 +435,7 @@ fun PlaylistScreen(model: AppModel, playlist: Playlist) {
 @Composable
 fun OfflineBanner(text: String, inset: androidx.compose.ui.unit.Dp = 16.dp) {
     Row(
-        Modifier.padding(horizontal = inset).padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(NyaoColors.Tonal).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.padding(horizontal = inset).padding(bottom = 10.dp).fillMaxWidth().panel(RoundedCornerShape(16.dp), NyaoColors.Tonal).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -450,11 +451,11 @@ fun OfflineBanner(text: String, inset: androidx.compose.ui.unit.Dp = 16.dp) {
 @Composable
 fun OfflineEmpty(model: AppModel, hasDownloads: Boolean, inset: androidx.compose.ui.unit.Dp = 16.dp) {
     Column(
-        Modifier.padding(horizontal = inset).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NyaoColors.Tonal).padding(22.dp),
+        Modifier.padding(horizontal = inset).fillMaxWidth().panel(RoundedCornerShape(28.dp), NyaoColors.Tonal).padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(64.dp).clip(PolarShape(9, 0.08f)).background(NyaoColors.S3), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(64.dp).panel(if (Look.current.liquid) RoundedCornerShape(32) else PolarShape(9, 0.08f), NyaoColors.S3), contentAlignment = Alignment.Center) {
             Icon(NyaoIcons.Block, null, tint = NyaoColors.Muted, modifier = Modifier.size(28.dp))
         }
         Text("Нет интернета", style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -466,7 +467,7 @@ fun OfflineEmpty(model: AppModel, hasDownloads: Boolean, inset: androidx.compose
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         if (hasDownloads) Row(
-            Modifier.fillMaxWidth().height(52.dp).bouncy().clip(RoundedCornerShape(26.dp)).background(NyaoColors.Lavender)
+            Modifier.fillMaxWidth().height(52.dp).bouncy().panel(RoundedCornerShape(26.dp), NyaoColors.Lavender)
                 .clickable { Offline.asPlaylist()?.let { model.go(Route.PlaylistPage(it)) } },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
@@ -513,7 +514,7 @@ private fun OfflineButton(model: AppModel, playlist: Playlist, tracks: List<Trac
             TextButton(onClick = { org.nyao.music.playback.Offline.cancel(playlist.id) }) { Text("Отменить") }
         }
         can == 0 -> Text("SoundCloud и VK пока нельзя скачать для офлайна", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, modifier = mod)
-        have >= can -> androidx.compose.material3.OutlinedButton(onClick = {
+        have >= can -> AppOutlinedButton(onClick = {
             org.nyao.music.playback.Offline.remove(playlist.id, tracks)
             model.message("Загрузка «${playlist.title}» удалена")
         }, modifier = mod) {
@@ -521,7 +522,7 @@ private fun OfflineButton(model: AppModel, playlist: Playlist, tracks: List<Trac
             Spacer(Modifier.size(8.dp))
             Text("Скачано · удалить")
         }
-        else -> androidx.compose.material3.FilledTonalButton(onClick = {
+        else -> AppTonalButton(onClick = {
             org.nyao.music.playback.Offline.download(ctx, playlist.id, playlist.title, tracks)
             model.message("Скачиваю «${playlist.title}» — можно слушать дальше")
         }, modifier = mod) {
@@ -551,7 +552,7 @@ private fun MonoLikedCards(model: AppModel, total: Int, shown: List<Track>) {
                 }
             }
             Box(
-                Modifier.weight(1f).fillMaxHeight().bouncy().clip(RoundedCornerShape(26.dp)).background(NyaoColors.S3)
+                Modifier.weight(1f).fillMaxHeight().bouncy().panel(RoundedCornerShape(26.dp), NyaoColors.S3)
                     .clickable { org.nyao.music.playback.Offline.asPlaylist()?.let { model.go(Route.PlaylistPage(it)) } ?: model.message("Пока ничего не скачано") }
                     .padding(16.dp),
             ) {
@@ -578,8 +579,7 @@ private fun LikesDownloadChip(model: AppModel, liked: List<Track>) {
     if (can == 0) return
     val done = prog == null && have >= can
     Row(
-        Modifier.height(36.dp).bouncy().clip(RoundedCornerShape(18.dp))
-            .background(if (done) NyaoColors.S2 else NyaoColors.Tonal)
+        Modifier.height(36.dp).bouncy().panel(RoundedCornerShape(18.dp), if (done) NyaoColors.S2 else NyaoColors.Tonal)
             .clickable {
                 when {
                     prog != null -> {
@@ -629,8 +629,7 @@ private fun LikesDownloadChip(model: AppModel, liked: List<Track>) {
 @Composable
 private fun BestArtistCard(a: org.nyao.music.data.SearchArtist, onOpen: () -> Unit) {
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().bouncy().clip(RoundedCornerShape(28.dp))
-            .background(NyaoColors.Tonal).clickable(onClick = onOpen).padding(14.dp),
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().bouncy().panel(RoundedCornerShape(28.dp), NyaoColors.Tonal).clickable(onClick = onOpen).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Cover(a.cover, Modifier.size(84.dp), CircleShape)
@@ -656,10 +655,10 @@ fun SearchScreen(model: AppModel) {
             TextField(
                 value = text,
                 onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).rim(RoundedCornerShape(28.dp)),
                 placeholder = { Text("Трек или исполнитель", color = NyaoColors.Muted) },
                 leadingIcon = { Icon(NyaoIcons.Search, null, tint = NyaoColors.Muted) },
-                trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(NyaoIcons.Close, "Очистить", tint = NyaoColors.Muted) } },
+                trailingIcon = { if (text.isNotEmpty()) AppIconButton(onClick = { text = "" }) { Icon(NyaoIcons.Close, "Очистить", tint = NyaoColors.Muted) } },
                 singleLine = true,
                 shape = RoundedCornerShape(28.dp),
                 colors = TextFieldDefaults.colors(
@@ -756,7 +755,7 @@ fun ArtistScreen(model: AppModel, r: Route.ArtistPage) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = BottomInset) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { model.back() }) { Icon(NyaoIcons.ArrowBack, "Назад", tint = NyaoColors.Text) }
+                AppIconButton(onClick = { model.back() }) { Icon(NyaoIcons.ArrowBack, "Назад", tint = NyaoColors.Text) }
             }
         }
         item {
@@ -775,7 +774,7 @@ fun ArtistScreen(model: AppModel, r: Route.ArtistPage) {
                     val favs by Repo.favArtists.collectAsState()
                     val fav = favs.any { it.matches(p.source, p.id) }
                     val scope = androidx.compose.runtime.rememberCoroutineScope()
-                    androidx.compose.material3.FilledTonalButton(
+                    AppTonalButton(
                         onClick = {
                             scope.launch {
                                 runCatching { Repo.likeArtist(p.source, p.id, p.name, p.cover, !fav) }
@@ -801,7 +800,7 @@ fun ArtistScreen(model: AppModel, r: Route.ArtistPage) {
                     item { Text("Популярное", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 10.dp)) }
                     trackGroup(model, p.popular.take(20), p.name, current?.id, likedIds)
                     item {
-                        androidx.compose.material3.FilledTonalButton(
+                        AppTonalButton(
                             onClick = { model.go(Route.PlaylistPage(Playlist("artist:${p.source}:${p.id ?: ""}:${p.name}", p.source, p.name, subtitle = "Все треки", cover = p.cover))) },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                         ) { Text("Все треки") }

@@ -31,7 +31,9 @@ fun AccentSync() {
     val hero by animateColorAsState(target.hero, spec, label = "acc-hero")
     val tonal by animateColorAsState(target.tonal, spec, label = "acc-tonal")
     val next = AccentPalette(a, onA, c, onC, hero, tonal)
-    val look = UiLook(settings.theme, settings.buttons, settings.grid, settings.covers, settings.navLabels)
+    val developer = settings.theme == "glass" && settings.devGlassControls &&
+        Repo.cloud.user.collectAsState().value?.dev == true
+    val look = UiLook(settings.theme, settings.buttons, settings.grid, settings.covers, settings.navLabels, developer)
     SideEffect {
         if (Accent.palette != next) Accent.palette = next
         if (Look.current != look) Look.current = look

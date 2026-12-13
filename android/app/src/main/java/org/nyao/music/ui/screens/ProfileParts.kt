@@ -1,5 +1,8 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.components.GlassWaves
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.theme.Look
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -103,7 +106,7 @@ private val BADGE_TONES = mapOf(
 fun BadgeCookie(b: Badge, size: Int, accent: Color) {
     val (bg, fg) = BADGE_TONES[b.tone] ?: (accent to inkOn(accent))
     val mark = b.mark.ifBlank { b.emoji }
-    Box(Modifier.size(size.dp).clip(PolarShape(12, 0.06f)).background(bg), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size.dp).panel(if (Look.current.liquid) RoundedCornerShape(32) else PolarShape(12, 0.06f), bg), contentAlignment = Alignment.Center) {
         Text(mark, color = fg, fontWeight = FontWeight.ExtraBold, fontSize = (size * if (mark.length >= 3) 0.26f else 0.36f).sp, maxLines = 1)
     }
 }
@@ -129,7 +132,7 @@ fun LinkChips(links: List<ProfileLink>, accent: Color, modifier: Modifier = Modi
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         links.forEach { l ->
             Row(
-                Modifier.clip(RoundedCornerShape(18.dp)).background(NyaoColors.S2).border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                Modifier.panel(RoundedCornerShape(18.dp), NyaoColors.S2).border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
                     .clickable { openLink(ctx, l.url) }.padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -148,6 +151,8 @@ fun ProfileBanner(banner: String?, accent: Color, height: Int, modifier: Modifie
         if (banner != null) {
             AsyncImage(model = banner, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
+        } else if (Look.current.liquid) {
+            GlassWaves(Modifier.fillMaxSize(), false, accent)
         } else {
             val shape = PolarShape(9, 0.07f)
             Canvas(Modifier.fillMaxSize()) {

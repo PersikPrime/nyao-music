@@ -198,8 +198,10 @@ fun WavyProgress(
     }
     val seek by rememberUpdatedState(onSeek)
     val amp by animateFloatAsState(if (wavy && playing && drag == null) 1f else 0f, tween(500), label = "amp")
-    val anim = rememberInfiniteTransition(label = "wave")
-    val phase by anim.animateFloat(0f, TAU, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart), label = "phase")
+    val liquid = org.nyao.music.ui.theme.Look.current.liquid
+    val phase = if (liquid) null else rememberInfiniteTransition(label = "wave")
+        .animateFloat(0f, TAU, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart), label = "phase")
+    val lift by animateFloatAsState(if (drag == null) 0f else 1f, spring(0.65f, 580f), label = "scrub")
     val shown = (drag ?: progress).coerceIn(0f, 1f)
     Canvas(
         modifier
@@ -216,6 +218,11 @@ fun WavyProgress(
             },
     ) {
         val mid = size.height / 2f
+        if (liquid) {
+            glassTrack(shown, color, trackColor)
+            glassThumb(Offset(size.width * shown, mid), color, lift)
+            return@Canvas
+        }
         val stroke = 4.dp.toPx()
         val edge = stroke / 2f
         val x = edge + (size.width - stroke) * shown
@@ -227,7 +234,7 @@ fun WavyProgress(
             var px = edge
             p.moveTo(px, mid)
             while (px <= x - gap) {
-                p.lineTo(px, mid + a * sin(px / 6.dp.toPx() - phase))
+                p.lineTo(px, mid + a * sin(px / 6.dp.toPx() - (phase?.value ?: 0f)))
                 px += 2f
             }
             drawPath(p, color, style = Stroke(stroke, cap = StrokeCap.Round))
@@ -256,7 +263,9 @@ fun ConnectedGroup(
     modifier: Modifier = Modifier,
     height: Dp = 52.dp,
 ) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    val liquid = org.nyao.music.ui.theme.Look.current.liquid
+    val group = if (liquid) modifier.panel(RoundedCornerShape(50), NyaoColors.S2).padding(4.dp) else modifier
+    Row(group.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         items.forEachIndexed { i, label ->
             val on = i == selected
             val w by animateFloatAsState(if (on) 1.35f else 1f, spring(dampingRatio = 0.7f), label = "w")
@@ -272,8 +281,11 @@ fun ConnectedGroup(
                 Modifier
                     .weight(w)
                     .height(height)
-                    .bouncy().clip(shape)
-                    .background(if (on) NyaoColors.Lavender else NyaoColors.Tonal)
+                    .bouncy().then(when {
+                        !liquid -> Modifier.clip(shape).background(if (on) NyaoColors.Lavender else NyaoColors.Tonal)
+                        on -> Modifier.panel(RoundedCornerShape(50), NyaoColors.Lavender)
+                        else -> Modifier.clip(RoundedCornerShape(50))
+                    })
                     .clickable { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -321,6 +333,11 @@ fun BalanceBar(share: Int, onChange: (Int) -> Unit, onFinish: (Int) -> Unit, mod
     ) {
         val w = size.width
         val hx = w * (100 - s) / 100f
+        if (org.nyao.music.ui.theme.Look.current.liquid) {
+            glassTrack(1f - s / 100f, NyaoColors.Ya, NyaoColors.Yt.copy(0.72f))
+            glassThumb(Offset(hx, center.y), NyaoColors.Lavender, if (live != null) 1f else 0f)
+            return@Canvas
+        }
         val bar = 16.dp.toPx()
         val top = (size.height - bar) / 2f
         val gap = 6.dp.toPx()
@@ -345,8 +362,7 @@ fun PillChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Mo
     Box(
         modifier
             .height(36.dp)
-            .bouncy().clip(RoundedCornerShape(18.dp))
-            .background(if (selected) NyaoColors.Lavender else NyaoColors.S2)
+            .bouncy().panel(RoundedCornerShape(18.dp), if (selected) NyaoColors.Lavender else NyaoColors.S2)
             .clickable { if (!selected) org.nyao.music.ui.Haptics.tick(); onClick() }
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,

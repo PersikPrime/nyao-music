@@ -1,5 +1,14 @@
 package org.nyao.music.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.nyao.music.ui.components.AppButton
+import org.nyao.music.ui.components.AppIconButton
+import org.nyao.music.ui.components.AppOutlinedButton
+import org.nyao.music.ui.components.AppSlider
+import org.nyao.music.ui.components.AppTonalButton
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.components.rim
 import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -26,28 +35,21 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -151,7 +153,7 @@ fun ConnectSheet(model: AppModel, onClose: () -> Unit) {
             }
             if (!loggedIn) {
                 Hint("Войди в аккаунт Nyao здесь и на компьютере — и сможешь переключать треки на одном устройстве с другого.")
-                Button(onClick = { onClose(); model.go(Route.Settings) }) { Text("Войти в аккаунт Nyao") }
+                AppButton(onClick = { onClose(); model.go(Route.Settings) }) { Text("Войти в аккаунт Nyao") }
                 return@Column
             }
             DeviceCard(
@@ -168,16 +170,16 @@ fun ConnectSheet(model: AppModel, onClose: () -> Unit) {
                     DeviceCard(d.device, d.platform, d.online, status, track = d.track) {
                         if (!d.online) return@DeviceCard
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { cmd(d, "prev") }) { Icon(NyaoIcons.SkipPrevious, "Предыдущий") }
+                            AppIconButton(onClick = { cmd(d, "prev") }) { Icon(NyaoIcons.SkipPrevious, "Предыдущий") }
                             FilledIconButton(onClick = {
                                 cmd(d, "toggle")
                                 devices = devices?.map { if (it.deviceId == d.deviceId) it.copy(playing = !it.playing, positionSec = it.livePosition(), updatedAt = System.currentTimeMillis()) else it }
                             }) { Icon(if (d.playing) NyaoIcons.Pause else NyaoIcons.PlayArrow, if (d.playing) "Пауза" else "Играть") }
-                            IconButton(onClick = { cmd(d, "next") }) { Icon(NyaoIcons.SkipNext, "Следующий") }
+                            AppIconButton(onClick = { cmd(d, "next") }) { Icon(NyaoIcons.SkipNext, "Следующий") }
                             if (d.volume != null) {
                                 var vol by remember(d.deviceId) { mutableStateOf(d.volume.toFloat()) }
                                 var job by remember { mutableStateOf<Job?>(null) }
-                                Slider(
+                                AppSlider(
                                     value = vol,
                                     onValueChange = {
                                         vol = it
@@ -192,7 +194,7 @@ fun ConnectSheet(model: AppModel, onClose: () -> Unit) {
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (d.track != null) OutlinedButton(onClick = {
+                            if (d.track != null) AppOutlinedButton(onClick = {
                                 if (Together.room.value?.isHost == false) Together.leave(silent = true)
                                 scope.launch {
                                     // свежая запись с очередью (в живых событиях её нет)
@@ -202,7 +204,7 @@ fun ConnectSheet(model: AppModel, onClose: () -> Unit) {
                                     onClose()
                                 }
                             }) { Text("Забрать сюда") }
-                            if (current != null) Button(onClick = {
+                            if (current != null) AppButton(onClick = {
                                 val q = PlayerConnection.queue.value
                                 val i = PlayerConnection.index.value.coerceAtLeast(0)
                                 val from = (i - 20).coerceAtLeast(0)
@@ -217,7 +219,7 @@ fun ConnectSheet(model: AppModel, onClose: () -> Unit) {
                     }
                 }
             }
-            FilledTonalButton(onClick = { onClose(); model.go(Route.Together) }, modifier = Modifier.fillMaxWidth()) {
+            AppTonalButton(onClick = { onClose(); model.go(Route.Together) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(NyaoIcons.Group, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Слушать вместе с друзьями")
@@ -232,13 +234,12 @@ private fun DeviceCard(
     track: Track? = null, highlight: Boolean = false, content: @Composable () -> Unit = {},
 ) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-            .background(if (highlight) NyaoColors.Tonal else NyaoColors.S2)
+        Modifier.fillMaxWidth().panel(RoundedCornerShape(24.dp), if (highlight) NyaoColors.Tonal else NyaoColors.S2)
             .alpha(if (online) 1f else 0.6f).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(NyaoColors.S3), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).panel(RoundedCornerShape(12.dp), NyaoColors.S3), contentAlignment = Alignment.Center) {
                 Icon(if (platform == "android") NyaoIcons.PhoneAndroid else NyaoIcons.Computer, null, tint = NyaoColors.Muted, modifier = Modifier.size(22.dp))
             }
             Column(Modifier.weight(1f)) {
@@ -293,7 +294,7 @@ fun TogetherScreen(model: AppModel) {
                 item {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Hint("Комнаты работают через аккаунт Nyao (вход через Telegram). Токены музыкальных сервисов остаются на телефоне.")
-                        Button(onClick = { model.go(Route.Settings) }) { Text("Войти в аккаунт Nyao") }
+                        AppButton(onClick = { model.go(Route.Settings) }) { Text("Войти в аккаунт Nyao") }
                     }
                 }
             } else if (r == null) {
@@ -305,20 +306,20 @@ fun TogetherScreen(model: AppModel) {
                 }
                 item {
                     Column(
-                        Modifier.appear(0).padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp))
+                        Modifier.appear(0).padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp)).rim(RoundedCornerShape(32.dp))
                             .background(Brush.linearGradient(listOf(NyaoColors.Hero, NyaoColors.S1))).padding(22.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text("ТЫ ВЕДЁШЬ", style = MaterialTheme.typography.labelMedium, color = NyaoColors.Lavender)
                         Text("Создать комнату", style = MaterialTheme.typography.headlineSmall)
                         Text("Получишь код и ссылку — отправь друзьям.", color = NyaoColors.Muted)
-                        Button(onClick = { scope.launch { runCatching { Together.create() }.onSuccess { model.message("Комната создана — поделись кодом") }.onFailure { model.message(it.message ?: "Не получилось") } } }) { Text("Создать") }
+                        AppButton(onClick = { scope.launch { runCatching { Together.create() }.onSuccess { model.message("Комната создана — поделись кодом") }.onFailure { model.message(it.message ?: "Не получилось") } } }) { Text("Создать") }
                     }
                 }
                 item {
                     var code by remember { mutableStateOf("") }
                     Column(
-                        Modifier.appear(1).padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(NyaoColors.S2).padding(22.dp),
+                        Modifier.appear(1).padding(horizontal = 16.dp).fillMaxWidth().panel(RoundedCornerShape(32.dp), NyaoColors.S2).padding(22.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text("ТЕБЯ ПОЗВАЛИ", style = MaterialTheme.typography.labelMedium, color = NyaoColors.Muted)
@@ -329,7 +330,7 @@ fun TogetherScreen(model: AppModel) {
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Button(onClick = {
+                        AppButton(onClick = {
                             scope.launch {
                                 runCatching { Together.join(code) }
                                     .onSuccess { model.message(if (it.isHost) "Это твоя комната" else "Ты слушаешь вместе с ${it.hostName}") }
@@ -341,7 +342,7 @@ fun TogetherScreen(model: AppModel) {
             } else {
                 item {
                     Column(
-                        Modifier.appear(0).padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp))
+                        Modifier.appear(0).padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp)).rim(RoundedCornerShape(32.dp))
                             .background(Brush.linearGradient(listOf(NyaoColors.Hero, NyaoColors.S1))).padding(22.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -351,12 +352,12 @@ fun TogetherScreen(model: AppModel) {
                             modifier = Modifier.clickable { clip.setText(AnnotatedString(r.code)); model.message("Код скопирован") },
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = {
+                            AppButton(onClick = {
                                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                                     .putExtra(Intent.EXTRA_TEXT, "Слушаем вместе в Nyao Music — код ${r.code}\n${Together.JOIN_BASE}${r.code}")
                                 ctx.startActivity(Intent.createChooser(send, "Пригласить"))
                             }) { Text("Пригласить") }
-                            OutlinedButton(onClick = { Together.leave() }) { Text(if (r.isHost) "Закрыть" else "Выйти") }
+                            AppOutlinedButton(onClick = { Together.leave() }) { Text(if (r.isHost) "Закрыть" else "Выйти") }
                         }
                     }
                 }
@@ -364,7 +365,7 @@ fun TogetherScreen(model: AppModel) {
                     val st = r.state
                     val t = st?.track
                     Row(
-                        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NyaoColors.S2).padding(16.dp),
+                        Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel(RoundedCornerShape(28.dp), NyaoColors.S2).padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         if (t != null) {
@@ -385,10 +386,10 @@ fun TogetherScreen(model: AppModel) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             (listOf(r.hostName to true) + r.members.map { it to false }).forEach { (n, host) ->
                                 Row(
-                                    Modifier.clip(RoundedCornerShape(50)).background(NyaoColors.S2).padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                                    Modifier.panel(RoundedCornerShape(50), NyaoColors.S2).padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Box(Modifier.size(28.dp).clip(CircleShape).background(NyaoColors.Tonal), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(28.dp).panel(CircleShape, NyaoColors.Tonal), contentAlignment = Alignment.Center) {
                                         Text(n.take(1), color = NyaoColors.Lavender, fontWeight = FontWeight.Bold)
                                     }
                                     Text(n, style = MaterialTheme.typography.bodyMedium)
@@ -404,7 +405,7 @@ fun TogetherScreen(model: AppModel) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Together.REACTIONS.forEach { e ->
                                 Box(
-                                    Modifier.size(52.dp).bouncy().clip(RoundedCornerShape(16.dp)).background(NyaoColors.S2).clickable { Together.react(e) },
+                                    Modifier.size(52.dp).bouncy().panel(RoundedCornerShape(16.dp), NyaoColors.S2).clickable { Together.react(e) },
                                     contentAlignment = Alignment.Center,
                                 ) { Text(e, fontSize = 24.sp) }
                             }
@@ -476,7 +477,7 @@ fun StatsScreen(model: AppModel) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = BottomInset) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { model.back() }) { Icon(NyaoIcons.ArrowBack, "Назад", tint = NyaoColors.Text) }
+                AppIconButton(onClick = { model.back() }) { Icon(NyaoIcons.ArrowBack, "Назад", tint = NyaoColors.Text) }
                 Text("Статистика", style = MaterialTheme.typography.titleLarge)
             }
         }
@@ -492,7 +493,7 @@ fun StatsScreen(model: AppModel) {
             !Repo.cloud.loggedIn -> item {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Hint("Статистика собирается из истории прослушиваний со всех твоих устройств — она хранится в аккаунте Nyao.")
-                    Button(onClick = { model.go(Route.Settings) }) { Text("Войти в аккаунт Nyao") }
+                    AppButton(onClick = { model.go(Route.Settings) }) { Text("Войти в аккаунт Nyao") }
                 }
             }
             error != null -> item { Hint(error!!, Modifier.padding(20.dp)) }
@@ -509,7 +510,7 @@ fun StatsScreen(model: AppModel) {
                 }
                 item {
                     Column(
-                        Modifier.appear(0).padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(36.dp))
+                        Modifier.appear(0).padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(36.dp)).rim(RoundedCornerShape(36.dp))
                             .background(Brush.linearGradient(listOf(NyaoColors.Hero, if (org.nyao.music.ui.theme.Look.current.mono) NyaoColors.Bg else Color(0xFF120E22)))).padding(24.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -541,7 +542,7 @@ fun StatsScreen(model: AppModel) {
                         facts.chunked(2).forEachIndexed { r, pair ->
                             Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 pair.forEachIndexed { c, (big, label) ->
-                                    Column(Modifier.appear(r * 2 + c).weight(1f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(NyaoColors.S2).padding(16.dp)) {
+                                    Column(Modifier.appear(r * 2 + c).weight(1f).fillMaxHeight().panel(RoundedCornerShape(24.dp), NyaoColors.S2).padding(16.dp)) {
                                         Text(big, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                                         Text(label, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
                                     }
@@ -570,7 +571,7 @@ fun StatsScreen(model: AppModel) {
                 }
                 itemsIndexed(topTracks) { i, (t, n) ->
                     Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(NyaoColors.S2)
+                        Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().panel(RoundedCornerShape(16.dp), NyaoColors.S2)
                             .clickable { PlayerConnection.playList(topTracks.map { it.first }, i, "Статистика: любимое") }.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -585,11 +586,11 @@ fun StatsScreen(model: AppModel) {
                 item {
                     val hours = (0 until 24).map { s.arr("hours")?.optInt(it) ?: 0 }
                     val max = (hours.maxOrNull() ?: 1).coerceAtLeast(1)
-                    Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NyaoColors.S2).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(16.dp).fillMaxWidth().panel(RoundedCornerShape(28.dp), NyaoColors.S2).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Когда слушаешь", style = MaterialTheme.typography.titleMedium)
                         Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
                             hours.forEach { m ->
-                                Box(Modifier.weight(1f).fillMaxHeight((m.toFloat() / max).coerceAtLeast(0.03f)).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(NyaoColors.Lavender))
+                                Box(Modifier.weight(1f).fillMaxHeight((m.toFloat() / max).coerceAtLeast(0.03f)).panel(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp), NyaoColors.Lavender))
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -601,7 +602,7 @@ fun StatsScreen(model: AppModel) {
                     val src = s.optJSONObject("sources") ?: JSONObject()
                     val keys = src.keys().asSequence().toList()
                     val total = keys.sumOf { src.optInt(it) }.coerceAtLeast(1)
-                    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NyaoColors.S2).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel(RoundedCornerShape(28.dp), NyaoColors.S2).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Сервисы", style = MaterialTheme.typography.titleMedium)
                         keys.forEach { k ->
                             val share = src.optInt(k).toFloat() / total
@@ -661,8 +662,7 @@ fun TransferSheet(model: AppModel, playlist: Playlist, tracks: List<Track>, onCl
             if (r == null) {
                 targets.forEach { t ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                            .background(if (target == t.id) NyaoColors.Tonal else NyaoColors.S2)
+                        Modifier.fillMaxWidth().panel(RoundedCornerShape(20.dp), if (target == t.id) NyaoColors.Tonal else NyaoColors.S2)
                             .selectable(selected = target == t.id, enabled = t.ok && !running, onClick = { target = t.id })
                             .alpha(if (t.ok) 1f else 0.5f).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -682,9 +682,9 @@ fun TransferSheet(model: AppModel, playlist: Playlist, tracks: List<Track>, onCl
                     LinearProgressIndicator(progress = { done.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
                     Text("Проверено $done из $total · найдено $found", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
                 }
-                Button(
+                AppButton(
                     onClick = {
-                        val to = target ?: return@Button
+                        val to = target ?: return@AppButton
                         running = true
                         progress = Triple(0, tracks.size, 0)
                         scope.launch {
@@ -708,8 +708,8 @@ fun TransferSheet(model: AppModel, playlist: Playlist, tracks: List<Track>, onCl
                     r.missing.take(100).forEach { Text("${it.artist} — ${it.title}", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onClose) { Text("Закрыть") }
-                    if (r.playlistId != null) Button(onClick = {
+                    AppOutlinedButton(onClick = onClose) { Text("Закрыть") }
+                    if (r.playlistId != null) AppButton(onClick = {
                         onClose()
                         val id = r.playlistId
                         val src = if (id.startsWith("mix:")) "mix" else id.substringBefore(':')

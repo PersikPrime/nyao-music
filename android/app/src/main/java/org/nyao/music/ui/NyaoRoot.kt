@@ -1,28 +1,26 @@
 package org.nyao.music.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.nyao.music.ui.components.AppIconButton
+import org.nyao.music.ui.components.artShape
+import org.nyao.music.ui.components.glassBackdrop
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.components.rim
+import org.nyao.music.ui.theme.Look
 import androidx.compose.foundation.layout.widthIn
-
 import androidx.compose.ui.input.pointer.pointerInput
-
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-
 import org.nyao.music.ui.components.NyaoIcons
-
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.graphics.drawscope.clipRect
-
 import androidx.compose.ui.layout.onGloballyPositioned
-
 import androidx.compose.ui.graphics.layer.drawLayer
-
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-
 import androidx.compose.ui.draw.drawWithContent
-
 import androidx.compose.runtime.mutableStateOf
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -64,7 +62,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -123,7 +120,7 @@ private fun routeOrder(r: Route): Int = when (r) {
 }
 
 /** icon — обычная (контурная), iconOn — залитая для выбранной вкладки, как в Material 3 Expressive */
-private data class Tab(val route: Route, val label: String, val icon: ImageVector, val iconOn: ImageVector = icon)
+internal data class Tab(val route: Route, val label: String, val icon: ImageVector, val iconOn: ImageVector = icon)
 
 private val HOME_TAB = Tab(Route.Home, "Главная", NyaoIcons.Home, NyaoIcons.HomeFilled)
 private val WAVE_TAB = Tab(Route.Wave, "Волна", NyaoIcons.Waves, NyaoIcons.WavesFilled)
@@ -230,7 +227,7 @@ fun NyaoRoot() {
     // Surface задаёт цвет текста по умолчанию (иначе Compose красит его в чёрный)
     // Glass: под полупрозрачными поверхностями — цветной фон из акцента
     val glass = org.nyao.music.ui.theme.Look.current.glass
-    val rootBg = if (glass) Modifier.background(
+    val rootBg = if (Look.current.liquid) Modifier.glassBackdrop() else if (glass) Modifier.background(
         Brush.linearGradient(listOf(NyaoColors.Hero, Color(0xFF0E0C16), Color(0xFF0E0C16), NyaoColors.Primary.copy(alpha = 0.85f))),
     ) else Modifier
     Surface(Modifier.fillMaxSize().then(rootBg), color = if (glass) Color.Transparent else MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
@@ -659,11 +656,15 @@ private fun FloatingToolbar(model: AppModel) {
     ) { profile ->
         if (!profile) {
             val selectedRoute = tabRouteOf(model.route, settings)
-            ToolbarCapsule {
+            if (Look.current.liquid) GlassNavigation(tabsFor(settings), selectedRoute) { model.go(it) }
+            else ToolbarCapsule {
                 tabsFor(settings).forEach { tab -> ToolbarItem(tab, selectedRoute == tab.route) { model.go(tab.route) } }
             }
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (Look.current.liquid) {
+                GlassNavigation(listOf(HOME_TAB, PROFILE_TAB, TOGETHER_TAB),
+                    if (model.route == Route.Together) Route.Together else Route.Settings) { model.go(it) }
+            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // «Главная» — отдельным кружком: вернуться из профиля одним нажатием
                 // кружок «выкатывается» из капсулы слева
                 Surface(
@@ -760,7 +761,7 @@ private fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val shift = remember { androidx.compose.animation.core.Animatable(0f) }
     var armed by remember { mutableStateOf(false) }
     Box(
-        modifier.fillMaxWidth().height(64.dp).bouncy().clip(RoundedCornerShape(32.dp)).background(pal.surface)
+        modifier.fillMaxWidth().height(64.dp).bouncy().panel(if (Look.current.liquid) RoundedCornerShape(25.dp) else RoundedCornerShape(32.dp), pal.surface, pal.surface.copy(0.88f))
             .pointerInput(Unit) {
                 var x = 0f
                 detectHorizontalDragGestures(
@@ -798,7 +799,7 @@ private fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
             translationX = shift.value
             alpha = 1f - (kotlin.math.abs(shift.value) / (threshold * 2.4f)).coerceIn(0f, 0.6f)
         }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SpinningCover(t.cover, playing)
+            if (Look.current.liquid) Cover(t.cover, Modifier.size(48.dp), artShape) else SpinningCover(t.cover, playing)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 AnimatedContent(t.title, transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) }, label = "miniTitle") { title ->
                     Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, color = pal.onContainer)
@@ -806,10 +807,10 @@ private fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
                 Text(t.artist + " · " + org.nyao.music.ui.components.sourceShort(t.source), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = pal.sub)
             }
             Box(
-                Modifier.size(48.dp).bouncy().clip(org.nyao.music.ui.theme.smallButtonShape()).background(pal.accent).clickable { Haptics.tap(); PlayerConnection.toggle() },
+                Modifier.size(48.dp).bouncy().panel(org.nyao.music.ui.theme.smallButtonShape(), pal.accent).clickable { Haptics.tap(); PlayerConnection.toggle() },
                 contentAlignment = Alignment.Center,
             ) { Icon(if (playing) NyaoIcons.Pause else NyaoIcons.PlayArrow, if (playing) "Пауза" else "Играть", tint = pal.onAccent) }
-            IconButton(onClick = { Haptics.skip(1); PlayerConnection.next() }) { Icon(NyaoIcons.SkipNext, "Следующий", tint = pal.onContainer) }
+            AppIconButton(onClick = { Haptics.skip(1); PlayerConnection.next() }) { Icon(NyaoIcons.SkipNext, "Следующий", tint = pal.onContainer) }
         }
     }
 }
@@ -828,7 +829,9 @@ private fun WideLayout(model: AppModel, width: androidx.compose.ui.unit.Dp, show
     Row(Modifier.fillMaxSize()) {
         // Рейка из макета складного: таблетка-индикатор над подписью
         Column(
-            Modifier.width(rail).fillMaxHeight().statusBarsPadding().padding(vertical = 24.dp),
+            Modifier.width(rail).fillMaxHeight().statusBarsPadding().padding(vertical = 24.dp)
+                .then(if (Look.current.liquid) Modifier.padding(horizontal = 5.dp).panel(RoundedCornerShape(32.dp), NyaoColors.S2)
+                    .verticalScroll(rememberScrollState()).padding(vertical = 12.dp) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -839,7 +842,7 @@ private fun WideLayout(model: AppModel, width: androidx.compose.ui.unit.Dp, show
                 val selected = tabRouteOf(model.route, st) == tab.route ||
                     (tab.route == Route.Library && (model.route is Route.PlaylistPage || model.route is Route.ArtistPage))
                 Column(Modifier.bouncy().clip(RoundedCornerShape(16.dp)).clickable { model.go(tab.route) }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.width(56.dp).height(32.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) NyaoColors.Primary else Color.Transparent), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(56.dp).height(32.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) NyaoColors.Primary else Color.Transparent).then(if (selected) Modifier.rim(RoundedCornerShape(16.dp)) else Modifier), contentAlignment = Alignment.Center) {
                         if (tab.route == Route.Settings) org.nyao.music.ui.screens.NyaoAvatar(size = 26, contentDescription = tab.label)
                         else Icon(if (selected) tab.iconOn else tab.icon, null, tint = if (selected) NyaoColors.OnPrimary else NyaoColors.Muted, modifier = Modifier.size(22.dp))
                     }
@@ -847,7 +850,7 @@ private fun WideLayout(model: AppModel, width: androidx.compose.ui.unit.Dp, show
                 }
             }
         }
-        Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 12.dp).clip(RoundedCornerShape(32.dp)).background(NyaoColors.S1)) {
+        Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 12.dp).panel(RoundedCornerShape(32.dp), NyaoColors.S1)) {
             Content(model, wide = contentWide)
             if (!paneOn && current != null) {
                 MiniPlayer(onOpen = { model.nowPlayingOpen = true }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp))
@@ -857,7 +860,7 @@ private fun WideLayout(model: AppModel, width: androidx.compose.ui.unit.Dp, show
             }
         }
         if (paneOn) {
-            Box(Modifier.width(pane).fillMaxHeight().padding(if (compact) 8.dp else 12.dp).clip(RoundedCornerShape(32.dp))) {
+            Box(Modifier.width(pane).fillMaxHeight().padding(if (compact) 8.dp else 12.dp).clip(RoundedCornerShape(32.dp)).rim(RoundedCornerShape(32.dp))) {
                 NowPlayingScreen(model, asPane = true, onClose = {})
             }
         }

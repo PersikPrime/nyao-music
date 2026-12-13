@@ -1,5 +1,15 @@
 package org.nyao.music.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.nyao.music.ui.components.AppButton
+import org.nyao.music.ui.components.AppIconButton
+import org.nyao.music.ui.components.AppMenu
+import org.nyao.music.ui.components.AppMenuItem
+import org.nyao.music.ui.components.AppOutlinedButton
+import org.nyao.music.ui.components.AppTonalButton
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.components.rim
 import android.app.Activity
 import android.content.Intent
 import android.nfc.NfcAdapter
@@ -44,22 +54,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -234,7 +236,7 @@ fun FriendsHub(model: AppModel) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Друзья", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             Box(Modifier.bouncy().clip(CircleShape).clickable { model.go(Route.UserPage("")) }) { ShapedAvatar(me, 40) }
-            FilledTonalButton(onClick = { adding = true }, modifier = Modifier.bouncy()) {
+            AppTonalButton(onClick = { adding = true }, modifier = Modifier.bouncy()) {
                 Icon(NyaoIcons.PersonAdd, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Добавить")
@@ -243,7 +245,7 @@ fun FriendsHub(model: AppModel) {
         // заявки
         incoming.forEach { u ->
             Row(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(NyaoColors.Tonal)
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel(RoundedCornerShape(24.dp), NyaoColors.Tonal)
                     .clickable { model.go(Route.UserPage(u.id)) }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -254,7 +256,7 @@ fun FriendsHub(model: AppModel) {
                     Text("хочет дружить · @${u.nick}", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, maxLines = 1)
                 }
                 TextButton(onClick = { model.launch { runCatching { Repo.cloud.removeFriend(u.id) }; Friends.refresh() } }) { Text("Нет") }
-                Button(onClick = { model.launch { runCatching { Repo.cloud.acceptFriend(u.id) }.onFailure { model.message(it.message ?: "Не получилось") }; Friends.refresh() } }) { Text("Принять") }
+                AppButton(onClick = { model.launch { runCatching { Repo.cloud.acceptFriend(u.id) }.onFailure { model.message(it.message ?: "Не получилось") }; Friends.refresh() } }) { Text("Принять") }
             }
         }
         // сейчас слушают: обложка крупно
@@ -266,7 +268,7 @@ fun FriendsHub(model: AppModel) {
         }
         if (friends.isEmpty()) {
             Column(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NyaoColors.S2).padding(20.dp),
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel(RoundedCornerShape(28.dp), NyaoColors.S2).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("Пока никого", style = MaterialTheme.typography.titleSmall)
@@ -346,7 +348,7 @@ private fun FriendRow(model: AppModel, f: Friend) {
 private fun InboxRow(model: AppModel, item: InboxItem, count: Int = 1) {
     val t = item.track
     Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(if (item.read) NyaoColors.S2 else NyaoColors.Tonal)
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel(RoundedCornerShape(22.dp), if (item.read) NyaoColors.S2 else NyaoColors.Tonal)
             .clickable {
                 when {
                     item.kind == "room" && item.code != null -> model.launch {
@@ -432,7 +434,7 @@ fun AddFriendSheet(model: AppModel, onClose: () -> Unit) {
 
             // свой код: QR и ссылка
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NyaoColors.S2).padding(20.dp),
+                Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), NyaoColors.S2).padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -444,8 +446,8 @@ fun AddFriendSheet(model: AppModel, onClose: () -> Unit) {
                 Text("@${profile?.nick ?: "…"}", style = MaterialTheme.typography.titleSmall, color = NyaoColors.Lavender)
                 Text("Друг наводит камеру — и вы сразу друзья. Ссылка живёт неделю.", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, textAlign = TextAlign.Center)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        url ?: return@OutlinedButton
+                    AppOutlinedButton(onClick = {
+                        url ?: return@AppOutlinedButton
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Добавляйся в друзья в Nyao Music: $url")
                         ctx.startActivity(Intent.createChooser(send, "Пригласить в друзья"))
                     }, enabled = url != null) {
@@ -453,7 +455,7 @@ fun AddFriendSheet(model: AppModel, onClose: () -> Unit) {
                         Spacer(Modifier.width(6.dp))
                         Text("Ссылка")
                     }
-                    if (nfc != null) Button(onClick = { tapping = true }, enabled = url != null) {
+                    if (nfc != null) AppButton(onClick = { tapping = true }, enabled = url != null) {
                         Icon(NyaoIcons.Nfc, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Приложить телефон")
@@ -489,21 +491,21 @@ private fun SearchRow(model: AppModel, r: SearchUser, onChange: (SearchUser) -> 
 @Composable
 private fun RelationButton(model: AppModel, user: UserCard, relation: String, onChange: (String) -> Unit) {
     when (relation) {
-        "none" -> Button(onClick = {
+        "none" -> AppButton(onClick = {
             model.launch {
                 runCatching { Repo.cloud.requestFriend(userId = user.id) }
                     .onSuccess { onChange(it); model.message(if (it == "friends") "${user.display} теперь в друзьях" else "Заявка отправлена"); Friends.refreshAsync() }
                     .onFailure { model.message(it.message ?: "Не получилось") }
             }
         }) { Text("Добавить") }
-        "outgoing" -> OutlinedButton(onClick = {
+        "outgoing" -> AppOutlinedButton(onClick = {
             model.launch { runCatching { Repo.cloud.removeFriend(user.id) }.onSuccess { onChange("none"); Friends.refreshAsync() } }
         }) { Text("Отменить") }
-        "incoming" -> Button(onClick = {
+        "incoming" -> AppButton(onClick = {
             model.launch { runCatching { Repo.cloud.acceptFriend(user.id) }.onSuccess { onChange("friends"); Friends.refreshAsync() } }
         }) { Text("Принять") }
-        "friends" -> FilledTonalButton(onClick = {}, enabled = false) { Text("В друзьях") }
-        "blocked" -> OutlinedButton(onClick = {
+        "friends" -> AppTonalButton(onClick = {}, enabled = false) { Text("В друзьях") }
+        "blocked" -> AppOutlinedButton(onClick = {
             model.launch { runCatching { Repo.cloud.unblock(user.id) }.onSuccess { onChange("none") } }
         }) { Text("Разблокировать") }
         else -> {}
@@ -589,7 +591,7 @@ private fun TapToShareSheet(url: String, nfcOn: Boolean, onClose: () -> Unit) {
                 },
                 style = MaterialTheme.typography.bodyMedium, color = NyaoColors.Muted, textAlign = TextAlign.Center,
             )
-            if (!nfcOn) OutlinedButton(onClick = { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_NFC_SETTINGS)) } }) { Text("Открыть настройки NFC") }
+            if (!nfcOn) AppOutlinedButton(onClick = { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_NFC_SETTINGS)) } }) { Text("Открыть настройки NFC") }
         }
     }
 }
@@ -624,9 +626,9 @@ fun UserScreen(model: AppModel, key: String) {
             Box(Modifier.fillMaxWidth()) {
                 ProfileBanner(pp0?.banner, accent, 200)
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { model.back() }, modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))) { Icon(NyaoIcons.ArrowBack, "Назад", tint = Color.White) }
+                    AppIconButton(onClick = { model.back() }, modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))) { Icon(NyaoIcons.ArrowBack, "Назад", tint = Color.White) }
                     Spacer(Modifier.weight(1f))
-                    if (pp0 != null && pp0.relation == "self") IconButton(onClick = { model.go(Route.SettingsPage("profile")) }, modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))) { Icon(NyaoIcons.Edit, "Изменить профиль", tint = Color.White) }
+                    if (pp0 != null && pp0.relation == "self") AppIconButton(onClick = { model.go(Route.SettingsPage("profile")) }, modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))) { Icon(NyaoIcons.Edit, "Изменить профиль", tint = Color.White) }
                     if (pp0 != null && pp0.relation != "self") Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))) { UserMenu(model, pp0) { tick++ } }
                 }
                 if (pp0 != null && !pp0.private && live?.playing == true) {
@@ -663,8 +665,8 @@ fun UserScreen(model: AppModel, key: String) {
                         Spacer(Modifier.height(6.dp))
                         when (pp.relation) {
                             "self" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilledTonalButton(onClick = { model.go(Route.SettingsPage("profile")) }) { Text("Изменить") }
-                                Button(onClick = { share = true }, colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = inkOn(accent))) {
+                                AppTonalButton(onClick = { model.go(Route.SettingsPage("profile")) }) { Text("Изменить") }
+                                AppButton(onClick = { share = true }, colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = inkOn(accent))) {
                                     Icon(NyaoIcons.QrCode, null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("Поделиться")
@@ -688,7 +690,7 @@ fun UserScreen(model: AppModel, key: String) {
                             Text(st0.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(st0.artist, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(
+                        AppIconButton(
                             onClick = { PlayerConnection.playList(listOf(st0), 0, "Профильный трек @${pp.user.nick}") },
                             modifier = Modifier.clip(CircleShape).background(Color.White),
                         ) { Icon(NyaoIcons.PlayArrow, "Слушать", tint = Color.Black) }
@@ -696,7 +698,7 @@ fun UserScreen(model: AppModel, key: String) {
                 }
                 if (pp.private) item {
                     Column(
-                        Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NyaoColors.S2).padding(22.dp),
+                        Modifier.padding(16.dp).fillMaxWidth().panel(RoundedCornerShape(28.dp), NyaoColors.S2).padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -746,7 +748,7 @@ fun UserScreen(model: AppModel, key: String) {
                         }
                     }
                     if (st.topTracks.isNotEmpty()) item {
-                        Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NyaoColors.S2).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(Modifier.padding(16.dp).fillMaxWidth().panel(RoundedCornerShape(28.dp), NyaoColors.S2).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Чаще всего слушает", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 18.dp, bottom = 6.dp))
                             st.topTracks.forEachIndexed { i, (t, n) ->
                                 Row(
@@ -779,7 +781,7 @@ private fun DuoCard(model: AppModel, pp: PublicProfile) {
     LaunchedEffect(pp.user.id) { m = runCatching { Repo.cloud.tasteMatch(pp.user.id) }.getOrNull() }
     val mm = m ?: return
     Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(NyaoColors.S2).padding(18.dp),
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().panel(RoundedCornerShape(30.dp), NyaoColors.S2).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -805,7 +807,7 @@ private fun DuoCard(model: AppModel, pp: PublicProfile) {
                 )
             }
         }
-        Button(onClick = {
+        AppButton(onClick = {
             loading = true
             model.launch {
                 runCatching { Repo.cloud.duoMix(pp.user.id) }
@@ -826,7 +828,7 @@ private fun DuoCard(model: AppModel, pp: PublicProfile) {
 
 @Composable
 private fun StatTile(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(modifier.clip(RoundedCornerShape(24.dp)).background(NyaoColors.S2).padding(16.dp)) {
+    Column(modifier.panel(RoundedCornerShape(24.dp), NyaoColors.S2).padding(16.dp)) {
         Text(value, style = MaterialTheme.typography.headlineSmall)
         Text(label, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
     }
@@ -837,7 +839,7 @@ private fun StatTile(value: String, label: String, modifier: Modifier = Modifier
 private fun NowCard(model: AppModel, pp: PublicProfile, now: org.nyao.music.data.FriendNow) {
     val room by Together.room.collectAsState()
     Column(
-        Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Brush.linearGradient(listOf(NyaoColors.Hero, NyaoColors.S2))).padding(18.dp),
+        Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(30.dp)).rim(RoundedCornerShape(30.dp)).background(Brush.linearGradient(listOf(NyaoColors.Hero, NyaoColors.S2))).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(if (now.playing) "СЕЙЧАС СЛУШАЕТ" else "СЛУШАЛ ${ago(now.updatedAt).uppercase()}", style = MaterialTheme.typography.labelMedium, color = NyaoColors.Lavender)
@@ -847,7 +849,7 @@ private fun NowCard(model: AppModel, pp: PublicProfile, now: org.nyao.music.data
                 Text(now.track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(now.track.artist, style = MaterialTheme.typography.bodyMedium, color = NyaoColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = { PlayerConnection.playList(listOf(now.track), 0, "Как у @${pp.user.nick}") }) { Icon(NyaoIcons.PlayArrow, "Включить себе") }
+            AppIconButton(onClick = { PlayerConnection.playList(listOf(now.track), 0, "Как у @${pp.user.nick}") }) { Icon(NyaoIcons.PlayArrow, "Включить себе") }
         }
         if (pp.relation == "friends") {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -860,7 +862,7 @@ private fun NowCard(model: AppModel, pp: PublicProfile, now: org.nyao.music.data
                     ) { Text(e, fontSize = 18.sp) }
                 }
             }
-            FilledTonalButton(onClick = {
+            AppTonalButton(onClick = {
                 model.launch {
                     runCatching {
                         if (Together.room.value == null) Together.create()
@@ -880,16 +882,16 @@ private fun NowCard(model: AppModel, pp: PublicProfile, now: org.nyao.music.data
 private fun UserMenu(model: AppModel, pp: PublicProfile, onChanged: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(NyaoIcons.MoreVert, "Ещё") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (pp.relation == "friends") DropdownMenuItem(text = { Text("Удалить из друзей") }, leadingIcon = { Icon(NyaoIcons.PersonRemove, null) }, onClick = {
+        AppIconButton(onClick = { open = true }) { Icon(NyaoIcons.MoreVert, "Ещё") }
+        AppMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (pp.relation == "friends") AppMenuItem(text = { Text("Удалить из друзей") }, leadingIcon = { Icon(NyaoIcons.PersonRemove, null) }, onClick = {
                 open = false
                 model.launch { runCatching { Repo.cloud.removeFriend(pp.user.id) }; Friends.refreshAsync(); onChanged() }
             })
-            if (pp.relation == "blocked") DropdownMenuItem(text = { Text("Разблокировать") }, onClick = {
+            if (pp.relation == "blocked") AppMenuItem(text = { Text("Разблокировать") }, onClick = {
                 open = false
                 model.launch { runCatching { Repo.cloud.unblock(pp.user.id) }; onChanged() }
-            }) else DropdownMenuItem(text = { Text("Заблокировать") }, leadingIcon = { Icon(NyaoIcons.Block, null) }, onClick = {
+            }) else AppMenuItem(text = { Text("Заблокировать") }, leadingIcon = { Icon(NyaoIcons.Block, null) }, onClick = {
                 open = false
                 model.launch { runCatching { Repo.cloud.block(pp.user.id) }.onSuccess { model.message("Пользователь заблокирован") }; Friends.refreshAsync(); onChanged() }
             })
@@ -931,7 +933,7 @@ fun EditProfileCard(model: AppModel) {
         }
     }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
+        Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -954,13 +956,13 @@ fun EditProfileCard(model: AppModel) {
             supportingText = { Text("${bio.length}/160") }, shape = RoundedCornerShape(18.dp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
+            AppButton(
                 onClick = { save(JSONObject().put("nick", nick).put("bio", bio), "Профиль сохранён") },
                 enabled = nickError == null && (nick != p.nick || bio != p.bio || !p.nickSet),
             ) { Text("Сохранить") }
             if (p.nickSet) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
-                androidx.compose.material3.OutlinedButton(onClick = {
+                AppOutlinedButton(onClick = {
                     // ссылка на сайт: у кого есть Nyao — откроется сразу в приложении
                     val link = org.nyao.music.playback.Together.profileLink(p.nick)
                     ctx.startActivity(android.content.Intent.createChooser(
@@ -974,7 +976,7 @@ fun EditProfileCard(model: AppModel) {
     }
     ProfileLookCards(model, p) { changes, ok -> save(changes, ok) }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
+        Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Кто видит профиль", style = MaterialTheme.typography.titleSmall)
@@ -1017,7 +1019,7 @@ private fun BlockedList(model: AppModel) {
     LaunchedEffect(tick) { list = runCatching { Repo.cloud.blocked() }.getOrDefault(emptyList()) }
     if (list.isEmpty()) return
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
+        Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Заблокированные", style = MaterialTheme.typography.titleSmall)
@@ -1071,7 +1073,7 @@ fun NickSetupSheet(model: AppModel, onDone: () -> Unit) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
                 shape = RoundedCornerShape(18.dp),
             )
-            Button(
+            AppButton(
                 onClick = {
                     saving = true
                     model.launch {
@@ -1114,7 +1116,7 @@ fun FriendPickerSheet(model: AppModel, track: Track, onClose: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 REACTIONS.forEach { e ->
                     Box(
-                        Modifier.size(42.dp).bouncy().clip(CircleShape).background(if (emoji == e) NyaoColors.Tonal else NyaoColors.S2)
+                        Modifier.size(42.dp).bouncy().panel(CircleShape, if (emoji == e) NyaoColors.Tonal else NyaoColors.S2)
                             .then(if (emoji == e) Modifier.border(2.dp, NyaoColors.Lavender, CircleShape) else Modifier)
                             .clickable { emoji = if (emoji == e) null else e },
                         contentAlignment = Alignment.Center,
@@ -1166,7 +1168,7 @@ fun SocialBannerHost(model: AppModel, modifier: Modifier = Modifier) {
         val b = banner ?: return@AnimatedVisibility
         Row(
             Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 560.dp).fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp)).background(NyaoColors.S3)
+                .panel(RoundedCornerShape(28.dp), NyaoColors.S3)
                 .clickable {
                     banner = null
                     when {
@@ -1224,7 +1226,7 @@ private fun ProfileLookCards(model: AppModel, p: org.nyao.music.data.MyProfile, 
             uploading = false
         }
     }
-    val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+    val card = Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2)
     // превью + баннер
     Column(card, verticalArrangement = Arrangement.spacedBy(0.dp)) {
         Box(Modifier.fillMaxWidth().height(170.dp)) {
@@ -1241,10 +1243,10 @@ private fun ProfileLookCards(model: AppModel, p: org.nyao.music.data.MyProfile, 
             Text("Баннер", style = MaterialTheme.typography.titleSmall)
             Text("Картинка 3:1 над профилем — обрежем по центру. Видна сразу, модераторы Nyao могут её снять.", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !uploading) {
+                AppButton(onClick = { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !uploading) {
                     Text(if (uploading) "Загружаем…" else if (p.banner != null) "Заменить" else "Загрузить")
                 }
-                if (p.banner != null) androidx.compose.material3.OutlinedButton(onClick = { save(JSONObject().put("banner", JSONObject.NULL), "Баннер убран") }) { Text("Убрать") }
+                if (p.banner != null) AppOutlinedButton(onClick = { save(JSONObject().put("banner", JSONObject.NULL), "Баннер убран") }) { Text("Убрать") }
             }
         }
     }
@@ -1292,12 +1294,12 @@ private fun ProfileLookCards(model: AppModel, p: org.nyao.music.data.MyProfile, 
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
                     shape = RoundedCornerShape(18.dp),
                 )
-                IconButton(onClick = { links = links.toMutableList().also { it.removeAt(i) } }) { Icon(NyaoIcons.Close, "Убрать ссылку") }
+                AppIconButton(onClick = { links = links.toMutableList().also { it.removeAt(i) } }) { Icon(NyaoIcons.Close, "Убрать ссылку") }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (links.size < 6) androidx.compose.material3.OutlinedButton(onClick = { links = links + "" }) { Text("+ Ссылка") }
-            Button(
+            if (links.size < 6) AppOutlinedButton(onClick = { links = links + "" }) { Text("+ Ссылка") }
+            AppButton(
                 onClick = { save(JSONObject().put("links", org.json.JSONArray(links.map { it.trim() }.filter { it.isNotEmpty() })), "Ссылки сохранены") },
                 enabled = links.map { it.trim() }.filter { it.isNotEmpty() } != p.links.map { it.url },
             ) { Text("Сохранить") }
@@ -1319,10 +1321,10 @@ private fun ProfileLookCards(model: AppModel, p: org.nyao.music.data.MyProfile, 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = cur
             // длинное название сжимает только эту кнопку (с многоточием), «Убрать» всегда в одну строку
-            if (c != null) Button(onClick = { save(JSONObject().put("statusTrack", Repo.cloud.trackJson(c)), "Профильный трек обновлён") }, modifier = Modifier.weight(1f, fill = false)) {
+            if (c != null) AppButton(onClick = { save(JSONObject().put("statusTrack", Repo.cloud.trackJson(c)), "Профильный трек обновлён") }, modifier = Modifier.weight(1f, fill = false)) {
                 Text("Поставить «${c.title}»", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (st != null) androidx.compose.material3.OutlinedButton(onClick = { save(JSONObject().put("statusTrack", JSONObject.NULL), null) }) { Text("Убрать", maxLines = 1, softWrap = false) }
+            if (st != null) AppOutlinedButton(onClick = { save(JSONObject().put("statusTrack", JSONObject.NULL), null) }) { Text("Убрать", maxLines = 1, softWrap = false) }
         }
     }
 }

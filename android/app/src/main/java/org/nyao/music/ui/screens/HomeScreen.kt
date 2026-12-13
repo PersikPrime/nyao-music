@@ -1,8 +1,11 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.components.artShape
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.components.rim
+import org.nyao.music.ui.theme.Look
 import org.nyao.music.ui.components.ShelfSkeleton
 import org.nyao.music.ui.components.NyaoIcons
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -113,7 +116,7 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
-                    Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(NyaoColors.S2).padding(start = 8.dp, end = 14.dp),
+                    Modifier.height(36.dp).panel(RoundedCornerShape(18.dp), NyaoColors.S2).padding(start = 8.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -122,14 +125,14 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
                 }
                 Spacer(Modifier.weight(1f))
                 Box(
-                    Modifier.size(44.dp).bouncy().clip(CircleShape).background(NyaoColors.S2).clickable { model.go(Route.Search) },
+                    Modifier.size(44.dp).bouncy().panel(CircleShape, NyaoColors.S2).clickable { model.go(Route.Search) },
                     contentAlignment = Alignment.Center,
                 ) { Icon(NyaoIcons.Search, "Поиск", tint = NyaoColors.Text) }
                 Box(
-                    Modifier.size(44.dp).bouncy().clip(PolarShape(7, 0.08f)).background(NyaoColors.Primary).clickable { model.go(Route.Settings) },
+                    Modifier.size(44.dp).bouncy().panel(if (Look.current.liquid) RoundedCornerShape(32) else PolarShape(7, 0.08f), NyaoColors.Primary).clickable { model.go(Route.Settings) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text((name?.firstOrNull() ?: 'N').uppercase(), style = MaterialTheme.typography.titleMedium, color = NyaoColors.OnPrimary)
+                    if (Look.current.liquid) NyaoAvatar(size = 40) else Text((name?.firstOrNull() ?: 'N').uppercase(), style = MaterialTheme.typography.titleMedium, color = NyaoColors.OnPrimary)
                 }
             }
         }
@@ -151,7 +154,7 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
         if (!anyAccount) {
             item {
                 Column(
-                    Modifier.padding(16.dp).fillMaxWidth().bouncy().clip(RoundedCornerShape(30.dp)).background(NyaoColors.S2).clickable { model.go(Route.Settings) }.padding(20.dp),
+                    Modifier.padding(16.dp).fillMaxWidth().bouncy().panel(RoundedCornerShape(30.dp), NyaoColors.S2).clickable { model.go(Route.Settings) }.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text("Подключи сервисы", style = MaterialTheme.typography.titleLarge)
@@ -189,10 +192,16 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     quick.take(4).forEachIndexed { i, (title, open) ->
                         val st = MIX_STYLES[i % MIX_STYLES.size]
-                        Column(Modifier.width(76.dp).bouncy().clickable(onClick = open), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column((if (Look.current.liquid) Modifier.weight(1f) else Modifier.width(76.dp)).bouncy().clickable(onClick = open), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             // Mono: те же фигуры, но серые с белой точкой
                             val mono = org.nyao.music.ui.theme.Look.current.mono
-                            Box(Modifier.size(72.dp).clip(st.shape).background(if (mono) NyaoColors.S3 else st.bg), contentAlignment = Alignment.Center) {
+                            if (Look.current.liquid) {
+                                Box(Modifier.size(68.dp).panel(artShape, NyaoColors.S2), contentAlignment = Alignment.Center) {
+                                    val cover = h.yaPlaylists.getOrNull(i - 1)?.cover
+                                    if (cover != null) Cover(cover, Modifier.fillMaxSize(), artShape)
+                                    else Icon(if (i == 0) NyaoIcons.Favorite else NyaoIcons.QueueMusic, null, tint = NyaoColors.Lavender)
+                                }
+                            } else Box(Modifier.size(72.dp).clip(st.shape).background(if (mono) NyaoColors.S3 else st.bg), contentAlignment = Alignment.Center) {
                                 Box(Modifier.size(20.dp).clip(CircleShape).background(if (mono) NyaoColors.Text else st.fg))
                             }
                             Text(title, style = MaterialTheme.typography.labelSmall, color = NyaoColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -221,11 +230,11 @@ private fun SocialRow(model: AppModel, modifier: Modifier = Modifier) {
             Triple(NyaoIcons.History, "История") { model.go(Route.History) },
         ).forEach { (icon, label, open) ->
             Column(
-                Modifier.weight(1f).bouncy().clip(RoundedCornerShape(24.dp)).background(if (label == "В комнате") NyaoColors.Tonal else NyaoColors.S2).clickable(onClick = open).padding(vertical = 14.dp),
+                Modifier.weight(1f).bouncy().panel(RoundedCornerShape(24.dp), if (label == "В комнате") NyaoColors.Tonal else NyaoColors.S2).clickable(onClick = open).padding(vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(icon, null, tint = if (org.nyao.music.ui.theme.Look.current.mono) NyaoColors.Text else NyaoColors.Lavender, modifier = Modifier.size(24.dp))
-                Text(label, style = MaterialTheme.typography.labelLarge)
+                Text(label, style = if (Look.current.liquid) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge, maxLines = if (Look.current.liquid) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -240,8 +249,15 @@ fun WaveHero(model: AppModel, modifier: Modifier = Modifier) {
     val current by PlayerConnection.current.collectAsState()
     val waveOn = mode == Repo.Mode.WAVE && current != null
     val active = waveOn && playing
+    if (Look.current.liquid) {
+        GlassWaveCard(model, active,
+            if (waveOn) "${current?.title} · ${current?.artist}" else "Персональная подборка",
+            settings.mood?.let { MOOD_NAMES[it] } ?: CHAR_NAMES[settings.diversity] ?: "Любимое",
+            "Я ${100 - settings.ytmShare}%  ·  YT ${settings.ytmShare}%", modifier)
+        return
+    }
     Box(
-        modifier.fillMaxWidth().height(196.dp).bouncy().clip(RoundedCornerShape(34.dp)).background(NyaoColors.Hero).clickable { model.go(Route.Wave) },
+        modifier.fillMaxWidth().height(196.dp).bouncy().panel(RoundedCornerShape(34.dp), NyaoColors.Hero).clickable { model.go(Route.Wave) },
     ) {
         FlowLines(Modifier.fillMaxSize(), lines = 10, animate = active, amplitude = 0.15f, spread = 0.17f, center = 0.61f)
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -272,7 +288,7 @@ fun WaveHero(model: AppModel, modifier: Modifier = Modifier) {
 /** Карточка карусели «Продолжить»: обложка во всю карточку, подпись поверх */
 @Composable
 private fun CarouselCard(p: Playlist, width: Int, onClick: () -> Unit) {
-    Box(Modifier.width(width.dp).height(186.dp).bouncy().clip(org.nyao.music.ui.theme.coverShape(30.dp)).clickable(onClick = onClick)) {
+    Box(Modifier.width(width.dp).height(186.dp).bouncy().clip(org.nyao.music.ui.theme.coverShape(30.dp)).rim(artShape).clickable(onClick = onClick)) {
         Cover(p.cover, Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.75f)))))
         SourceTag(p.source, Modifier.align(Alignment.TopStart).padding(14.dp))
@@ -409,7 +425,7 @@ fun TrackShelf(tracks: List<Track>, modifier: Modifier = Modifier, onPlay: (Int)
 @Composable
 private fun CompactTrack(t: Track, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(60.dp).bouncy().clip(RoundedCornerShape(18.dp)).background(NyaoColors.S2).clickable(onClick = onClick),
+        modifier.height(60.dp).bouncy().panel(RoundedCornerShape(18.dp), NyaoColors.S2).clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(t.cover, Modifier.size(60.dp), if (org.nyao.music.ui.theme.Look.current.covers == "cookie") org.nyao.music.ui.theme.coverShape(0.dp) else RoundedCornerShape(0.dp))

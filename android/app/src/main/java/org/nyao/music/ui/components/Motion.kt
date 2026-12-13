@@ -24,9 +24,10 @@ import kotlinx.coroutines.delay
  */
 fun Modifier.bouncy(pressedScale: Float = 0.93f): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
+    val liquid = org.nyao.music.ui.theme.Look.current.liquid
     val s by animateFloatAsState(
-        if (pressed) pressedScale else 1f,
-        spring(dampingRatio = 0.42f, stiffness = 650f),
+        if (pressed) (if (liquid) 1f - (1f - pressedScale) * 0.54f else pressedScale) else 1f,
+        spring(dampingRatio = if (liquid) 0.68f else 0.42f, stiffness = 650f),
         label = "bouncy",
     )
     this

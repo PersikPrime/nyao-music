@@ -1,5 +1,7 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.components.AppTonalButton
+import org.nyao.music.ui.components.panel
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.os.Bundle
@@ -19,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,13 +69,13 @@ fun WidgetStyleSettings() {
         val mgr = AppWidgetManager.getInstance(ctx)
         if (android.os.Build.VERSION.SDK_INT >= 26 && mgr.isRequestPinAppWidgetSupported) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { mgr.requestPinAppWidget(ComponentName(ctx, NyaoWidget::class.java), null, null) }) { Text("Добавить плеер") }
-                FilledTonalButton(onClick = { mgr.requestPinAppWidget(ComponentName(ctx, NyaoWaveWidget::class.java), null, null) }) { Text("Добавить волну") }
+                AppTonalButton(onClick = { mgr.requestPinAppWidget(ComponentName(ctx, NyaoWidget::class.java), null, null) }) { Text("Добавить плеер") }
+                AppTonalButton(onClick = { mgr.requestPinAppWidget(ComponentName(ctx, NyaoWaveWidget::class.java), null, null) }) { Text("Добавить волну") }
             }
         }
         // «как тема»
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+            Modifier.fillMaxWidth().panel(RoundedCornerShape(22.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2)
                 .clickable { choose("auto") }.padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -105,8 +106,7 @@ private fun Check(on: Boolean) {
 @Composable
 private fun StyleCard(st: WidgetStyle, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+        Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2)
             .then(if (selected) Modifier.border(2.dp, Accent.palette.a, RoundedCornerShape(28.dp)) else Modifier)
             .clickable(onClick = onClick)
             .padding(12.dp),

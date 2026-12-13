@@ -1,7 +1,13 @@
 package org.nyao.music.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.nyao.music.ui.components.AppIconButton
+import org.nyao.music.ui.components.AppSlider
+import org.nyao.music.ui.components.GlassWaves
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.theme.Look
 import org.nyao.music.ui.components.NyaoIcons
-
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -24,12 +30,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -228,12 +231,18 @@ fun WaveScreen(model: AppModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { model.go(Route.Home) }) { Icon(NyaoIcons.ArrowBack, "Назад", tint = NyaoColors.Text) }
+            AppIconButton(onClick = { model.go(Route.Home) }) { Icon(NyaoIcons.ArrowBack, "Назад", tint = NyaoColors.Text) }
             Text("Моя волна", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
             Box(Modifier.size(48.dp))
         }
         // Фигуры по краям (как на ПК), два «печенья»-подложки и большая кнопка
-        Box(Modifier.fillMaxWidth().height(330.dp), contentAlignment = Alignment.Center) {
+        if (Look.current.liquid) {
+            Box(Modifier.padding(16.dp).fillMaxWidth().height(236.dp)
+                .panel(RoundedCornerShape(34.dp), NyaoColors.S2), contentAlignment = Alignment.Center) {
+                GlassWaves(Modifier.fillMaxSize(), active)
+                GlassWaveButton(model, active, large = true)
+            }
+        } else Box(Modifier.fillMaxWidth().height(330.dp), contentAlignment = Alignment.Center) {
             EdgeShapes(Modifier.fillMaxSize())
             // Подложки медленно вращаются навстречу друг другу, кнопка «дышит», пока играет волна
             val inf = rememberInfiniteTransition(label = "waveBg")
@@ -259,7 +268,7 @@ fun WaveScreen(model: AppModel) {
         val t = current
         if (waveOn && t != null) {
             Row(
-                Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp).height(36.dp).bouncy().clip(RoundedCornerShape(18.dp)).background(NyaoColors.Tonal)
+                Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp).height(36.dp).bouncy().panel(RoundedCornerShape(18.dp), NyaoColors.Tonal)
                     .clickable { model.nowPlayingOpen = true }.padding(start = 6.dp, end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -281,7 +290,7 @@ fun WaveSettings(onChanged: () -> Unit, modifier: Modifier = Modifier, showMood:
     val accounts by Repo.accounts.collectAsState()
     var liveShare by remember { mutableStateOf<Int?>(null) }
     val share = liveShare ?: settings.ytmShare
-    Column(modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(modifier.widthIn(max = 560.dp).fillMaxWidth().then(if (Look.current.liquid) Modifier.panel(RoundedCornerShape(28.dp), NyaoColors.S2).padding(horizontal = 10.dp, vertical = 16.dp) else Modifier), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("Характер")
             val idx = DIVERSITY.indexOfFirst { it.first == settings.diversity }.coerceAtLeast(0)
@@ -305,7 +314,13 @@ fun WaveSettings(onChanged: () -> Unit, modifier: Modifier = Modifier, showMood:
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         // Обводка: внешняя фигура — цвет настроения (или белая у выбранного), внутренняя — заливка
-                        Box(Modifier.size(64.dp).clip(m.shape).background(if (on) Color.White else m.color), contentAlignment = Alignment.Center) {
+                        if (Look.current.liquid) {
+                            Box(Modifier.size(54.dp).panel(RoundedCornerShape(36), m.color.copy(if (on) 0.76f else 0.13f)),
+                                contentAlignment = Alignment.Center) {
+                                if (on) Icon(NyaoIcons.Check, null, tint = NyaoColors.OnLavender)
+                                else GlassWaves(Modifier.fillMaxSize(), false, m.color)
+                            }
+                        } else Box(Modifier.size(64.dp).clip(m.shape).background(if (on) Color.White else m.color), contentAlignment = Alignment.Center) {
                             Box(Modifier.size(57.dp).clip(m.shape).background(if (on) m.color else NyaoColors.Tonal))
                         }
                         Text(m.title, style = MaterialTheme.typography.labelMedium, color = if (on) Color.White else NyaoColors.Muted, maxLines = 1)
@@ -331,7 +346,7 @@ fun WaveSettings(onChanged: () -> Unit, modifier: Modifier = Modifier, showMood:
                     style = MaterialTheme.typography.labelMedium, color = NyaoColors.Lavender,
                 )
             }
-            androidx.compose.material3.Slider(
+            AppSlider(
                 value = fresh, onValueChange = { liveFresh = it }, valueRange = 0f..100f, steps = 9,
                 onValueChangeFinished = {
                     Repo.prefs.setFresh((liveFresh ?: fresh).toInt())

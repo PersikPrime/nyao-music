@@ -1,5 +1,7 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.components.AppIconButton
+import org.nyao.music.ui.components.panel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -40,24 +41,24 @@ fun LyricsSettings() {
             "Текст ищется сверху вниз: берётся первый с таймингами. Если таймингов нет нигде — первый найденный текст.",
             style = MaterialTheme.typography.bodyMedium, color = NyaoColors.Muted, modifier = Modifier.padding(horizontal = 4.dp),
         )
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(vertical = 6.dp)) {
             order.forEachIndexed { i, (id, on) ->
                 Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(Modifier.size(28.dp).clip(CircleShape).background(NyaoColors.S3), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(28.dp).panel(CircleShape, NyaoColors.S3), contentAlignment = Alignment.Center) {
                         Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = NyaoColors.Text)
                     }
                     Column(Modifier.weight(1f).alpha(if (on) 1f else 0.5f)) {
                         Text(LyricsApi.PROVIDER_NAMES[id] ?: id, style = MaterialTheme.typography.titleSmall, color = NyaoColors.Text)
                         Text(LyricsApi.PROVIDER_CAPS[id] ?: "", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
                     }
-                    IconButton(onClick = { Repo.prefs.setLyricsOrder(order.toMutableList().apply { add(i - 1, removeAt(i)) }) }, enabled = i > 0) {
+                    AppIconButton(onClick = { Repo.prefs.setLyricsOrder(order.toMutableList().apply { add(i - 1, removeAt(i)) }) }, enabled = i > 0) {
                         Icon(NyaoIcons.KeyboardArrowDown, "Выше", modifier = Modifier.rotate(180f))
                     }
-                    IconButton(onClick = { Repo.prefs.setLyricsOrder(order.toMutableList().apply { add(i + 1, removeAt(i)) }) }, enabled = i < order.lastIndex) {
+                    AppIconButton(onClick = { Repo.prefs.setLyricsOrder(order.toMutableList().apply { add(i + 1, removeAt(i)) }) }, enabled = i < order.lastIndex) {
                         Icon(NyaoIcons.KeyboardArrowDown, "Ниже")
                     }
                     Switch(checked = on, onCheckedChange = { v ->
@@ -70,7 +71,7 @@ fun LyricsSettings() {
             }
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 18.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

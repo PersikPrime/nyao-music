@@ -1,7 +1,12 @@
 package org.nyao.music.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.nyao.music.ui.components.AppButton
+import org.nyao.music.ui.components.AppTonalButton
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.theme.Look
 import org.nyao.music.ui.components.NyaoIcons
-
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
@@ -24,12 +29,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -110,7 +111,7 @@ fun OnboardingScreen(model: AppModel) {
                 }
                 Dots(step)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    Button(onClick = {
+                    AppButton(onClick = {
                         // шаг выбора вида: если ничего не трогали — «Плеер»
                         if (step == 2 && Repo.prefs.settings.value.layout == null) Repo.prefs.setLayout("player")
                         step++
@@ -145,7 +146,7 @@ private fun Dots(step: Int) {
 
 @Composable
 private fun Logo(size: Int = 148) {
-    val shape = rememberMorphShape(true, lobes = 10, maxDepth = 0.05f)
+    val shape = if (Look.current.liquid) RoundedCornerShape(30) else rememberMorphShape(true, lobes = 10, maxDepth = 0.05f)
     Box(Modifier.size(size.dp).clip(shape).background(NyaoColors.Ink), contentAlignment = Alignment.Center) {
         NyaoMark(Modifier.size((size * 0.66f).dp))
     }
@@ -182,8 +183,7 @@ private fun Accounts(model: AppModel) {
     org.nyao.music.data.ALL_SOURCES.forEach { svc ->
         val acc = accounts[svc]
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
+            Modifier.fillMaxWidth().padding(vertical = 6.dp).panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ServiceLogo(svc)
@@ -201,7 +201,7 @@ private fun Accounts(model: AppModel) {
                     Icon(NyaoIcons.Check, "Подключено", tint = MaterialTheme.colorScheme.onPrimary)
                 }
             } else {
-                FilledTonalButton(onClick = { model.loginFor = svc }) { Text("Войти") }
+                AppTonalButton(onClick = { model.loginFor = svc }) { Text("Войти") }
             }
         }
     }
@@ -225,11 +225,11 @@ private fun Done(any: Boolean, onWave: () -> Unit, onSkip: () -> Unit) {
     )
     Spacer(Modifier.height(28.dp))
     if (any) {
-        Button(onClick = onWave, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Запустить «Мою волну»") }
+        AppButton(onClick = onWave, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Запустить «Мою волну»") }
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onSkip) { Text("Перейти в плеер") }
     } else {
-        Button(onClick = onSkip, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Перейти в плеер") }
+        AppButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Перейти в плеер") }
     }
     Spacer(Modifier.height(16.dp))
     Text(BuildConfig.DISPLAY_NAME, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)

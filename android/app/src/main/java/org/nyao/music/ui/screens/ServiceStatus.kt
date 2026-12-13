@@ -1,5 +1,9 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.components.AppButton
+import org.nyao.music.ui.components.AppIconButton
+import org.nyao.music.ui.components.AppTonalButton
+import org.nyao.music.ui.components.panel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,11 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +58,7 @@ fun MaintenanceScreen(model: AppModel, onAdminOpen: (() -> Unit)? = null) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterVertically),
     ) {
-        Box(Modifier.size(168.dp).clip(CircleShape).background(NyaoColors.Tonal), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(168.dp).panel(CircleShape, NyaoColors.Tonal), contentAlignment = Alignment.Center) {
             org.nyao.music.ui.components.NyaoMark(Modifier.size(120.dp))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -68,11 +69,11 @@ fun MaintenanceScreen(model: AppModel, onAdminOpen: (() -> Unit)? = null) {
             )
         }
         if (m.until.isNotBlank()) Row(
-            Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(NyaoColors.Hero).padding(horizontal = 16.dp),
+            Modifier.height(36.dp).panel(RoundedCornerShape(18.dp), NyaoColors.Hero).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { Text(m.until, color = NyaoColors.OnPrimary, style = MaterialTheme.typography.labelLarge) }
         Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (offline.tracks.isNotEmpty()) Button(
+            if (offline.tracks.isNotEmpty()) AppButton(
                 onClick = { org.nyao.music.playback.PlayerConnection.playList(offline.tracks, 0, "Скачанное") },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = NyaoColors.Lavender, contentColor = NyaoColors.OnLavender),
@@ -80,7 +81,7 @@ fun MaintenanceScreen(model: AppModel, onAdminOpen: (() -> Unit)? = null) {
                 Icon(NyaoIcons.Download, null, modifier = Modifier.size(20.dp))
                 Text("  Слушать скачанное · ${offline.tracks.size}")
             }
-            FilledTonalButton(
+            AppTonalButton(
                 onClick = {
                     checking = true
                     scope.launch {
@@ -114,7 +115,7 @@ fun WhitelistBanner(modifier: Modifier = Modifier) {
     val works = mine.filter { it !in blocked }
     val off = mine.filter { it in blocked }
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(NyaoColors.S2).padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
+        modifier.fillMaxWidth().panel(RoundedCornerShape(24.dp), NyaoColors.S2).padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -126,7 +127,7 @@ fun WhitelistBanner(modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted,
                 )
             }
-            IconButton(onClick = { hidden = true }) { Icon(NyaoIcons.Close, "Скрыть", tint = NyaoColors.Muted) }
+            AppIconButton(onClick = { hidden = true }) { Icon(NyaoIcons.Close, "Скрыть", tint = NyaoColors.Muted) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             (works + off).forEach { s ->
@@ -164,6 +165,6 @@ fun OutageBanner(modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFD9DE).copy(alpha = 0.85f),
             )
         }
-        IconButton(onClick = { hidden = hidden + list }) { Icon(NyaoIcons.Close, "Скрыть", tint = Color(0xFFFFD9DE)) }
+        AppIconButton(onClick = { hidden = hidden + list }) { Icon(NyaoIcons.Close, "Скрыть", tint = Color(0xFFFFD9DE)) }
     }
 }

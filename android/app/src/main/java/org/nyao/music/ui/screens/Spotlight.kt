@@ -1,5 +1,8 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.components.AppIconButton
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.components.rim
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -147,11 +149,11 @@ fun SpotlightOverlay(model: AppModel, onClose: () -> Unit) {
             TextField(
                 value = text,
                 onValueChange = { text = it },
-                modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 640.dp).fillMaxWidth().focusRequester(focus).appear(0),
+                modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 640.dp).fillMaxWidth().focusRequester(focus).appear(0).rim(RoundedCornerShape(28.dp)),
                 placeholder = { Text("Название трека", color = NyaoColors.Muted) },
                 leadingIcon = { Icon(NyaoIcons.Search, null, tint = NyaoColors.Muted) },
                 trailingIcon = {
-                    IconButton(onClick = { if (text.isNotEmpty()) text = "" else onClose() }) { Icon(NyaoIcons.Close, if (text.isNotEmpty()) "Очистить" else "Закрыть", tint = NyaoColors.Muted) }
+                    AppIconButton(onClick = { if (text.isNotEmpty()) text = "" else onClose() }) { Icon(NyaoIcons.Close, if (text.isNotEmpty()) "Очистить" else "Закрыть", tint = NyaoColors.Muted) }
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(30.dp),
@@ -176,7 +178,7 @@ fun SpotlightOverlay(model: AppModel, onClose: () -> Unit) {
             } else if (anything) {
                 LazyColumn(
                     Modifier.padding(top = 12.dp).padding(horizontal = 12.dp).widthIn(max = 640.dp).fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp)).background(NyaoColors.S2)
+                        .panel(RoundedCornerShape(28.dp), NyaoColors.S2, Color(0xF5121B2A))
                         // касания по самому списку не закрывают спотлайт
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
                     contentPadding = PaddingValues(vertical = 8.dp),

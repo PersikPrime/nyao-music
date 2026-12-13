@@ -1,5 +1,10 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.components.AppButton
+import org.nyao.music.ui.components.AppIconButton
+import org.nyao.music.ui.components.AppOutlinedButton
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.components.rim
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.material3.HorizontalDivider
@@ -12,7 +17,6 @@ import org.nyao.music.ui.Route
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import org.nyao.music.ui.components.NyaoIcons
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.expandVertically
@@ -28,14 +32,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -102,7 +103,7 @@ private fun ago(iso: String): String {
 
 @Composable
 private fun AccountHeader(name: String, username: String?, onProfile: () -> Unit) {
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NyaoColors.Tonal)) {
+    Box(Modifier.fillMaxWidth().panel(RoundedCornerShape(26.dp), NyaoColors.Tonal)) {
         Canvas(Modifier.matchParentSize()) {
             val w = size.width / 900f
             val h = size.height / 180f
@@ -130,7 +131,7 @@ private fun AccountHeader(name: String, username: String?, onProfile: () -> Unit
                     Text("●  Синхронизация включена", style = MaterialTheme.typography.bodySmall, color = ConnectedColor)
                 }
             }
-            OutlinedButton(onClick = onProfile, modifier = Modifier.fillMaxWidth()) {
+            AppOutlinedButton(onClick = onProfile, modifier = Modifier.fillMaxWidth()) {
                 Icon(NyaoIcons.Person, null, Modifier.size(18.dp))
                 Text("Мой профиль", Modifier.padding(start = 8.dp))
             }
@@ -165,7 +166,7 @@ private fun AccountRow(
 private fun AccountGroup(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, Modifier.padding(start = 3.dp), style = MaterialTheme.typography.titleMedium)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) { content() }
+        Column(Modifier.fillMaxWidth().panel(RoundedCornerShape(22.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2)) { content() }
     }
 }
 
@@ -184,10 +185,10 @@ fun NyaoAccountCard(model: AppModel) {
             Text("Вся музыка с тобой", style = MaterialTheme.typography.titleLarge)
             if (model.cloudLogging) {
                 Text("Подтверди вход в браузере и возвращайся сюда")
-                OutlinedButton(onClick = model::cancelCloudLogin) { Text("Отмена") }
+                AppOutlinedButton(onClick = model::cancelCloudLogin) { Text("Отмена") }
             } else {
                 Text("Войди, чтобы синхронизировать историю, миксы и настройки волны на всех устройствах.")
-                Button(onClick = model::openCloudSignIn) { Text("Войти в Nyao") }
+                AppButton(onClick = model::openCloudSignIn) { Text("Войти в Nyao") }
             }
         }
         return
@@ -281,7 +282,7 @@ fun NyaoAccountCard(model: AppModel) {
                 AccountAction.Google -> if (google != null) {
                     Text(if (google) "Google подключён" else "Подключить Google?", style = MaterialTheme.typography.titleLarge)
                     Text(if (google) "Если отвязать Google, вход через Telegram останется доступен." else "Через Google можно будет войти в этот же профиль Nyao.")
-                    OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                    AppOutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                         if (google) update {
                             Repo.cloud.unlinkGoogle()
                             info = info?.copy(googleLinked = false)
@@ -294,7 +295,7 @@ fun NyaoAccountCard(model: AppModel) {
                 AccountAction.Device -> if (device != null) {
                     Text(device.device.ifBlank { "Устройство" }, style = MaterialTheme.typography.titleLarge)
                     Text(deviceSubtitle(device))
-                    if (!device.current) OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                    if (!device.current) AppOutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                         update {
                             Repo.cloud.removeDevice(device.id)
                             info = info?.copy(devices = devices.filterNot { it.id == device.id })
@@ -304,7 +305,7 @@ fun NyaoAccountCard(model: AppModel) {
                 AccountAction.Logout -> {
                     Text("Выйти из Nyao?", style = MaterialTheme.typography.titleLarge)
                     Text("Синхронизация на этом устройстве приостановится.")
-                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { sheet = null; model.cloudLogout() }) {
+                    AppOutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { sheet = null; model.cloudLogout() }) {
                         Text("Выйти", color = Color(0xFFFF999C))
                     }
                 }
@@ -333,7 +334,7 @@ fun ContinueCard(model: AppModel, r: RemoteNow, modifier: Modifier = Modifier) {
     LaunchedEffect(r.deviceId) { visible.value = true }
     AnimatedVisibility(visible.value, enter = fadeIn() + expandVertically(), modifier = modifier) {
         Row(
-            Modifier.fillMaxWidth().bouncy().clip(RoundedCornerShape(28.dp))
+            Modifier.fillMaxWidth().bouncy().clip(RoundedCornerShape(28.dp)).rim(RoundedCornerShape(28.dp))
                 .background(Brush.horizontalGradient(listOf(NyaoColors.Hero, NyaoColors.S1)))
                 .clickable { model.resume(r) }
                 .padding(12.dp),
@@ -346,10 +347,10 @@ fun ContinueCard(model: AppModel, r: RemoteNow, modifier: Modifier = Modifier) {
                 Text(r.track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${r.track.artist} · ${formatTime(minOf(pos.toInt(), if (r.track.duration > 0) r.track.duration else pos.toInt()))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box(Modifier.size(48.dp).clip(CircleShape).background(NyaoColors.Lavender), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).panel(CircleShape, NyaoColors.Lavender), contentAlignment = Alignment.Center) {
                 Icon(NyaoIcons.PlayArrow, "Продолжить", tint = NyaoColors.OnLavender)
             }
-            IconButton(onClick = { model.dismissOther(r) }) { Icon(NyaoIcons.Close, "Скрыть", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            AppIconButton(onClick = { model.dismissOther(r) }) { Icon(NyaoIcons.Close, "Скрыть", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
@@ -378,11 +379,11 @@ fun NyaoSignInSheet(model: AppModel) {
         ) {
             Text("Войти в Nyao", style = MaterialTheme.typography.headlineSmall)
             Text("Google подойдёт, если он уже привязан к твоему аккаунту Nyao.", style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = {
+            AppOutlinedButton(onClick = {
                 model.closeCloudSignIn()
                 model.cloudLogin(context)
             }, modifier = Modifier.fillMaxWidth()) { Text("Войти через Telegram") }
-            OutlinedButton(onClick = {
+            AppOutlinedButton(onClick = {
                 model.closeCloudSignIn()
                 model.cloudGoogle(context, false)
             }, modifier = Modifier.fillMaxWidth(), enabled = googleAvailable) { Text("Войти через Google") }

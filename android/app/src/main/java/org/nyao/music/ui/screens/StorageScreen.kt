@@ -1,5 +1,7 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.theme.Look
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -44,7 +46,6 @@ import org.nyao.music.playback.Offline
 import org.nyao.music.playback.PlaybackCache
 import org.nyao.music.playback.plural
 import org.nyao.music.ui.components.bouncy
-import org.nyao.music.ui.theme.Look
 import org.nyao.music.ui.theme.NyaoColors
 import org.nyao.music.ui.theme.tabular
 import java.io.File
@@ -92,7 +93,7 @@ fun StorageCard() {
     val offline by Offline.state.collectAsState()
     LaunchedEffect(tick, offline.tracks.size) { usage = withContext(Dispatchers.IO) { measure(ctx) } }
     val mono = Look.current.mono
-    val colors = if (mono) {
+    val colors = if (Look.current.liquid) listOf(NyaoColors.Lavender, Color(0xFF80C6EF), Color(0xFF93A9DC), Color(0xFF536986)) else if (mono) {
         listOf(Color(0xFFF2F2F3), Color(0xFFA5A5AC), Color(0xFF6A6A72), Color(0xFF3A3A3F))
     } else {
         listOf(NyaoColors.Lavender, Color(0xFF7CE0C3), Color(0xFFFFD60A), Color(0xFFFFB4A8))
@@ -102,7 +103,7 @@ fun StorageCard() {
     val u = usage
     val parts = if (u == null) emptyList() else listOf(u.audio, u.offline, u.covers, u.data)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
+        Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -116,7 +117,7 @@ fun StorageCard() {
         if (u != null) Text("Свободно на телефоне: ${formatBytes(u.free)}", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, textAlign = TextAlign.Center)
     }
 
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+    Column(Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2)) {
         UsageRow(colors[0], "Кэш прослушанного", u?.audio, "До ${formatBytes(PlaybackCache.MAX_BYTES)}, старое удаляется само. Повторно трек играет с диска.", "Очистить") {
             scope.launch {
                 withContext(Dispatchers.IO) { PlaybackCache.clear(ctx) }
@@ -136,7 +137,7 @@ fun StorageCard() {
 
     if (offline.playlists.isNotEmpty() || offline.progress.isNotEmpty()) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
+            Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("Скачанные плейлисты", style = MaterialTheme.typography.titleSmall)

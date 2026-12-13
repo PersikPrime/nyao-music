@@ -1,5 +1,7 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.components.AppIconButton
+import org.nyao.music.ui.components.panel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -185,7 +187,7 @@ internal fun QueueSheet(model: AppModel, pal: CoverPalette, onClose: () -> Unit)
             // «Сейчас играет» — закреплено, не уезжает вместе со списком
             Text("СЕЙЧАС ИГРАЕТ", style = MaterialTheme.typography.labelSmall, color = pal.sub, modifier = Modifier.padding(start = 28.dp, bottom = 6.dp))
             Row(
-                Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(pal.container)
+                Modifier.padding(horizontal = 12.dp).fillMaxWidth().panel(RoundedCornerShape(28.dp), pal.container)
                     .clickable { Haptics.tap(); PlayerConnection.toggle() }.padding(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -283,7 +285,7 @@ private fun UndoBar(item: Pair<Int, Track>?, pal: CoverPalette, modifier: Modifi
         exit = slideOutVertically { it } + fadeOut(),
     ) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(pal.surface).padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().panel(RoundedCornerShape(24.dp), pal.surface, pal.surface.copy(alpha = 0.62f)).padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Убрано: ${last?.second?.title.orEmpty()}", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = pal.onContainer, modifier = Modifier.weight(1f))
@@ -364,8 +366,7 @@ private fun SheetRow(
     handleDrag: Modifier? = null,
 ) {
     Row(
-        Modifier.padding(horizontal = 12.dp, vertical = 1.5.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(if (lifted) pal.container else pal.surface)
+        Modifier.padding(horizontal = 12.dp, vertical = 1.5.dp).fillMaxWidth().panel(RoundedCornerShape(22.dp), if (lifted) pal.container else pal.surface)
             .then(rowDrag)
             .clickable(onClick = onPlay).padding(start = 14.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -377,7 +378,7 @@ private fun SheetRow(
             Text(q.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = pal.sub.copy(alpha = if (past) 0.7f else 1f))
         }
         org.nyao.music.ui.components.TrackSourceTag(q)
-        androidx.compose.material3.IconButton(onClick = onLike, modifier = Modifier.size(40.dp)) {
+        AppIconButton(onClick = onLike, modifier = Modifier.size(40.dp)) {
             Icon(if (liked) NyaoIcons.Favorite else NyaoIcons.FavoriteBorder, if (liked) "Убрать из «Мне нравится»" else "Нравится", tint = if (liked) pal.accent else pal.sub, modifier = Modifier.size(20.dp))
         }
         if (handleDrag != null) Box(Modifier.size(40.dp).then(handleDrag), contentAlignment = Alignment.Center) {

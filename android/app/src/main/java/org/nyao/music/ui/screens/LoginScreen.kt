@@ -1,7 +1,7 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.components.AppIconButton
 import org.nyao.music.ui.components.NyaoIcons
-
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -139,7 +138,7 @@ fun LoginScreen(source: String, onClose: (Boolean) -> Unit) {
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { close(false) }) { Icon(NyaoIcons.Close, "Закрыть") }
+            AppIconButton(onClick = { close(false) }) { Icon(NyaoIcons.Close, "Закрыть") }
             Text(
                 if (ya) "Вход в Яндекс Музыку" else if (isSc) "Вход в SoundCloud" else if (isVk) "Вход во VK" else "Вход в YouTube Music",
                 style = MaterialTheme.typography.titleMedium,
@@ -216,7 +215,7 @@ fun ScCaptchaScreen(url: String, onDone: (Boolean) -> Unit) {
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { finished = true; done(false) }) { Icon(NyaoIcons.Close, "Закрыть") }
+            AppIconButton(onClick = { finished = true; done(false) }) { Icon(NyaoIcons.Close, "Закрыть") }
             Column(Modifier.weight(1f)) {
                 Text("Проверка SoundCloud", style = MaterialTheme.typography.titleMedium)
                 Text("Пройди её один раз — и лайки SoundCloud снова будут доходить", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

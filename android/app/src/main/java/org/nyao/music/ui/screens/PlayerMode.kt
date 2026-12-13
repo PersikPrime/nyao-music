@@ -1,9 +1,15 @@
 package org.nyao.music.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.nyao.music.ui.components.AppButton
+import org.nyao.music.ui.components.AppOutlinedButton
+import org.nyao.music.ui.components.GlassWaves
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.theme.Look
 import org.nyao.music.ui.components.QuickGridSkeleton
 import org.nyao.music.ui.components.ShelfSkeleton
 import org.nyao.music.ui.components.NyaoIcons
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,17 +36,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -98,7 +100,7 @@ fun likedPlaylists(liked: List<Track>?, split: Boolean): List<Playlist> {
     return if (per.size > 1) listOf(all) + per else listOf(all)
 }
 
-private fun tint(source: String): Pair<Color, Color> = if (org.nyao.music.ui.theme.Look.current.mono) NyaoColors.S3 to NyaoColors.Text else when (source) {
+private fun tint(source: String): Pair<Color, Color> = if (Look.current.liquid) NyaoColors.S2 to NyaoColors.Lavender else if (org.nyao.music.ui.theme.Look.current.mono) NyaoColors.S3 to NyaoColors.Text else when (source) {
     SOURCE_YA -> Color(0xFF5C4D00) to NyaoColors.Ya
     org.nyao.music.data.SOURCE_SC -> Color(0xFF6A2A00) to Color(0xFFFFB37A)
     org.nyao.music.data.SOURCE_VK -> Color(0xFF00337A) to Color(0xFFA8CCFF)
@@ -149,7 +151,7 @@ fun PlayerHome(model: AppModel, name: String?) {
                     style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Box(
-                    Modifier.size(44.dp).bouncy().clip(CircleShape).background(NyaoColors.S2).clickable { model.go(Route.Search) },
+                    Modifier.size(44.dp).bouncy().panel(CircleShape, NyaoColors.S2).clickable { model.go(Route.Search) },
                     contentAlignment = Alignment.Center,
                 ) { Icon(NyaoIcons.Search, "Поиск", tint = NyaoColors.Text) }
             }
@@ -162,7 +164,7 @@ fun PlayerHome(model: AppModel, name: String?) {
         if (!anyAccount) {
             item {
                 Column(
-                    Modifier.padding(16.dp).fillMaxWidth().bouncy().clip(RoundedCornerShape(30.dp)).background(NyaoColors.S2).clickable { model.go(Route.Settings) }.padding(20.dp),
+                    Modifier.padding(16.dp).fillMaxWidth().bouncy().panel(RoundedCornerShape(30.dp), NyaoColors.S2).clickable { model.go(Route.Settings) }.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text("Подключи сервисы", style = MaterialTheme.typography.titleLarge)
@@ -182,7 +184,7 @@ fun PlayerHome(model: AppModel, name: String?) {
                     quick.forEachIndexed { i, q ->
                         val (bg, fg) = tint(q.source)
                         Row(
-                            Modifier.weight(1f).height(56.dp).appear(i).bouncy().clip(RoundedCornerShape(18.dp)).background(NyaoColors.S2).clickable(onClick = q.onClick),
+                            Modifier.weight(1f).height(56.dp).appear(i).bouncy().panel(RoundedCornerShape(18.dp), NyaoColors.S2).clickable(onClick = q.onClick),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(Modifier.size(56.dp).background(bg), contentAlignment = Alignment.Center) {
@@ -256,15 +258,14 @@ fun LayoutChoice(selected: String, onSelect: (String) -> Unit, modifier: Modifie
         ).forEach { (id, title, sub) ->
             val on = selected == id
             Column(
-                Modifier.weight(1f).bouncy().clip(RoundedCornerShape(24.dp))
-                    .background(if (on) NyaoColors.Tonal else NyaoColors.S2)
+                Modifier.weight(1f).bouncy().panel(RoundedCornerShape(24.dp), if (on) NyaoColors.Tonal else NyaoColors.S2)
                     .border(BorderStroke(2.dp, if (on) NyaoColors.Lavender else Color.Transparent), RoundedCornerShape(24.dp))
                     .clickable { onSelect(id) }.padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(16.dp)).background(NyaoColors.Bg)) {
                     if (id == "wave") {
-                        FlowLines(Modifier.fillMaxSize(), lines = 7, animate = false, amplitude = 0.15f, spread = 0.2f, center = 0.5f)
+                        if (Look.current.liquid) GlassWaves(Modifier.fillMaxSize(), false) else FlowLines(Modifier.fillMaxSize(), lines = 7, animate = false, amplitude = 0.15f, spread = 0.2f, center = 0.5f)
                     } else {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Box(Modifier.width(60.dp).height(7.dp).clip(RoundedCornerShape(4.dp)).background(NyaoColors.S3))
@@ -290,7 +291,7 @@ fun LayoutChoice(selected: String, onSelect: (String) -> Unit, modifier: Modifie
 fun ViewSettingsCard() {
     val s by Repo.prefs.settings.collectAsState()
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
+        Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Вид приложения", style = MaterialTheme.typography.titleMedium)
@@ -315,7 +316,7 @@ fun ViewSettingsCard() {
 fun LookSettings() {
     val s by Repo.prefs.settings.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Готовая тема меняет всё сразу. Ниже можно собрать своё — например, кнопки-печеньки от Expressive в теме Mono.", style = MaterialTheme.typography.bodyMedium, color = NyaoColors.Muted)
+        Text(if (Look.current.liquid) "В Glass форма кнопок меняется при воспроизведении. Выбери сетку, обложки и цвет подсветки." else "Готовая тема меняет всё сразу. Ниже можно собрать своё — например, кнопки-печеньки от Expressive в теме Mono.", style = MaterialTheme.typography.bodyMedium, color = NyaoColors.Muted)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             org.nyao.music.ui.theme.UiLook.themes.forEach { (id, name) ->
                 val on = s.theme == id
@@ -334,12 +335,13 @@ fun LookSettings() {
             TextButton(onClick = { Repo.prefs.setTheme(s.theme) }) { Text("Сбросить к теме") }
         }
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
+            Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ChipChoice("Кнопки", listOf("cookie" to "Печенька", "circle" to "Круг", "square" to "Квадрат"), s.buttons) { Repo.prefs.setLookButtons(it) }
+            if (!Look.current.liquid) ChipChoice("Кнопки", listOf("cookie" to "Печенька", "circle" to "Круг", "square" to "Квадрат"), s.buttons) { Repo.prefs.setLookButtons(it) }
             ChipChoice("Сетка главной", listOf("carousels" to "Карусели", "tiles" to "Плитка", "mosaic" to "Мозаика"), s.grid) { Repo.prefs.setLookGrid(it) }
-            ChipChoice("Обложки", listOf("rounded" to "Скруглённые", "square" to "Квадратные", "cookie" to "Печенька"), s.covers) { Repo.prefs.setLookCovers(it) }
+            if (Look.current.liquid) ChipChoice("Обложки", listOf("rounded" to "Мягкий квадрат", "square" to "Квадратные"), if (s.covers == "square") "square" else "rounded") { Repo.prefs.setLookCovers(it) }
+            else ChipChoice("Обложки", listOf("rounded" to "Скруглённые", "square" to "Квадратные", "cookie" to "Печенька"), s.covers) { Repo.prefs.setLookCovers(it) }
             SwitchRow("Подписи в панели", "Название выбранной вкладки рядом с иконкой", s.navLabels) { Repo.prefs.setLookNavLabels(it) }
             AccentChoice(s.accent) { Repo.prefs.setAccent(it) }
         }
@@ -465,7 +467,7 @@ fun LayoutAskDialog() {
                 LayoutChoice(sel, { sel = it })
             }
         },
-        confirmButton = { Button(onClick = { Repo.prefs.setLayout(sel) }) { Text("Готово") } },
+        confirmButton = { AppButton(onClick = { Repo.prefs.setLayout(sel) }) { Text("Готово") } },
     )
 }
 
@@ -479,7 +481,7 @@ fun OutdatedDialog(apkUrl: String?) {
         title = { Text("Нужно обновиться") },
         text = { Text("Эта версия (${org.nyao.music.BuildConfig.DISPLAY_NAME}) больше не поддерживается. Скачай свежую — обновление встанет поверх, входы сохранятся.") },
         confirmButton = {
-            Button(onClick = {
+            AppButton(onClick = {
                 val url = apkUrl ?: "https://github.com/PersikPrime/nyao-music/releases/latest"
                 context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
             }) { Text("Скачать") }
@@ -540,11 +542,11 @@ fun MixBuilderDialog(model: AppModel) {
             listOf("top" to "Из самого прослушиваемого", "artists" to "По любимым исполнителям", "empty" to "Пустой микс").forEach { (id, label) ->
                 val on = mode == id
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (on) NyaoColors.Tonal else NyaoColors.S2).clickable { mode = id; name = null }.padding(14.dp),
+                    Modifier.fillMaxWidth().panel(RoundedCornerShape(18.dp), if (on) NyaoColors.Tonal else NyaoColors.S2).clickable { mode = id; name = null }.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(18.dp).clip(CircleShape).border(2.dp, if (on) NyaoColors.Lavender else NyaoColors.Outline, CircleShape), contentAlignment = Alignment.Center) {
-                        if (on) Box(Modifier.size(8.dp).clip(CircleShape).background(NyaoColors.Lavender))
+                        if (on) Box(Modifier.size(8.dp).panel(CircleShape, NyaoColors.Lavender))
                     }
                     Spacer(Modifier.width(12.dp))
                     Text(label, style = MaterialTheme.typography.titleSmall)
@@ -581,8 +583,8 @@ fun MixBuilderDialog(model: AppModel) {
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                OutlinedButton(onClick = { model.mixBuilderOpen = false }) { Text("Отмена") }
-                Button(
+                AppOutlinedButton(onClick = { model.mixBuilderOpen = false }) { Text("Отмена") }
+                AppButton(
                     onClick = {
                         val m = Repo.mixStore.create((name ?: defaultName).trim(), if (mode == "empty") emptyList() else chosen)
                         model.mixBuilderOpen = false

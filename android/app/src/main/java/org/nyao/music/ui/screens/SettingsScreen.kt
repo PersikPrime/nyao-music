@@ -1,5 +1,14 @@
 package org.nyao.music.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.nyao.music.ui.components.AppButton
+import org.nyao.music.ui.components.AppIconButton
+import org.nyao.music.ui.components.AppOutlinedButton
+import org.nyao.music.ui.components.AppSlider
+import org.nyao.music.ui.components.AppTonalButton
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.theme.Look
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.clickable
@@ -13,13 +22,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,12 +76,12 @@ fun ProfileScreen(model: AppModel, part: String = "all") {
         if (part != "prefs") {
         androidx.compose.runtime.LaunchedEffect(user) { if (user != null) runCatching { org.nyao.music.playback.Friends.refresh() } }
         Column(
-            Modifier.fillMaxWidth().bouncy(0.97f).clip(RoundedCornerShape(32.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+            Modifier.fillMaxWidth().bouncy(0.97f).panel(RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2)
                 .clickable(enabled = user != null) { model.go(Route.UserPage("")) }.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NyaoAvatar(size = 76, shape = org.nyao.music.ui.components.PolarShape(9, 0.06f))
+                NyaoAvatar(size = 76, shape = if (Look.current.liquid) RoundedCornerShape(32) else org.nyao.music.ui.components.PolarShape(9, 0.06f))
                 Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(user?.name ?: "Аккаунт Nyao", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(
@@ -96,9 +100,9 @@ fun ProfileScreen(model: AppModel, part: String = "all") {
             }
             if (user == null) {
                 if (model.cloudLogging) {
-                    OutlinedButton(onClick = { model.cancelCloudLogin() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Отменить вход") }
+                    AppOutlinedButton(onClick = { model.cancelCloudLogin() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Отменить вход") }
                 } else {
-                    Button(
+                    AppButton(
                         onClick = model::openCloudSignIn,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                     ) { Text("Войти") }
@@ -164,7 +168,7 @@ fun ProfileScreen(model: AppModel, part: String = "all") {
 private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = NyaoColors.Muted, modifier = Modifier.padding(start = 8.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) { content() }
+        Column(Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2)) { content() }
     }
 }
 
@@ -223,7 +227,7 @@ private fun sectionTitle(section: String): String = when {
 fun SettingsPageScreen(model: AppModel, section: String) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.IconButton(onClick = { model.back() }) {
+            AppIconButton(onClick = { model.back() }) {
                 androidx.compose.material3.Icon(org.nyao.music.ui.components.NyaoIcons.ArrowBack, "Назад")
             }
             Text(sectionTitle(section), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp))
@@ -256,7 +260,7 @@ fun SettingsPageScreen(model: AppModel, section: String) {
 @Composable
 private fun AboutCard() {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
+        Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -317,7 +321,7 @@ private fun ServiceCard(model: AppModel, source: String) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(Modifier.size(76.dp).clip(org.nyao.music.ui.components.PolarShape(9, 0.06f)).background(color), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(76.dp).panel(if (Look.current.liquid) RoundedCornerShape(32) else org.nyao.music.ui.components.PolarShape(9, 0.06f), color), contentAlignment = Alignment.Center) {
                     Text(org.nyao.music.ui.components.sourceShort(source), color = if (ya) Color.Black else Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleLarge)
                 }
                 Text(if (acc != null) "$name подключена" else "Войти в $name", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
@@ -332,9 +336,9 @@ private fun ServiceCard(model: AppModel, source: String) {
                     style = MaterialTheme.typography.bodyMedium, color = NyaoColors.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 if (acc != null) {
-                    OutlinedButton(onClick = { logout() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp)) { Text("Выйти") }
+                    AppOutlinedButton(onClick = { logout() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp)) { Text("Выйти") }
                 } else {
-                    Button(
+                    AppButton(
                         onClick = { model.loginFor = source },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp),
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
@@ -386,7 +390,7 @@ private fun ServiceCard(model: AppModel, source: String) {
                 shape = RoundedCornerShape(16.dp),
                 minLines = if (ya || isSc) 1 else 3,
             )
-            FilledTonalButton(onClick = {
+            AppTonalButton(onClick = {
                 scope.launch {
                     when {
                         ya -> Repo.setYandexToken(value)
@@ -424,7 +428,7 @@ private fun LastFmCard(model: AppModel) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
+        Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFD51007)), contentAlignment = Alignment.Center) {
@@ -445,9 +449,9 @@ private fun LastFmCard(model: AppModel) {
         }
         when {
             !st.configured -> Unit
-            st.waiting -> OutlinedButton(onClick = { Repo.lastfm.cancel() }) { Text("Отмена") }
-            st.name != null -> OutlinedButton(onClick = { Repo.lastfm.disconnect(); model.message("Last.fm отключён") }) { Text("Отключить") }
-            else -> Button(onClick = {
+            st.waiting -> AppOutlinedButton(onClick = { Repo.lastfm.cancel() }) { Text("Отмена") }
+            st.name != null -> AppOutlinedButton(onClick = { Repo.lastfm.disconnect(); model.message("Last.fm отключён") }) { Text("Отключить") }
+            else -> AppButton(onClick = {
                 scope.launch {
                     try {
                         val name = Repo.lastfm.connect { url ->
@@ -470,7 +474,7 @@ private fun EqCard(showTitle: Boolean = true) {
     val s by Repo.prefs.settings.collectAsState()
     if (showTitle) Text("Звук", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
+        Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -491,7 +495,7 @@ private fun EqCard(showTitle: Boolean = true) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            androidx.compose.material3.Slider(
+            AppSlider(
                 value = s.fade.toFloat(),
                 onValueChange = { v -> Math.round(v).let { if (it != s.fade) Repo.prefs.setFade(it) } },
                 valueRange = 0f..10f,
@@ -545,7 +549,7 @@ private fun EqCard(showTitle: Boolean = true) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(width = 40.dp, height = 20.dp),
                     )
-                    androidx.compose.material3.Slider(
+                    AppSlider(
                         value = s.eqGains[i].toFloat(),
                         onValueChange = { v ->
                             val g = s.eqGains.toMutableList().also { it[i] = Math.round(v) }
@@ -578,7 +582,7 @@ private fun CacheCard(showTitle: Boolean = true) {
     }
     if (showTitle) Text("Кэш", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
+        Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val mb = (used ?: 0L) / (1024 * 1024)
@@ -588,7 +592,7 @@ private fun CacheCard(showTitle: Boolean = true) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedButton(onClick = {
+        AppOutlinedButton(onClick = {
             scope.launch {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { org.nyao.music.playback.PlaybackCache.clear(context) }
                 used = 0L
@@ -623,7 +627,7 @@ private fun UpdateCard(model: AppModel, showTitle: Boolean = true) {
     androidx.compose.runtime.LaunchedEffect(Unit) { check() }
     if (showTitle) Text("Обновления", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
+        Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val i = info
@@ -669,12 +673,12 @@ private fun UpdateCard(model: AppModel, showTitle: Boolean = true) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (i != null && i.available && i.apkUrl != null) {
-                Button(onClick = {
+                AppButton(onClick = {
                     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(i.apkUrl)))
                     model.message("APK скачивается в браузере — открой его, чтобы установить")
                 }) { Text("Скачать ${i.label}") }
             } else {
-                OutlinedButton(onClick = { check() }, enabled = !checking) { Text("Проверить") }
+                AppOutlinedButton(onClick = { check() }, enabled = !checking) { Text("Проверить") }
             }
             if (i?.pageUrl != null) TextButton(onClick = {
                 context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(i.pageUrl)))

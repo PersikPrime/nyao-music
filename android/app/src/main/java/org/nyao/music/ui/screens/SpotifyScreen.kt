@@ -1,5 +1,12 @@
 package org.nyao.music.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.nyao.music.ui.components.AppButton
+import org.nyao.music.ui.components.AppOutlinedButton
+import org.nyao.music.ui.components.AppTonalButton
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.theme.Look
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,16 +17,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,7 +91,7 @@ fun SpotifyCard(model: AppModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(Modifier.size(76.dp).clip(PolarShape(9, 0.06f)).background(color), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(76.dp).panel(if (Look.current.liquid) RoundedCornerShape(32) else PolarShape(9, 0.06f), color), contentAlignment = Alignment.Center) {
                     Text("SP", color = Color.Black, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleLarge)
                 }
                 Text(if (loggedIn) "Spotify подключён" else "Подключить Spotify", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
@@ -110,11 +112,11 @@ fun SpotifyCard(model: AppModel) {
                 if (loggedIn) {
                     Text("Плеер: " + statusText(status), style = MaterialTheme.typography.bodySmall, color = if (status is SpotifyEngine.Status.Ready) Color(0xFF8FE3B0) else NyaoColors.Muted)
                     if (status !is SpotifyEngine.Status.Ready) {
-                        FilledTonalButton(onClick = { act { Spotify.engine.awaitReady(); model.message("Плеер Spotify готов") } }, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp)) { Text("Проверить плеер") }
+                        AppTonalButton(onClick = { act { Spotify.engine.awaitReady(); model.message("Плеер Spotify готов") } }, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp)) { Text("Проверить плеер") }
                     }
-                    OutlinedButton(onClick = { act { Repo.spotifyLogout(); model.accountsChanged() } }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Выйти") }
+                    AppOutlinedButton(onClick = { act { Repo.spotifyLogout(); model.accountsChanged() } }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Выйти") }
                 } else {
-                    Button(
+                    AppButton(
                         onClick = {
                             Spotify.auth.clientId = clientId
                             runCatching { Spotify.auth.login(ctx) }.onFailure { model.message(it.message ?: "Не открылось окно входа") }
@@ -129,14 +131,14 @@ fun SpotifyCard(model: AppModel) {
 
         if (!loggedIn) {
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(18.dp),
+                Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("Один раз настроить", style = MaterialTheme.typography.titleMedium)
                 Step(1, "Открой developer.spotify.com/dashboard и нажми Create app.")
                 Step(2, "В Redirect URIs добавь адрес ниже — посимвольно.")
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(NyaoColors.S3).padding(start = 14.dp),
+                    Modifier.fillMaxWidth().panel(RoundedCornerShape(16.dp), NyaoColors.S3).padding(start = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(SpotifyAuth.REDIRECT_URI, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -190,7 +192,7 @@ fun SpotifyCard(model: AppModel) {
 @Composable
 private fun Step(n: Int, text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).background(NyaoColors.S3), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(24.dp).panel(RoundedCornerShape(12.dp), NyaoColors.S3), contentAlignment = Alignment.Center) {
             Text("$n", style = MaterialTheme.typography.labelMedium)
         }
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))

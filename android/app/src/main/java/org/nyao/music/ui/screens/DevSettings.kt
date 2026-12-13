@@ -1,5 +1,7 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.components.AppTonalButton
+import org.nyao.music.ui.components.panel
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +63,7 @@ fun DevSettings() {
     @Composable
     fun Group(title: String, content: @Composable () -> Unit) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(18.dp),
+            Modifier.fillMaxWidth().panel(RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer, NyaoColors.S2).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = NyaoColors.Text)
@@ -81,7 +82,7 @@ fun DevSettings() {
     @Composable
     fun Buttons(vararg items: Pair<String, () -> Unit>) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items.forEach { (label, onClick) -> FilledTonalButton(onClick = onClick) { Text(label) } }
+            items.forEach { (label, onClick) -> AppTonalButton(onClick = onClick) { Text(label) } }
         }
     }
 
@@ -239,7 +240,7 @@ fun DevSettings() {
             val settings by Repo.prefs.settings.collectAsState()
             SwitchRow(
                 "Glass · Liquid Controls",
-                "Стеклянные кнопки с упругой анимацией в полном плеере. Только для темы Glass.",
+                "Стеклянные панели, обложки и анимации во всём приложении. Только для темы Glass.",
                 settings.devGlassControls,
                 Repo.prefs::setDevGlassControls,
             )

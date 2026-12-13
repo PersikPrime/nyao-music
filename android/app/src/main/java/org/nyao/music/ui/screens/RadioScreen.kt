@@ -1,5 +1,10 @@
 package org.nyao.music.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import org.nyao.music.ui.components.AppIconButton
+import org.nyao.music.ui.components.panel
+import org.nyao.music.ui.components.rim
+import org.nyao.music.ui.theme.Look
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -19,11 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -60,7 +63,6 @@ import org.nyao.music.ui.components.NyaoIcons
 import org.nyao.music.ui.components.PillChip
 import org.nyao.music.ui.components.bouncy
 import org.nyao.music.ui.theme.NyaoColors
-import org.nyao.music.ui.theme.Look
 import org.nyao.music.ui.components.RowsSkeleton
 import org.nyao.music.ui.components.Silhouette
 import androidx.compose.foundation.border
@@ -130,7 +132,7 @@ fun RadioScreen(model: AppModel) {
                     Text("Радио", style = MaterialTheme.typography.displayMedium, maxLines = 1)
                     Text(if (all != null) "Прямой эфир ${all.size} станций" else "Прямой эфир из Яндекс Радио", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
                 }
-                Box(Modifier.size(44.dp).bouncy().clip(CircleShape).background(NyaoColors.S2).clickable { searching = !searching; if (!searching) query = "" }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(44.dp).bouncy().panel(CircleShape, NyaoColors.S2).clickable { searching = !searching; if (!searching) query = "" }, contentAlignment = Alignment.Center) {
                     Icon(if (searching) NyaoIcons.Close else NyaoIcons.Search, if (searching) "Закрыть поиск" else "Поиск станции", tint = NyaoColors.Text)
                 }
             }
@@ -139,7 +141,7 @@ fun RadioScreen(model: AppModel) {
             TextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp).rim(RoundedCornerShape(28.dp)),
                 placeholder = { Text("Станция или жанр", color = NyaoColors.Muted) },
                 leadingIcon = { Icon(NyaoIcons.Search, null, tint = NyaoColors.Muted) },
                 singleLine = true,
@@ -202,7 +204,7 @@ fun RadioScreen(model: AppModel) {
 @Composable
 private fun StationLogo(st: YandexRadio.Station, size: Int, ring: Boolean = false) {
     val mono = Look.current.mono
-    val mod = if (ring) Modifier.size(size.dp).clip(CircleShape).background(if (mono) NyaoColors.Text else NyaoColors.Lavender).padding(3.dp).clip(CircleShape).background(NyaoColors.Bg).padding(3.dp)
+    val mod = if (ring) Modifier.size(size.dp).panel(CircleShape, if (mono) NyaoColors.Text else NyaoColors.Lavender).padding(3.dp).clip(CircleShape).background(NyaoColors.Bg).padding(3.dp)
     else Modifier.size(size.dp)
     // Mono: без цветных подложек станций — логотип в оттенках серого на поверхности темы
     val bg = if (mono) NyaoColors.S3 else Color(st.bg)
@@ -264,7 +266,7 @@ private fun MonoRadioHero(sub: String, searching: Boolean, onSearch: () -> Unit)
 @Composable
 private fun StationTile(st: YandexRadio.Station, current: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.bouncy().clip(RoundedCornerShape(24.dp)).background(if (current) NyaoColors.S3 else NyaoColors.S1)
+        modifier.bouncy().panel(RoundedCornerShape(24.dp), if (current) NyaoColors.S3 else NyaoColors.S1)
             .border(1.dp, if (current) NyaoColors.Lavender.copy(alpha = 0.7f) else NyaoColors.OutlineVariant, RoundedCornerShape(24.dp))
             .clickable(onClick = onClick).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -312,7 +314,7 @@ private fun OnAirCard(model: AppModel, t: Track, playing: Boolean) {
     val look = Look.current
     // Expressive — цветная «геройская» подложка, Mono — тёмная поверхность, Glass — стекло с обводкой
     val card = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp))
-        .let { m -> when { look.mono -> m.background(NyaoColors.S2); look.glass -> m.background(NyaoColors.S2).border(1.dp, NyaoColors.OutlineVariant, RoundedCornerShape(28.dp)); else -> m.background(NyaoColors.Hero) } }
+        .let { m -> when { look.liquid -> m.panel(RoundedCornerShape(28.dp), NyaoColors.S2); look.mono -> m.background(NyaoColors.S2); look.glass -> m.background(NyaoColors.S2).border(1.dp, NyaoColors.OutlineVariant, RoundedCornerShape(28.dp)); else -> m.background(NyaoColors.Hero) } }
     Column(
         card.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -326,7 +328,7 @@ private fun OnAirCard(model: AppModel, t: Track, playing: Boolean) {
                     Text(if (playing) "В эфире" else "На паузе", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
                 }
             }
-            IconButton(onClick = {
+            AppIconButton(onClick = {
                 Repo.prefs.setRadioFavs(if (fav) settings.radioFavs - slug else listOf(slug) + settings.radioFavs)
                 model.message(if (fav) "Убрал из «Моих станций»" else "Станция в «Моих станциях»")
             }) { Icon(if (fav) NyaoIcons.StarFilled else NyaoIcons.Star, if (fav) "Убрать из моих станций" else "В мои станции", tint = if (fav) accent() else NyaoColors.Muted) }
@@ -340,17 +342,17 @@ private fun OnAirCard(model: AppModel, t: Track, playing: Boolean) {
         if (now != null) {
             val track = onAirTrack(now)
             val isLiked = track != null && track.id in liked
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(NyaoColors.S1).padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().panel(RoundedCornerShape(16.dp), NyaoColors.S1).padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Cover(now.cover, Modifier.size(52.dp), RoundedCornerShape(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(now.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(now.artist, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (track != null) {
-                    IconButton(onClick = { model.like(track, !isLiked) }) {
+                    AppIconButton(onClick = { model.like(track, !isLiked) }) {
                         Icon(if (isLiked) NyaoIcons.Favorite else NyaoIcons.FavoriteBorder, if (isLiked) "Убрать из лайков" else "В лайки Яндекс Музыки", tint = if (isLiked) accent() else NyaoColors.Muted)
                     }
-                    IconButton(onClick = { PlayerConnection.playList(listOf(track), 0, "Из эфира «${t.title}»") }) {
+                    AppIconButton(onClick = { PlayerConnection.playList(listOf(track), 0, "Из эфира «${t.title}»") }) {
                         Icon(NyaoIcons.PlayArrow, "Слушать трек целиком", tint = NyaoColors.Muted)
                     }
                 }
@@ -368,7 +370,7 @@ private fun OnAirCard(model: AppModel, t: Track, playing: Boolean) {
                         Text(x.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(x.artist, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (tr != null) IconButton(onClick = { model.like(tr, !on) }) {
+                    if (tr != null) AppIconButton(onClick = { model.like(tr, !on) }) {
                         Icon(if (on) NyaoIcons.Favorite else NyaoIcons.FavoriteBorder, if (on) "Убрать из лайков" else "В лайки Яндекс Музыки", tint = if (on) accent() else NyaoColors.Muted, modifier = Modifier.size(20.dp))
                     }
                 }

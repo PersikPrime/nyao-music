@@ -16,10 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,7 +75,8 @@ fun sourceShort(source: String): String = when (source) {
 @Composable
 fun Cover(url: String?, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(16.dp), bg: Color? = null, filter: androidx.compose.ui.graphics.ColorFilter? = null, fallback: String? = null) {
     // bg — подложка под прозрачной картинкой (логотипы радиостанций — на цвете станции)
-    Box(modifier.clip(shape).background(bg ?: NyaoColors.S3), contentAlignment = Alignment.Center) {
+    val outline = if (org.nyao.music.ui.theme.Look.current.liquid && shape != CircleShape && shape != RoundedCornerShape(0.dp)) artShape else shape
+    Box(modifier.clip(outline).background(bg ?: NyaoColors.S3).rim(outline), contentAlignment = Alignment.Center) {
         if (org.nyao.music.ui.Pranks.has("cat")) {
             // прикол «Котики вместо обложек»
             androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(org.nyao.music.R.drawable.prank_cat), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -102,8 +100,9 @@ fun Cover(url: String?, modifier: Modifier = Modifier, shape: Shape = RoundedCor
 @Composable
 fun SourceTag(source: String, modifier: Modifier = Modifier) {
     val ya = source == SOURCE_YA
-    Box(modifier.clip(RoundedCornerShape(10.dp)).background(sourceColor(source)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-        Text(sourceShort(source), color = if (ya || source == "mix") Color.Black else Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+    val liquid = org.nyao.music.ui.theme.Look.current.liquid
+    Box(modifier.panel(RoundedCornerShape(10.dp), sourceColor(source), Color(0xDB131F31)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+        Text(sourceShort(source), color = if (liquid) Color.White else if (ya || source == "mix") Color.Black else Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
     }
 }
 
@@ -172,8 +171,8 @@ fun TrackRow(
         modifier
             .padding(horizontal = 12.dp)
             .fillMaxWidth()
-            .bouncy().clip(shape)
-            .background(if (current) NyaoColors.Primary else NyaoColors.S2)
+            .bouncy().panel(if (org.nyao.music.ui.theme.Look.current.liquid) RoundedCornerShape(22.dp) else shape,
+                if (current) NyaoColors.Primary else NyaoColors.S2)
             .clickable(enabled = track.available, onClick = onClick)
             .padding(start = 8.dp, end = 0.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -182,7 +181,7 @@ fun TrackRow(
         Box {
             Cover(track.cover, Modifier.size(coverSize), RoundedCornerShape(14.dp))
             if (current) {
-                Box(Modifier.size(coverSize).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(coverSize).clip(if (org.nyao.music.ui.theme.Look.current.liquid) artShape else RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                     Icon(NyaoIcons.Equalizer, null, tint = NyaoColors.Lavender)
                 }
             }
@@ -208,15 +207,15 @@ fun TrackRow(
             }
         }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(NyaoIcons.MoreVert, "Ещё", tint = NyaoColors.Muted) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Играть следующим") }, onClick = { menu = false; onPlayNext() })
-                DropdownMenuItem(text = { Text("В конец очереди") }, onClick = { menu = false; org.nyao.music.playback.PlayerConnection.addToQueue(track) })
-                DropdownMenuItem(text = { Text("Похожее · радио по треку") }, onClick = { menu = false; org.nyao.music.playback.PlayerConnection.startRadio(track) })
-                if (org.nyao.music.data.Repo.cloud.loggedIn) DropdownMenuItem(text = { Text("Отправить другу") }, onClick = { menu = false; org.nyao.music.playback.Friends.shareRequest.value = track })
-                if (onArtist != null) DropdownMenuItem(text = { Text("Исполнитель") }, onClick = { menu = false; onArtist() })
-                if (onAlbum != null) DropdownMenuItem(text = { Text("Альбом") }, onClick = { menu = false; onAlbum() })
-                DropdownMenuItem(text = { Text(if (liked) "Убрать из «Мне нравится»" else "Мне нравится") }, onClick = { menu = false; onLike(!liked) })
+            AppIconButton(onClick = { menu = true }) { Icon(NyaoIcons.MoreVert, "Ещё", tint = NyaoColors.Muted) }
+            AppMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppMenuItem(text = { Text("Играть следующим") }, onClick = { menu = false; onPlayNext() })
+                AppMenuItem(text = { Text("В конец очереди") }, onClick = { menu = false; org.nyao.music.playback.PlayerConnection.addToQueue(track) })
+                AppMenuItem(text = { Text("Похожее · радио по треку") }, onClick = { menu = false; org.nyao.music.playback.PlayerConnection.startRadio(track) })
+                if (org.nyao.music.data.Repo.cloud.loggedIn) AppMenuItem(text = { Text("Отправить другу") }, onClick = { menu = false; org.nyao.music.playback.Friends.shareRequest.value = track })
+                if (onArtist != null) AppMenuItem(text = { Text("Исполнитель") }, onClick = { menu = false; onArtist() })
+                if (onAlbum != null) AppMenuItem(text = { Text("Альбом") }, onClick = { menu = false; onAlbum() })
+                AppMenuItem(text = { Text(if (liked) "Убрать из «Мне нравится»" else "Мне нравится") }, onClick = { menu = false; onLike(!liked) })
             }
         }
     }
