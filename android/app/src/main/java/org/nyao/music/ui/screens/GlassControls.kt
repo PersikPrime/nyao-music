@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import org.nyao.music.ui.components.CoverPalette
 import org.nyao.music.ui.components.NyaoIcons
 
@@ -34,14 +36,17 @@ internal fun glassMotion(open: Boolean): Float {
     return progress
 }
 
-internal fun transportLenses(t: Float, pressure: Float): List<Lens> {
+internal fun transportLenses(t: Float, pressure: Float, width: Float = 96f): List<Lens> {
     val active = t.phase(0f, 0.21f)
-    val main = Lens(0f, 0f, 96f - pressure * 5, 72f - pressure * 4, 36f - 18f * active - 2f * pressure)
+    val main = Lens(0f, 0f, width - pressure * 5, 72f - pressure * 4, minOf(width / 2f, 36f) * (1f - 0.5f * active) - 2f * pressure)
     if (t <= 0f) return listOf(main)
     // The lobes start inside the play button. First stretch, then pinch, then settle.
-    val x = 20f + 60f * t.phase(0f, 0.91f) + 2f * t.phase(0.7f, 0.9f) - 2f * t.phase(0.9f, 1f)
+    val end = width / 2 + 32f
+    val start = (end - 60f).coerceAtLeast(0f)
+    val overshoot = 2f * (t.phase(0.7f, 0.9f) - t.phase(0.9f, 1f))
+    val x = start + (end - start) * t.phase(0f, 0.91f) + overshoot
     val h = 44f + 38f * t.phase(0f, 0.36f) - 10f * t.phase(0.45f, 0.76f)
-    val side = Lens(x, 0f, 48f, h, 24f)
+    val side = Lens(x, 0f, 48f, h, minOf(24f, h / 2))
     return listOf(main, side.copy(x = -x), side)
 }
 
@@ -64,12 +69,13 @@ internal fun GlassControls(
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val pressure by animateFloatAsState(if (pressed) 1f else 0f, spring(0.65f, 580f), label = "pressure")
-    val lenses = transportLenses(t, pressure)
-    val shapes = if (canSeek) lenses else lenses.take(1)
-    Box(
+    BoxWithConstraints(
         Modifier.widthIn(max = 352.dp).fillMaxWidth().height(96.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val width = (maxWidth.value - 212f).coerceIn(48f, 96f)
+        val lenses = transportLenses(t, pressure, width)
+        val shapes = if (canSeek && maxWidth >= 260.dp) lenses else lenses.take(1)
         LiquidGlass(
             Modifier.fillMaxSize(), pal, shapes, morph,
             22f * t.phase(0.08f, 0.42f) * (1f - t.phase(0.64f, 0.86f)),
@@ -92,20 +98,20 @@ internal fun GlassControls(
                 }
             }
         }
+        val label = if (playing) "Пауза" else "Играть"
         Box(
-            Modifier.size(96.dp, 72.dp).clickable(
+            Modifier.size(width.dp, 72.dp).semantics { contentDescription = label }.clickable(
                 interactionSource = press, indication = null, role = Role.Button, onClick = toggle,
             ), contentAlignment = Alignment.Center,
         ) {
-            val label = if (playing) "Пауза" else "Играть"
             if (buffering && !playing) {
                 CircularProgressIndicator(Modifier.size(28.dp), color = if (active) pal.onAccent else pal.onContainer, strokeWidth = 3.dp)
             } else {
-                Icon(NyaoIcons.PlayArrow, if (!playing) label else null, Modifier.size(34.dp).graphicsLayer {
+                Icon(NyaoIcons.PlayArrow, null, Modifier.size(34.dp).graphicsLayer {
                     alpha = 1f - morph
                     scaleX = 1f - morph * 0.55f - pressure * 0.1f
                 }, pal.onContainer)
-                Icon(NyaoIcons.Pause, if (playing) label else null, Modifier.size(34.dp).graphicsLayer {
+                Icon(NyaoIcons.Pause, null, Modifier.size(34.dp).graphicsLayer {
                     alpha = morph
                     scaleX = 0.45f + morph * 0.55f - pressure * 0.1f
                 }, pal.onAccent)
