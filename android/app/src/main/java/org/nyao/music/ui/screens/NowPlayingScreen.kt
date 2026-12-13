@@ -270,10 +270,17 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
         // Группа кнопок: «Играть» шире и меняет форму. В Mono — белая кнопка в выбранной форме между двумя круглыми
         if (liquidControls) item {
             GlassControls(
-                pal, playing, buffering,
+                pal, playing, buffering, canSeek = !live && dur > 0L,
                 previous = { Haptics.skip(-1); PlayerConnection.prev() },
                 toggle = { Haptics.tap(); PlayerConnection.toggle() },
                 next = { Haptics.skip(1); PlayerConnection.next() },
+                seek = { delta ->
+                    val duration = PlayerConnection.durationMs()
+                    if (duration > 0L) {
+                        Haptics.tap()
+                        PlayerConnection.seekTo((PlayerConnection.positionMs() + delta).coerceIn(0L, duration))
+                    }
+                },
             )
         } else if (mono) item {
             Row(
@@ -320,7 +327,10 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
         }
         // Панель инструментов
         item {
-            Row(Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(horizontal = 12.dp, vertical = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            var sleepMenu by remember { mutableStateOf(false) }
+            val sleepLabel by PlayerConnection.sleepLabel.collectAsState()
+            val canDislike = !live && (wave || mode == Repo.Mode.RADIO)
+            val tools: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
                 Tool(NyaoIcons.FormatQuote, "Текст", showLyrics, pal, enabled = !live) {
                     showLyrics = !showLyrics
                 }
@@ -336,11 +346,27 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
                     repeat != Player.REPEAT_MODE_OFF,
                     pal,
                 ) { PlayerConnection.cycleRepeat() }
-                Tool(NyaoIcons.Block, "Не нравится", false, pal, enabled = !live && (wave || mode == Repo.Mode.RADIO)) { model.dislike() }
+            }
+            Box(Modifier.padding(vertical = if (liquidControls) 4.dp else 16.dp), contentAlignment = Alignment.CenterEnd) {
+                if (liquidControls) {
+                    GlassTools(
+                        pal, playing, sleep,
+                        listOf(
+                            GlassAction(if (sleep) "Таймер $sleepLabel" else "Таймер сна", NyaoIcons.Bedtime) { sleepMenu = true },
+                            if (canDislike) GlassAction("Не нравится", NyaoIcons.Block) { model.dislike() }
+                            else GlassAction("Устройства", NyaoIcons.Devices) { model.connectOpen = true },
+                            GlassAction("О треке", NyaoIcons.Info) { showInfo = true },
+                        ),
+                        tools,
+                    )
+                } else {
+                    Row(Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        tools()
+                        Tool(NyaoIcons.Block, "Не нравится", false, pal, enabled = canDislike) { model.dislike() }
+                        Tool(NyaoIcons.Bedtime, if (sleep) "Таймер сна: $sleepLabel" else "Таймер сна", sleep, pal) { sleepMenu = true }
+                    }
+                }
                 Box {
-                    var sleepMenu by remember { mutableStateOf(false) }
-                    val sleepLabel by PlayerConnection.sleepLabel.collectAsState()
-                    Tool(NyaoIcons.Bedtime, if (sleep) "Таймер сна: $sleepLabel" else "Таймер сна", sleep, pal) { sleepMenu = true }
                     androidx.compose.material3.DropdownMenu(expanded = sleepMenu, onDismissRequest = { sleepMenu = false }) {
                         if (sleep) Text("Пауза $sleepLabel", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                         listOf(15, 30, 45, 60, 90).forEach { m ->
