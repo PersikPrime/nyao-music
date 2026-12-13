@@ -2158,7 +2158,7 @@ function devCardHtml() {
       ${pranks.active().length ? '<div class="dev-btns"><button class="btn" data-action="dev-prank-reset">Сбросить все приколы</button></div>' : ''}`),
     group('Итоги Nyao', `<div class="hint">Сторис за сезон (с 8 октября) по твоей истории. Видно только в этом разделе — для всех включим через nAutomator.</div>
       <div class="dev-btns">${btn('dev-recap', 'Открыть итоги')}</div>`),
-    group('Флаги', `<div class="pref-row"><span><b>Новый интерфейс</b><span class="hint">Пробный вид главной, исполнителя, альбома и настроек, плавающий плеер и новый вход (аккаунт или гость). Данные и плеер те же — выключил, и всё как было.</span></span><button class="switch ${ui2.on() ? 'on' : ''}" role="switch" aria-checked="${ui2.on()}" aria-label="Новый интерфейс" data-action="dev-ui2"><span></span></button></div>${ui2.on() ? '<div class="dev-btns"><button class="btn" data-action="dev-ui2-welcome">Показать новый вход</button></div>' : ''}<div class="pref-row"><span><b>Spotify (librespot)</b><span class="hint">Экспериментальный нативный плеер. Добавляет отдельную привязку Spotify в сервисах. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.native?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.native?.flag}" aria-label="Spotify (librespot)" data-action="dev-librespot-flag"><span></span></button></div>${state.spotify?.native?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-native">Открыть Spotify (librespot)</button>' : ''}<div class="pref-row"><span><b>Spotify (go-librespot)</b><span class="hint">Эксперимент с отдельным локальным плеером. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.go?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.go?.flag}" aria-label="Spotify (go-librespot)" data-action="dev-go-flag"><span></span></button></div>${state.spotify?.go?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-go">Открыть Spotify (go-librespot)</button>' : ''}`)
+    group('Флаги', `${socialLabAvailable() ? `<div class="pref-row"><span><b>Друзья и редактор профиля</b><span class="hint">Фильтры друзей, сводка реакций и предпросмотр при редактировании.</span></span><button class="switch ${state.settings.socialLab ? 'on' : ''}" role="switch" aria-checked="${!!state.settings.socialLab}" aria-label="Друзья и редактор профиля" data-action="dev-social-lab"><span></span></button></div>` : ''}<div class="pref-row"><span><b>Новый интерфейс</b><span class="hint">Пробный вид главной, исполнителя, альбома и настроек, плавающий плеер и новый вход (аккаунт или гость). Данные и плеер те же — выключил, и всё как было.</span></span><button class="switch ${ui2.on() ? 'on' : ''}" role="switch" aria-checked="${ui2.on()}" aria-label="Новый интерфейс" data-action="dev-ui2"><span></span></button></div>${ui2.on() ? '<div class="dev-btns"><button class="btn" data-action="dev-ui2-welcome">Показать новый вход</button></div>' : ''}<div class="pref-row"><span><b>Spotify (librespot)</b><span class="hint">Экспериментальный нативный плеер. Добавляет отдельную привязку Spotify в сервисах. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.native?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.native?.flag}" aria-label="Spotify (librespot)" data-action="dev-librespot-flag"><span></span></button></div>${state.spotify?.native?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-native">Открыть Spotify (librespot)</button>' : ''}<div class="pref-row"><span><b>Spotify (go-librespot)</b><span class="hint">Эксперимент с отдельным локальным плеером. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.go?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.go?.flag}" aria-label="Spotify (go-librespot)" data-action="dev-go-flag"><span></span></button></div>${state.spotify?.go?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-go">Открыть Spotify (go-librespot)</button>' : ''}`)
   ].join('');
 }
 async function loadDevInfo() {
@@ -2460,7 +2460,9 @@ const recap = createRecap({
   analyser: () => (player.audio && !player.audio.paused ? eq.tap() : null),
   nick: () => (state.cloud.user && (state.cloud.user.username ? '@' + state.cloud.user.username : state.cloud.user.name)) || ''
 });
+const socialLabAvailable = () => isDev() && state.versionInfo?.channel === 'nightly';
 const friends = createFriends({
+  socialLab: () => socialLabAvailable() && !!state.settings?.socialLab,
   api, state, esc, coverHtml, badge, toast, go, player, copyText, ago,
   get view() { return view; },
   joinRoom: (code) => { go('together'); joinRoom(code); },
@@ -4112,6 +4114,12 @@ async function handleAction(el, e) {
       break;
     case 'vk-log':
       api.vkLog && api.vkLog();
+      break;
+    case 'dev-social-lab':
+      if (socialLabAvailable()) {
+        state.settings = await api.settings.set({ socialLab: !state.settings.socialLab });
+        renderSettings();
+      }
       break;
     case 'dev-ui2':
       state.settings = await api.settings.set({ uiFable: !ui2.on() });
