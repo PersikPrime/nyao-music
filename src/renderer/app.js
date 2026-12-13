@@ -2333,9 +2333,9 @@ function applyStatus(s, verify = true) {
       el.className = 'mt';
       document.body.appendChild(el);
     }
-    el.innerHTML = `<div class="mt-brand"><svg width="22" height="22" viewBox="0 0 64 64" fill="none" stroke-width="7" stroke-linecap="round" aria-hidden="true"><path d="M10 26c8-12 16-12 22 0s14 12 22 0" stroke="#FFD60A"/><path d="M10 32c8-12 16-12 22 0s14 12 22 0" stroke="#D8CEFF"/><path d="M10 38c8-12 16-12 22 0s14 12 22 0" stroke="#F0574A"/></svg>Nyao Music</div>
+    el.innerHTML = `<div class="mt-brand"><img width="26" height="22" src="../assets/brand.svg" alt="">Nyao Music</div>
       <div class="mt-body">
-        <svg class="mt-waves" width="260" height="120" viewBox="0 0 260 120" fill="none" stroke-width="14" stroke-linecap="round" aria-hidden="true"><path d="M20 52c26-34 52-34 74 0s48 34 74 0 50-34 72 0" stroke="#FFD60A"/><path d="M20 66c26-34 52-34 74 0s48 34 74 0 50-34 72 0" stroke="#D8CEFF"/><path d="M20 80c26-34 52-34 74 0s48 34 74 0 50-34 72 0" stroke="#F0574A"/></svg>
+        <img class="mt-waves" width="200" height="120" src="../assets/brand.svg" alt="">
         <h1>${esc(m.title || 'Скоро вернёмся')}</h1>
         <p>${esc(m.text || '')}</p>
         ${m.until ? `<div class="mt-eta"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${esc(m.until)}</div>` : ''}

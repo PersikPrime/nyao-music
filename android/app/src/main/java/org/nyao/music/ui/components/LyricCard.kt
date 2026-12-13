@@ -8,7 +8,6 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -145,7 +144,12 @@ object LyricCard {
 
         // подвал: волны, Nyao Music, ссылка
         val fy = H - footer + 60
-        drawWaves(c, pad - 6, fy - 44, 88f)
+        ctx.getDrawable(org.nyao.music.R.drawable.ic_launcher_foreground)?.apply {
+            val left = pad.toInt() - 6
+            val top = fy.toInt() - 44
+            setBounds(left, top, left + 88, top + 88)
+            draw(c)
+        }
         c.drawText("Nyao Music", pad + 100, fy + 2, TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = unb; textSize = 38f; color = android.graphics.Color.WHITE })
         if (!link.isNullOrBlank()) {
             val lk = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = onestMid; textSize = 28f; color = 0x99FFFFFF.toInt() }
@@ -155,19 +159,6 @@ object LyricCard {
         return out
     }
 
-    /** Волны Nyao: три линии, как в логотипе (путь 24×24 из макетов) */
-    private fun drawWaves(c: Canvas, x: Float, y: Float, s: Float) {
-        val k = s / 24f
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.4f * k; strokeCap = Paint.Cap.ROUND }
-        listOf(0xFFFFD60A.toInt() to 10.6f, 0xFFF0574A.toInt() to 13.4f, 0xFFD8CEFF.toInt() to 12f).forEach { (color, cy) ->
-            val path = Path()
-            path.moveTo(x + 3 * k, y + cy * k)
-            path.rCubicTo(3 * k, -5 * k, 6 * k, -5 * k, 9 * k, 0f)
-            path.rCubicTo(3 * k, 5 * k, 6 * k, 5 * k, 9 * k, 0f)
-            p.color = color
-            c.drawPath(path, p)
-        }
-    }
 
     /** Нарисовать карточку и открыть системное «Поделиться» (картинка + ссылка на трек) */
     suspend fun share(ctx: Context, track: Track, lines: List<String>) {

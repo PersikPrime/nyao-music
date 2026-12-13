@@ -43,7 +43,7 @@ import org.nyao.music.data.SOURCE_YA
 import org.nyao.music.data.SOURCE_YT
 import org.nyao.music.ui.AppModel
 import org.nyao.music.ui.Route
-import org.nyao.music.ui.components.NyaoWaves
+import org.nyao.music.ui.components.NyaoMark
 import org.nyao.music.ui.components.bouncy
 import org.nyao.music.ui.components.sourceColor
 import org.nyao.music.ui.theme.NyaoColors
@@ -261,7 +261,7 @@ private fun AboutCard() {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(NyaoColors.Ink), contentAlignment = Alignment.Center) {
-                NyaoWaves(Modifier.size(40.dp), animate = false, strokeDp = 3.5f)
+                NyaoMark(Modifier.size(40.dp))
             }
             Column(Modifier.padding(start = 14.dp)) {
                 Text("Nyao Music", style = MaterialTheme.typography.titleLarge)

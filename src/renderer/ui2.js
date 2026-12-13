@@ -19,7 +19,7 @@ const SVC_COLOR = { ya: '#FFD60A', yt: '#FF453A', sc: '#FF5500', vk: '#0077FF', 
 const SVC_HINT = { ya: 'Моя волна, лайки, плейлисты', yt: 'Лайки, миксы, главная YouTube', sc: 'Лайки, подписки, ремиксы', vk: 'Своя музыка и плейлисты · эксперимент', sp: 'Нужен Premium и свой Client ID' };
 const CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const DASH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>';
-const LOGO = '<svg width="74" height="48" viewBox="0 0 300 190" fill="none" stroke-width="26" stroke-linecap="round" role="img" aria-label="Nyao Music"><path d="M20 45c40-40 80-40 130 0s90 40 130 0" stroke="#FFD60A"/><path d="M20 95c40-40 80-40 130 0s90 40 130 0" stroke="#F0574A"/><path d="M20 145c40-40 80-40 130 0s90 40 130 0" stroke="#D8CEFF"/></svg>';
+const LOGO = '<img width="74" height="48" src="../assets/brand.svg" alt="Nyao Music">';
 const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 export function createUi2(c) {

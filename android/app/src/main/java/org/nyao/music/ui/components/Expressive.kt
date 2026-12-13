@@ -236,35 +236,12 @@ fun WavyProgress(
     }
 }
 
-/** Живой логотип Nyao: три волны */
 @Composable
-fun NyaoWaves(modifier: Modifier = Modifier, animate: Boolean = true, strokeDp: Float = 10f, alpha: Float = 1f) {
-    val t = rememberInfiniteTransition(label = "logo")
-    val phase by t.animateFloat(0f, TAU, infiniteRepeatable(tween(4200, easing = LinearEasing)), label = "logoPhase")
-    val ph = if (animate) phase else 0f
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val amp = h * 0.16f
-        val stroke = strokeDp.dp.toPx()
-        val left = stroke
-        val right = w - stroke
-        fun wave(yOffset: Float, shift: Float): Path {
-            val p = Path()
-            var x = left
-            while (x <= right) {
-                val k = (x - left) / (right - left)
-                val y = h / 2f + yOffset - amp * sin(k * TAU + ph + shift)
-                if (x == left) p.moveTo(x, y) else p.lineTo(x, y)
-                x += 2f
-            }
-            return p
-        }
-        val st = Stroke(stroke, cap = StrokeCap.Round)
-        drawPath(wave(-h * 0.07f, 0f), NyaoColors.Ya.copy(alpha = alpha), style = st)
-        drawPath(wave(h * 0.07f, 0.35f), NyaoColors.Yt.copy(alpha = alpha), style = st)
-        drawPath(wave(0f, 0.18f), NyaoColors.Lavender.copy(alpha = alpha), style = st)
-    }
+fun NyaoMark(modifier: Modifier = Modifier, alpha: Float = 1f) {
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(org.nyao.music.R.drawable.ic_launcher_foreground),
+        contentDescription = null, modifier = modifier, alpha = alpha,
+    )
 }
 
 /**
