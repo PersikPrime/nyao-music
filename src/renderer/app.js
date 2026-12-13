@@ -1,3 +1,4 @@
+import { accountPage, accountDialog } from './account.js';
 import { playlistMatches } from './playlist-search.js';
 import { Player } from './player.js';
 import { spMode } from './sp-mode.js';
@@ -1557,14 +1558,19 @@ async function loadCloud() {
   }
 }
 async function loadCloudDevices(silent = false) {
+  const account = state.cloud;
   try {
     const me = await api.cloud.me();
+    if (account !== state.cloud) return;
     state.cloud.user = me.user;
+    state.cloud.accountError = false;
     state.cloud.devices = me.devices;
     state.cloud.signIn = me.signIn;
   } catch (e) {
     const st = await api.cloud.status().catch(() => ({ loggedIn: false }));
+    if (account !== state.cloud) return;
     state.cloud.loggedIn = st.loggedIn;
+    state.cloud.accountError = st.loggedIn;
     if (st.loggedIn && !silent) toast(e.message, true);
   }
   if (isSettingsRoute()) renderSettings();
@@ -1802,7 +1808,9 @@ function renderSettingsSection(sec) {
   if (sec === 'lastfm') { state.addonSel = 'nyao.lastfm'; sec = 'addons'; }
   if (sec === 'addons') return renderAddons();
   let body = '';
-  if (sec === 'account') body = nyaoCardHtml();
+  if (sec === 'account') body = state.cloud.loggedIn && !ui2.on()
+    ? accountPage(state.cloud, { esc, ago, avatar: nyaoAvatar, telegram: TG_ICON, icons: RI, icon: rowIcon, platforms: PLATFORM_NAME })
+    : nyaoCardHtml();
   else if (sec === 'sound') body = soundCardHtml() + eqCardHtml();
   else if (sec === 'lyrics') body = lyricsCardHtml();
   else if (sec === 'dev' && isDev()) body = devCardHtml();
@@ -1843,7 +1851,7 @@ function renderSettingsSection(sec) {
   if (sec === 'discord') refreshRpcStatus();
   if (sec === 'dev' && isDev() && !devState.info) loadDevInfo();
   if (sec === 'lastfm') refreshLastfm();
-  if (sec === 'account' && state.cloud.loggedIn && !state.cloud.devices) loadCloudDevices();
+  if (sec === 'account' && ui2.on() && state.cloud.loggedIn && !state.cloud.devices && !state.cloud.accountError) loadCloudDevices();
 }
 
 function eqCardHtml() {
@@ -3657,6 +3665,46 @@ async function handleAction(el, e) {
       pushRpc();
       setTimeout(refreshRpcStatus, 1500);
       break;
+    case 'na-retry':
+      await loadCloudDevices();
+      break;
+    case 'na-expand': {
+      state.cloud.showAllDevices = !state.cloud.showAllDevices;
+      const scroll = $('.psec', view).scrollTop;
+      renderSettings();
+      $('.psec', view).scrollTop = scroll;
+      break;
+    }
+    case 'na-telegram':
+      accountDialog('Telegram', 'Основной способ входа в Nyao. Он останется доступен, даже если ты отвяжешь Google.');
+      break;
+    case 'na-google':
+    case 'na-device':
+    case 'na-logout': {
+      const account = state.cloud;
+      const run = action => () => {
+        if (state.cloud !== account || !account.loggedIn) return;
+        handleAction({ dataset: { action, id: el.dataset.id } }).catch(err => toast(err.message, true));
+      };
+      if (a === 'na-device') {
+        const d = account.devices?.find(d => String(d.id) === el.dataset.id);
+        if (!d) break;
+        accountDialog(d.device || 'Устройство', [PLATFORM_NAME[d.platform], d.current ? 'Это устройство' : 'Последняя активность: ' + ago(d.lastSeen)].filter(Boolean).join(' · '),
+          'Завершить сеанс', d.current ? null : run('cloud-device-remove'), true);
+      } else if (a === 'na-logout') {
+        accountDialog('Выйти из Nyao?', 'Синхронизация на этом устройстве приостановится.', 'Выйти', run('cloud-logout'), true);
+      } else if (account.signIn?.google) {
+        accountDialog('Google подключён', 'Если отвязать Google, вход через Telegram останется доступен.', 'Отвязать Google', run('na-unlink'), true);
+      } else {
+        accountDialog('Подключить Google?', 'Через Google можно будет войти в этот же профиль Nyao.', 'Привязать Google', run('cloud-google-link'));
+      }
+      break;
+    }
+    case 'na-unlink':
+      await api.cloud.googleUnlink();
+      if (state.cloud.signIn) state.cloud.signIn.google = false;
+      await loadCloudDevices();
+      break;
     case 'cloud-google-link':
       if (state.cloud.googleLinking) break;
       state.cloud.googleLinking = true;
@@ -3704,6 +3752,7 @@ async function handleAction(el, e) {
       break;
     }
     case 'cloud-device-remove':
+      if (!state.cloud.devices?.some(d => !d.current && String(d.id) === el.dataset.id)) break;
       await api.cloud.removeDevice(el.dataset.id);
       toast('Устройство отключено');
       loadCloudDevices();

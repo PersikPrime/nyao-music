@@ -13,6 +13,7 @@ import java.io.File
 
 /** dev — аккаунт разработчика (Telegram ID в NYAO_DEV_IDS на сервере): в настройках есть раздел «Разработчик» */
 data class CloudUser(val name: String, val username: String?, val picture: String?, val dev: Boolean = false)
+data class AccountInfo(val devices: List<CloudDevice>, val googleLinked: Boolean?)
 data class CloudDevice(val id: String, val device: String, val platform: String, val current: Boolean, val lastSeen: String)
 /** Что играет на другом устройстве — для «Продолжить» */
 data class RemoteNow(val deviceId: String, val device: String, val platform: String, val track: Track, val positionSec: Double, val playing: Boolean, val updatedAt: Long, val queue: HandoffQueue? = null)
@@ -132,7 +133,6 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
     // ---------- Вход ----------
 
     suspend fun googleAvailable(): Boolean = request("GET", "/auth/providers").optBoolean("google")
-    suspend fun googleLinked(): Boolean = request("GET", "/me").obj("signIn")?.optBoolean("google") == true
     suspend fun unlinkGoogle() { request("DELETE", "/auth/google/link") }
 
     suspend fun startGoogle(device: String, link: Boolean): Pair<String, String> {
@@ -209,15 +209,18 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
         return info.optString("device")
     }
 
-    suspend fun devices(): List<CloudDevice> {
+    suspend fun devices(): List<CloudDevice> = accountInfo().devices
+
+    suspend fun accountInfo(): AccountInfo {
         val r = request("GET", "/me")
         r.obj("user")?.let {
             prefs.nyaoUser = it.toString()
             _user.value = parseUser(it)
         }
-        return r.arr("devices").objects().map {
+        val devices = r.arr("devices").objects().map {
             CloudDevice(it.optString("id"), it.optString("device"), it.optString("platform"), it.optBoolean("current"), it.optString("lastSeen"))
         }
+        return AccountInfo(devices, r.obj("signIn")?.optBoolean("google"))
     }
 
     suspend fun removeDevice(id: String) {

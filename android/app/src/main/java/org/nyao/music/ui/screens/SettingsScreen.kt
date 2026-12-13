@@ -686,7 +686,7 @@ private fun UpdateCard(model: AppModel, showTitle: Boolean = true) {
 
 /** «Подключить по коду»: код с экрана Nyao Legacy (Android 4.x) */
 @Composable
-private fun LegacyPairDialog(onClose: () -> Unit) {
+internal fun LegacyPairDialog(onClose: () -> Unit) {
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
