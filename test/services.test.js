@@ -210,6 +210,20 @@ test('Spotify readiness deadline includes a stalled engine start and removes its
   assert.equal(engine.readyWaiters.length, 0);
 });
 
+test('Spotify starts a fresh engine when Play is retried after a startup timeout', async () => {
+  const Engine = engineClass();
+  const engine = new Engine({ sp: {}, widevine: Promise.resolve({ ok: true }) });
+  let starts = 0;
+  engine.open = () => {
+    if (++starts === 1) return new Promise(() => {});
+    engine.setStatus({ state: 'ready', deviceId: 'new-device' });
+    return Promise.resolve();
+  };
+  await assert.rejects(engine.awaitReady(20), /не ответил/);
+  assert.equal(await engine.awaitReady(1000), 'new-device');
+  assert.equal(starts, 2);
+});
+
 test('Spotify concurrent readiness requests share startup and release rejects pending waiters', async () => {
   const Engine = engineClass();
   const engine = new Engine({ sp: {}, widevine: Promise.resolve({ ok: true }) });
@@ -276,4 +290,95 @@ test('Yandex aborts a stalled metadata request at its deadline', async () => {
     });
   } });
   await assert.rejects(ya.likedTracks(), { name: 'TimeoutError' });
+});
+
+test('Spotify distinguishes an omitted profile tier from an explicit free account', async () => {
+  const sp = new SpotifyProvider({});
+  for (const [product, expected] of [[undefined, null], [null, null], ['', null], ['free', false], ['premium', true]]) {
+    sp.request = async () => ({ id: 'alice', product });
+    const account = await sp.getAccount();
+    assert.equal(account.premium, expected);
+    assert.equal(account.uid, 'alice');
+  }
+});
+
+test('Spotify holds the displayed clock while starting and never echoes a sync seek', () => {
+  const commands = [];
+  const audio = { currentTime: 1.2, paused: false, duration: 180 };
+  const sync = new SpotifySync({ current: song, audio }, {
+    seek: async ms => commands.push(ms), modes: async () => {},
+  });
+  sync.loaded = song.srcId;
+  sync.pendingSince = Date.now() - 1500;
+  sync.tick();
+  assert.equal(audio.currentTime, 1.2);
+  assert.equal(sync.displayPosition(), 0);
+  sync.snap = { uri: 'spotify:track:1', at: Date.now(), position: 100, duration: 180000, paused: false };
+  sync.tick();
+  assert.ok(sync.confirmed);
+  sync.onSeeked();
+  assert.deepEqual(commands, []);
+});
+
+test('Spotify verifies an apparent stop before pausing and ignores recovered SDK playback', async () => {
+  const now = Date.now();
+  const audio = { currentTime: 15, paused: false, pause() { this.paused = true; } };
+  const playing = { uri: 'spotify:track:1', at: now, position: 15000, duration: 180000, paused: false };
+  let fresh = playing;
+  let polls = 0;
+  const sync = new SpotifySync({ current: song, audio }, {
+    snapshot: async refresh => { assert.equal(refresh, true); polls++; return { verified: true, snapshot: fresh }; },
+  });
+  sync.loaded = song.srcId;
+  sync.confirmed = true;
+  sync.snap = null;
+  sync.tick();
+  assert.equal(audio.paused, false);
+  assert.equal(polls, 0);
+  sync.disruption.at = now - 2000;
+  sync.tick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(polls, 1);
+  assert.equal(audio.paused, false);
+  assert.equal(sync.loaded, song.srcId);
+  fresh = null;
+  sync.snap = null;
+  sync.tick();
+  sync.disruption.at = now - 2000;
+  sync.tick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(audio.paused, true);
+  assert.equal(sync.loaded, null);
+  assert.ok(audio.currentTime >= 15);
+});
+
+test('maintenance access requires a live admin role and the same Nyao session', async () => {
+  const source = readFileSync('src/main/main.js', 'utf8');
+  const start = source.indexOf('async function maintenanceAdmin()');
+  const end = source.indexOf('async function pollStatus()', start);
+  const status = { maintenance: { active: true } };
+  let token = 'session-1', role = 'owner', requests = 0;
+  const cloud = {
+    get loggedIn() { return !!token; },
+    getToken: () => token,
+    request: async (method, path) => {
+      assert.equal(method + ' ' + path, 'GET /admin/me');
+      requests++;
+      return { role };
+    },
+  };
+  const allowed = new Function('svcStatus', 'cloud', source.slice(start, end) + ';return maintenanceAdmin;')(status, cloud);
+  assert.equal(await allowed(), true);
+  role = null;
+  assert.equal(await allowed(), false);
+  token = null;
+  assert.equal(await allowed(), false);
+  assert.equal(requests, 2);
+  token = 'session-1';
+  role = 'owner';
+  const pending = allowed();
+  token = 'session-2';
+  assert.equal(await pending, false);
+  status.maintenance.active = false;
+  assert.equal(await allowed(), false);
 });

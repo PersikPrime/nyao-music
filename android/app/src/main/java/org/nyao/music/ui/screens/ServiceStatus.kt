@@ -43,29 +43,10 @@ import org.nyao.music.ui.AppModel
 import org.nyao.music.ui.components.NyaoIcons
 import org.nyao.music.ui.theme.NyaoColors
 
-/** Наши три волны (как на значке приложения) */
-@Composable
-private fun Waves(modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = h * 0.13f
-        listOf(Color(0xFFFFD60A) to -0.12f, NyaoColors.Lavender to 0f, Color(0xFFFF6A5C) to 0.12f).forEach { (c, dy) ->
-            val p = androidx.compose.ui.graphics.Path()
-            val y = h * (0.5f + dy)
-            val amp = h * 0.26f
-            p.moveTo(w * 0.08f, y)
-            p.cubicTo(w * 0.2f, y - amp * 1.6f, w * 0.3f, y - amp * 1.6f, w * 0.38f, y)
-            p.cubicTo(w * 0.46f, y + amp * 1.6f, w * 0.56f, y + amp * 1.6f, w * 0.64f, y)
-            p.cubicTo(w * 0.72f, y - amp * 1.6f, w * 0.84f, y - amp * 1.6f, w * 0.92f, y)
-            drawPath(p, c, style = Stroke(width = stroke, cap = StrokeCap.Round))
-        }
-    }
-}
 
 /** Техработы: заглушка на весь экран. Скачанное можно слушать и сейчас */
 @Composable
-fun MaintenanceScreen(model: AppModel) {
+fun MaintenanceScreen(model: AppModel, onAdminOpen: (() -> Unit)? = null) {
     val st by Repo.status.collectAsState()
     val m = st.maintenance
     val scope = rememberCoroutineScope()
@@ -77,7 +58,7 @@ fun MaintenanceScreen(model: AppModel) {
         verticalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterVertically),
     ) {
         Box(Modifier.size(168.dp).clip(CircleShape).background(NyaoColors.Tonal), contentAlignment = Alignment.Center) {
-            Waves(Modifier.size(width = 104.dp, height = 60.dp))
+            org.nyao.music.ui.components.NyaoMark(Modifier.size(120.dp))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(m.title.ifBlank { "Скоро вернёмся" }, style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
@@ -113,6 +94,9 @@ fun MaintenanceScreen(model: AppModel) {
             ) { Text(if (checking) "Проверяю…" else "Проверить снова") }
         }
         Text("Лайки, плейлисты и входы в сервисы в порядке", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Outline, textAlign = TextAlign.Center)
+        if (onAdminOpen != null) androidx.compose.material3.TextButton(onClick = onAdminOpen) {
+            Text("Открыть Nyao для проверки", color = NyaoColors.Muted, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

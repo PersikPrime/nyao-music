@@ -1,26 +1,13 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Три волны Nyao: жёлтая — Яндекс, красная — YouTube, лавандовая — общая волна поверх -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:pathData="M29,49c8.1,-13.75 16.9,-13.75 25,0s16.9,13.75 25,0"
-        android:strokeWidth="6.9"
-        android:strokeColor="#FFD60A"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M29,59c8.1,-13.75 16.9,-13.75 25,0s16.9,13.75 25,0"
-        android:strokeWidth="6.9"
-        android:strokeColor="#F0574A"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M29,54c8.1,-13.75 16.9,-13.75 25,0s16.9,13.75 25,0"
-        android:strokeWidth="6.9"
-        android:strokeColor="#D8CEFF"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="448" android:viewportHeight="448">
+  <group android:translateX="0" android:translateY="89">
+    <path android:pathData="M 38,170 C 59,112 102,35 157,31 C 207,27 237,78 271,111 C 299,139 317,118 347,83 C 370,56 399,54 410,77 C 428,111 382,191 342,224 C 302,257 270,231 234,197 C 208,172 188,153 161,161 C 186,145 211,151 240,169 C 278,193 300,203 333,185 C 300,194 273,171 242,150 C 207,126 185,120 161,136 C 129,158 101,207 73,218 C 43,230 24,208 38,170 Z"><aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="34" android:startY="100" android:endX="414" android:endY="144">
+        <item android:offset="0" android:color="#C7A6FF"/>
+        <item android:offset="0.3" android:color="#A66AF5"/>
+        <item android:offset="0.58" android:color="#FF7A9B"/>
+        <item android:offset="1" android:color="#FFD34D"/>
+      </gradient>
+    </aapt:attr></path>
+  </group>
 </vector>

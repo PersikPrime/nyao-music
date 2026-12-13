@@ -83,7 +83,7 @@ fun Cover(url: String?, modifier: Modifier = Modifier, shape: Shape = RoundedCor
             // прикол «Котики вместо обложек»
             androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(org.nyao.music.R.drawable.prank_cat), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else if (url == null) {
-            NyaoWaves(Modifier.fillMaxSize().padding(14.dp), animate = false, strokeDp = 3f, alpha = 0.5f)
+            NyaoMark(Modifier.fillMaxSize().padding(14.dp), alpha = 0.5f)
         } else {
             // пока картинка грузится — силуэт с бликом, а не пустой квадрат
             var loaded by remember(url) { mutableStateOf(false) }

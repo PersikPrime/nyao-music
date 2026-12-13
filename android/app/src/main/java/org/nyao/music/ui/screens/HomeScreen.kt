@@ -57,7 +57,7 @@ import org.nyao.music.ui.components.Cover
 import org.nyao.music.ui.components.FlowLines
 import org.nyao.music.ui.components.Hint
 import org.nyao.music.ui.components.Loading
-import org.nyao.music.ui.components.NyaoWaves
+import org.nyao.music.ui.components.NyaoMark
 import org.nyao.music.ui.components.PolarShape
 import org.nyao.music.ui.components.SourceTag
 import org.nyao.music.ui.theme.NyaoColors
@@ -117,7 +117,7 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    NyaoWaves(Modifier.size(20.dp), animate = false, strokeDp = 2f)
+                    NyaoMark(Modifier.size(20.dp))
                     Text("Nyao Music", style = MaterialTheme.typography.labelLarge)
                 }
                 Spacer(Modifier.weight(1f))

@@ -250,7 +250,9 @@ export class SpotifyProvider {
 
   async getAccount() {
     const me = await this.request('GET', 'me');
-    return { name: me.display_name || me.id || 'Spotify', premium: me.product === 'premium', uid: me.id };
+    // Development Mode can omit product; only an explicit tier rules playback out.
+    const premium = typeof me.product === 'string' && me.product ? me.product === 'premium' : null;
+    return { name: me.display_name || me.id || 'Spotify', premium, uid: me.id };
   }
 
   async search(q) {

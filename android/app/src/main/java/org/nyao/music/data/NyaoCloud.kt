@@ -13,6 +13,7 @@ import java.io.File
 
 /** dev — аккаунт разработчика (Telegram ID в NYAO_DEV_IDS на сервере): в настройках есть раздел «Разработчик» */
 data class CloudUser(val name: String, val username: String?, val picture: String?, val dev: Boolean = false)
+data class AccountInfo(val devices: List<CloudDevice>, val googleLinked: Boolean?)
 data class CloudDevice(val id: String, val device: String, val platform: String, val current: Boolean, val lastSeen: String)
 /** Что играет на другом устройстве — для «Продолжить» */
 data class RemoteNow(val deviceId: String, val device: String, val platform: String, val track: Track, val positionSec: Double, val playing: Boolean, val updatedAt: Long, val queue: HandoffQueue? = null)
@@ -80,6 +81,12 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
         return json
     }
 
+    suspend fun maintenanceAdmin(): Boolean {
+        val token = prefs.nyaoToken ?: return false
+        val role = request("GET", "/admin/me").str("role")
+        return !role.isNullOrBlank() && token == prefs.nyaoToken
+    }
+
     // ---------- Своя волна Nyao (без входа тоже работает) ----------
 
     /** Похожее по открытым данным: сервер отдаёт «исполнитель — трек — почему», найти трек в сервисах — наша задача */
@@ -125,6 +132,30 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
 
     // ---------- Вход ----------
 
+    suspend fun googleAvailable(): Boolean = request("GET", "/auth/providers").optBoolean("google")
+    suspend fun unlinkGoogle() { request("DELETE", "/auth/google/link") }
+
+    suspend fun startGoogle(device: String, link: Boolean): Pair<String, String> {
+        val route = if (link) "link" else "start"
+        val r = request("POST", "/auth/google/$route", JSONObject().put("device", device).put("platform", "android"))
+        val url = r.getString("url")
+        val uri = java.net.URI(url)
+        if (uri.scheme != "https" || uri.host != "accounts.google.com" || uri.rawUserInfo != null || uri.port !in listOf(-1, 443)) {
+            throw ApiException("Неверный адрес входа Google")
+        }
+        return r.getString("id") to url
+    }
+
+    suspend fun pollGoogle(id: String, link: Boolean): Boolean {
+        val route = if (link) "link/poll" else "poll"
+        val token = prefs.nyaoToken
+        val r = request("POST", "/auth/google/$route", JSONObject().put("id", id))
+        if (token != prefs.nyaoToken) throw ApiException("Сессия изменилась")
+        if (r.optString("status") != "done") return false
+        if (!link) acceptSession(r)
+        return true
+    }
+
     /** Шаг 1: ссылка на Telegram, которую надо открыть в браузере, и id для опроса */
     suspend fun startLogin(device: String): Pair<String, String> {
         val r = request("POST", "/auth/start", JSONObject().put("device", device).put("platform", "android"))
@@ -135,6 +166,10 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
     suspend fun poll(id: String): CloudUser? {
         val r = request("GET", "/auth/poll?id=${java.net.URLEncoder.encode(id, "UTF-8")}")
         if (r.optString("status") != "done") return null
+        return acceptSession(r)
+    }
+
+    private fun acceptSession(r: JSONObject): CloudUser {
         prefs.nyaoToken = r.getString("token")
         val u = r.getJSONObject("user")
         prefs.nyaoUser = u.toString()
@@ -174,15 +209,18 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
         return info.optString("device")
     }
 
-    suspend fun devices(): List<CloudDevice> {
+    suspend fun devices(): List<CloudDevice> = accountInfo().devices
+
+    suspend fun accountInfo(): AccountInfo {
         val r = request("GET", "/me")
         r.obj("user")?.let {
             prefs.nyaoUser = it.toString()
             _user.value = parseUser(it)
         }
-        return r.arr("devices").objects().map {
+        val devices = r.arr("devices").objects().map {
             CloudDevice(it.optString("id"), it.optString("device"), it.optString("platform"), it.optBoolean("current"), it.optString("lastSeen"))
         }
+        return AccountInfo(devices, r.obj("signIn")?.optBoolean("google"))
     }
 
     suspend fun removeDevice(id: String) {

@@ -2,7 +2,7 @@
 // Страница пытается открыть Nyao Music (nyao://…), а если его нет — показывает, где скачать.
 // На Android с подтверждённым App Link ссылка открывает приложение сразу, минуя страницу.
 
-import { LOGO_DATA } from './brand.js';
+import { LOGO_DATA, FAVICON_DATA } from './brand.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const NICK = '[A-Za-z0-9_.]{3,24}';
@@ -29,7 +29,7 @@ export function sharePage({ title, text, open = null, mirror = null, ok = true, 
   const dl = downloads(mirror);
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · Nyao Music</title>
-<link rel="icon" href="${LOGO_DATA}">
+<link rel="icon" type="image/svg+xml" href="${FAVICON_DATA}">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(text)}"><meta property="og:site_name" content="Nyao Music">
 <style>
 :root{color-scheme:dark;--bg:#0b0b0f;--card:#16161d;--fg:#f3f1f7;--muted:#9a97a6;--acc:${ok ? '#b69cff' : '#ff7a8a'}}

@@ -83,22 +83,18 @@ function ellipsize(ctx, text, maxW) {
   return t.trimEnd() + '…';
 }
 
-/** Волны Nyao (как в логотипе): три линии жёлтая, красная, лавандовая */
+// Знак Nyao из build/brand/logo-flat.svg
 function waves(ctx, x, y, s) {
-  const paths = [
-    ['#FFD60A', 'M3 10.6c3-5 6-5 9 0s6 5 9 0'],
-    ['#F0574A', 'M3 13.4c3-5 6-5 9 0s6 5 9 0'],
-    ['#D8CEFF', 'M3 12c3-5 6-5 9 0s6 5 9 0']
-  ];
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(s / 24, s / 24);
-  ctx.lineWidth = 2.4;
-  ctx.lineCap = 'round';
-  for (const [c, d] of paths) {
-    ctx.strokeStyle = c;
-    ctx.stroke(new Path2D(d));
-  }
+  ctx.translate(x, y + s * 89 / 448);
+  ctx.scale(s / 448, s / 448);
+  const gradient = ctx.createLinearGradient(34, 100, 414, 144);
+  gradient.addColorStop(0, '#C7A6FF');
+  gradient.addColorStop(.30, '#A66AF5');
+  gradient.addColorStop(.58, '#FF7A9B');
+  gradient.addColorStop(1, '#FFD34D');
+  ctx.fillStyle = gradient;
+  ctx.fill(new Path2D('M 38,170 C 59,112 102,35 157,31 C 207,27 237,78 271,111 C 299,139 317,118 347,83 C 370,56 399,54 410,77 C 428,111 382,191 342,224 C 302,257 270,231 234,197 C 208,172 188,153 161,161 C 186,145 211,151 240,169 C 278,193 300,203 333,185 C 300,194 273,171 242,150 C 207,126 185,120 161,136 C 129,158 101,207 73,218 C 43,230 24,208 38,170 Z'));
   ctx.restore();
 }
 

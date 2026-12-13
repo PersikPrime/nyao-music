@@ -50,7 +50,7 @@ import org.nyao.music.data.Repo
 import org.nyao.music.data.SOURCE_YA
 import org.nyao.music.data.SOURCE_YT
 import org.nyao.music.ui.AppModel
-import org.nyao.music.ui.components.NyaoWaves
+import org.nyao.music.ui.components.NyaoMark
 import org.nyao.music.ui.components.rememberMorphShape
 import org.nyao.music.ui.theme.NyaoColors
 
@@ -147,7 +147,7 @@ private fun Dots(step: Int) {
 private fun Logo(size: Int = 148) {
     val shape = rememberMorphShape(true, lobes = 10, maxDepth = 0.05f)
     Box(Modifier.size(size.dp).clip(shape).background(NyaoColors.Ink), contentAlignment = Alignment.Center) {
-        NyaoWaves(Modifier.size((size * 0.66f).dp), strokeDp = size / 13f)
+        NyaoMark(Modifier.size((size * 0.66f).dp))
     }
 }
 

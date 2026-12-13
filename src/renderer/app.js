@@ -1,3 +1,5 @@
+import { accountPage, accountDialog } from './account.js';
+import { playlistMatches } from './playlist-search.js';
 import { Player } from './player.js';
 import { spMode } from './sp-mode.js';
 import { librespotCard } from './librespot-ui.js';
@@ -15,6 +17,7 @@ import { arrangeSearch } from './search.js';
 import { createFriends } from './friends.js';
 import { createQol, startupVolume } from './qol.js';
 import { createUi2 } from './ui2.js';
+import { createRecap } from './recap.js';
 import { handoffPlan, queueSnapshot, REACTIONS, JOIN_BASE, trackLink, profileLink, livePosition, parseRoomCode, roomSyncPlan, queueForTransfer, PERIODS, num, plural as pl, minutesText, periodTitle, statFacts } from './social.js';
 
 const api = window.nyao;
@@ -36,6 +39,7 @@ const player = new Player($('#audio'));
 installImageFallback(document);
 // треки Spotify: <audio> ведёт очередь (тишина той же длины), звук — устройство Spotify в главном процессе
 const spotifySync = new SpotifySync(player, window.nyao && window.nyao.spotify, { onMessage: (m) => toast(m, true), onBackendChange: () => afterAuthChange() });
+player.displayPosition = () => spotifySync.displayPosition();
 if (window.nyao && window.nyao.spotify) spotifySync.start();
 const eq = new Equalizer(player.audio);
 
@@ -452,6 +456,7 @@ function openAccountMenu(anchor) {
         <button class="acc-act ${st ? '' : 'primary'}" data-a="${st ? 'logout' : 'login'}" data-svc="${s.id}">${st ? 'Выйти' : 'Войти'}</button>
       </div>`;
     }).join('')}
+    ${state.spotify?.go?.flag ? '<button data-a="go-settings">Spotify (go-librespot)</button>' : ''}
     ${nativeVisible() ? '<button data-a="native-settings">Spotify (librespot)</button>' : ''}
     <button data-a="settings">${SETTINGS_ICON_SM} Настройки аккаунтов</button>`;
   menu.hidden = false;
@@ -465,6 +470,7 @@ function openAccountMenu(anchor) {
     const b = e.target.closest('[data-a]');
     if (!b) return;
     e.stopPropagation();
+    if (b.dataset.a === 'go-settings') { menu.hidden = true; return go('settings', { section: 'svc:sp-go' }); }
     if (b.dataset.a === 'native-settings') { menu.hidden = true; return go('settings', { section: 'svc:sp-native' }); }
     if (b.dataset.a === 'settings') {
       menu.hidden = true;
@@ -472,7 +478,7 @@ function openAccountMenu(anchor) {
     }
     if (b.dataset.a === 'cloud-login') {
       menu.hidden = true;
-      return cloudLogin();
+      return openCloudSignIn();
     }
     const svc = b.dataset.svc;
     const meta = SERVICES.find((s) => s.id === svc);
@@ -612,7 +618,7 @@ const SRC_TINT = { ya: ['#2A2208', '#FFD60A'], yt: ['#2A0E0C', '#FF6A5C'], sc: [
 /** Плитки «Мне нравится»: общая и, если включено, по сервисам */
 function likedEntries() {
   const c = state.lib.counts || {};
-  const total = (c.ya || 0) + (c.yt || 0) + (c.sc || 0) + (c.vk || 0);
+  const total = (c.ya || 0) + (c.yt || 0) + (c.sc || 0) + (c.vk || 0) + (c.sp || 0);
   const all = { id: 'liked', title: 'Мне нравится', source: 'mix', sub: state.lib.counts ? `Все сервисы · ${total}` : 'Все сервисы', count: total };
   if (!state.settings || !state.settings.splitLiked) return [all];
   const per = SERVICES.filter((x) => state.status[x.id] || c[x.id]).map((x) => ({ id: `liked:${x.id}`, title: `Мне нравится · ${x.id === 'ya' ? 'Яндекс' : x.name}`, source: x.id, sub: `${c[x.id] || 0} ${pl(c[x.id] || 0, 'трек', 'трека', 'треков')}`, count: c[x.id] || 0 }));
@@ -934,11 +940,19 @@ function libraryCounts() {
 let libCookieShown = null;
 let libCookieAt = 0;
 const LIB_COOKIE_MS = 700;
+function libraryTrackRows(lib, empty) {
+  lists.lib = lib.tracks;
+  const rows = playlistMatches(lib.tracks, lib.trackQuery);
+  if (!rows.length) return `<div class="empty">${lib.trackQuery?.trim() ? 'Ничего не найдено' : empty}</div>`;
+  return `<div class="tracks">${rows.map(({ track, index }) => rowHtml(track, index, 'lib')).join('')}</div>`;
+}
+
 function renderLibrary() {
   const lib = state.lib;
+  const activeSearch = document.activeElement?.dataset.input === 'lib-track-q' ? document.activeElement : null;
   const c = libraryCounts();
   const likes = likedEntries();
-  const all = lib.lists ? [...likes, ...lib.lists] : null;
+  const all = lib.lists || lib.counts ? [...likes, ...(lib.lists || [])] : null;
   const isLiked = (p) => p.id === 'liked' || p.id.startsWith('liked:');
   const shown = all ? all.filter((p) => lib.filter === 'all' || p.source === lib.filter || (p.id === 'liked' && lib.filter === 'mix')) : null;
   const sel = all ? all.find((p) => p.id === lib.selected) : null;
@@ -963,6 +977,8 @@ function renderLibrary() {
     <div class="lib-side">
       <div class="lib-side-head">
         <h1 class="page">Медиатека</h1>
+        ${SERVICES.filter(service => lib.likeErrors?.[service.id]).map(service =>
+          `<button class="chip" data-action="retry-liked" data-v="${service.id}" title="${esc(lib.likeErrors[service.id])}">${service.name} · Повторить</button>`).join('')}
         <button class="icbtn" data-action="mix-builder" aria-label="Новый микс" title="Новый микс">${ICONS.plus}</button>
       </div>
       <div class="chips">${f('all', `Все · ${c.all}`)}${f('ya', 'Яндекс', 'var(--ya)')}${f('yt', 'YouTube', 'var(--yt-bright)')}${state.status.sc || c.sc ? f('sc', 'SoundCloud', 'var(--sc)') : ''}${state.status.vk ? f('vk', 'VK', 'var(--vk)') : ''}${state.status.sp || c.sp ? f('sp', 'Spotify', 'var(--sp)') : ''}${f('mix', 'Миксы', 'var(--accent)')}${f('artists', `Исполнители${state.favArtists.length ? ' · ' + state.favArtists.length : ''}`)}</div>
@@ -980,16 +996,22 @@ function renderLibrary() {
           <div class="row-actions">
             <button class="btn primary lib-play" data-action="pl-play" ${tr && tr.length ? '' : 'disabled'}>${ICONS.play}Слушать</button>
             <button class="btn lib-shuffle" data-action="pl-shuffle" ${tr && tr.length ? '' : 'disabled'}>${ICONS.shuffle}Перемешать</button>
+            ${tr?.length ? `<button class="icbtn" data-action="lib-track-search" aria-label="Поиск по списку" title="Поиск по списку" aria-expanded="${!!lib.trackSearch}">${ICONS.search}</button>` : ''}
             ${tr && tr.length ? `<button class="icbtn" data-action="pl-transfer" aria-label="Перенести в другой сервис" title="Перенести в другой сервис">${ICONS.transfer}</button>` : ''}
             ${sel.source === 'mix' && !isLiked(sel) ? `<button class="icbtn" data-action="del-mix" aria-label="Удалить микс" title="Удалить микс">${ICONS.ban}</button>` : ''}
             <span class="grow"></span>
             ${tr ? `<span class="counts">${['ya', 'yt', 'sc', 'vk', 'sp'].map(count).join('')}</span>` : ''}
           </div>
         </header>
-        ${tr ? (tr.length ? tracksHtml(tr, 'lib') : `<div class="empty">${isLiked(sel) ? 'В этом сервисе лайков пока нет.' : sel.source === 'mix' ? 'Микс пустой. Добавляй треки через «⋯» в любом списке.' : 'Здесь пока пусто'}</div>`) : `<div class="tracks">${'<div class="trow"><span class="sk" style="width:44px;height:44px;border-radius:10px"></span><span class="sk" style="width:38%;height:13px;border-radius:6px"></span></div>'.repeat(7)}</div>`}
+        ${tr ? `${lib.trackSearch ? `<div class="lib-track-search"><input type="search" data-input="lib-track-q" aria-label="Поиск по трекам" placeholder="${isLiked(sel) ? 'Найти в любимом' : 'Найти в плейлисте'}" value="${esc(lib.trackQuery || '')}"></div>` : ''}
+        <div data-lib-track-rows>${libraryTrackRows(lib, isLiked(sel) ? 'В этом сервисе лайков пока нет.' : sel.source === 'mix' ? 'Микс пустой. Добавляй треки через «⋯» в любом списке.' : 'Здесь пока пусто')}</div>` : `<div class="tracks">${'<div class="trow"><span class="sk" style="width:44px;height:44px;border-radius:10px"></span><span class="sk" style="width:38%;height:13px;border-radius:6px"></span></div>'.repeat(7)}</div>`}
       </div>` : '<div class="empty lib-empty">Выбери плейлист слева</div>'}
     </section>
   </div>`;
+  if (activeSearch) {
+    const input = $('[data-input="lib-track-q"]', view);
+    input?.focus({ preventScroll: true });
+  }
   // фигура укатывается, пока листаешь к трекам: 0 — на месте, 1 — ушла (полностью к 280 px прокрутки)
   const libScroll = $('.lib-main-scroll', view);
   if (libScroll) {
@@ -1484,8 +1506,8 @@ function nyaoCardHtml() {
     return `<section class="card nyao-card">
       <div class="svc">${nyaoAvatar('logo')}
         <div class="info"><div class="name">Аккаунт Nyao</div>
-          <div class="st">${c.logging ? 'Открыл Telegram в браузере — подтверди вход там, а потом возвращайся сюда.' : 'Миксы, настройки волны и история на всех твоих устройствах + «продолжить с телефона».'}</div></div>
-        ${c.logging ? '<button class="btn" data-action="cloud-cancel">Отмена</button>' : `<button class="btn primary tg" data-action="cloud-login">${TG_ICON}Войти через Telegram</button>`}
+          <div class="st">${c.logging ? 'Подтверди вход в браузере, а потом возвращайся сюда.' : 'Миксы, настройки волны и история на всех твоих устройствах + «продолжить с телефона».'}</div></div>
+        ${c.logging ? '<button class="btn" data-action="cloud-cancel">Отмена</button>' : `<button class="btn primary" data-action="cloud-login">Войти</button>`}
       </div>
       <div class="hint">Токены Яндекса, YouTube и SoundCloud на сервер не отправляются — они остаются только на этом устройстве.</div>
     </section>`;
@@ -1498,6 +1520,13 @@ function nyaoCardHtml() {
       <button class="btn" data-action="go" data-route="profile">Мой профиль</button>
       <button class="btn danger" data-action="cloud-logout">Выйти</button>
     </div>
+    ${c.signIn ? `<div class="devices">
+      <div class="eyebrow">Способы входа</div>
+      <div class="dev"><span class="dev-info"><b>Telegram</b><span>Подключён</span></span></div>
+      <div class="dev"><span class="dev-info"><b>Google</b><span>${c.signIn.google ? 'Подключён' : 'Не подключён'}</span></span>
+        ${c.googleLinking ? '<button class="btn" data-action="cloud-cancel">Отмена</button>' : `<button class="btn" data-action="${c.signIn.google ? 'cloud-google-unlink' : 'cloud-google-link'}">${c.signIn.google ? 'Отвязать' : 'Привязать'}</button>`}
+      </div>
+    </div>` : ''}
     <div class="devices">
       <div class="eyebrow">Устройства</div>
       ${devs ? devs.map((d) => `<div class="dev"><span class="dev-ic">${d.platform === 'android' ? '📱' : '💻'}</span><span class="dev-info"><b>${esc(d.device || PLATFORM_NAME[d.platform] || 'Устройство')}</b><span>${d.current ? 'это устройство' : 'был ' + ago(d.lastSeen)}</span></span>${d.current ? '' : `<button class="link-plain" data-action="cloud-device-remove" data-id="${esc(d.id)}">Отключить</button>`}</div>`).join('') : '<div class="skeleton" style="height:44px"></div>'}
@@ -1529,13 +1558,19 @@ async function loadCloud() {
   }
 }
 async function loadCloudDevices(silent = false) {
+  const account = state.cloud;
   try {
     const me = await api.cloud.me();
+    if (account !== state.cloud) return;
     state.cloud.user = me.user;
+    state.cloud.accountError = false;
     state.cloud.devices = me.devices;
+    state.cloud.signIn = me.signIn;
   } catch (e) {
     const st = await api.cloud.status().catch(() => ({ loggedIn: false }));
+    if (account !== state.cloud) return;
     state.cloud.loggedIn = st.loggedIn;
+    state.cloud.accountError = st.loggedIn;
     if (st.loggedIn && !silent) toast(e.message, true);
   }
   if (isSettingsRoute()) renderSettings();
@@ -1552,12 +1587,50 @@ async function loadOthers() {
   }
   if (state.route === 'home') renderHome();
 }
-async function cloudLogin() {
+function openCloudSignIn(onSelect = cloudLogin) {
+  if (!api.cloud || state.cloud.logging || state.cloud.loggedIn || $('#cloud-sign-in')) return;
+  const dialog = document.createElement('dialog');
+  dialog.id = 'cloud-sign-in';
+  dialog.className = 'modal cloud-sign-in';
+  dialog.setAttribute('aria-labelledby', 'cloud-sign-in-title');
+  dialog.innerHTML = `<h2 id="cloud-sign-in-title">Войти в Nyao</h2>
+    <div class="hint">Google подойдёт, если он уже привязан к твоему аккаунту Nyao.</div>
+    <button class="btn" data-provider="telegram" autofocus>${TG_ICON}Войти через Telegram</button>
+    <button class="btn" data-provider="google" disabled>Войти через Google</button>
+    <span class="hint" role="status">Проверяем доступность Google…</span>
+    <div class="modal-foot"><button class="btn" data-close>Не сейчас</button></div>`;
+  const google = $('[data-provider="google"]', dialog);
+  const status = $('[role="status"]', dialog);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  dialog.addEventListener('keydown', (event) => event.stopPropagation());
+  dialog.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button && event.target !== dialog) return;
+    if (event.target === dialog) {
+      const r = dialog.getBoundingClientRect();
+      if (event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom) return;
+    }
+    if (button?.disabled) return;
+    dialog.close();
+    if (button?.dataset.provider && !state.cloud.loggedIn) onSelect(button.dataset.provider);
+  });
+  document.body.appendChild(dialog);
+  dialog.showModal();
+  Promise.resolve(api.cloud.providers?.()).then((providers) => {
+    if (!dialog.open) return;
+    google.disabled = providers?.google !== true;
+    status.textContent = google.disabled ? 'Вход через Google сейчас недоступен.' : '';
+  }).catch(() => {
+    if (dialog.open) status.textContent = 'Не удалось проверить вход через Google. Попробуй открыть окно снова.';
+  });
+}
+
+async function cloudLogin(provider) {
   if (state.cloud.logging) return;
   state.cloud.logging = true;
   if (isSettingsRoute()) renderSettings();
   try {
-    const user = await api.cloud.login();
+    const user = await api.cloud.login(provider);
     state.cloud.loggedIn = true;
     state.cloud.user = user;
     await loadStatus();
@@ -1673,6 +1746,7 @@ const SECTIONS = {
   lastfm: 'Last.fm', addons: 'Дополнения', discord: 'Discord', updates: 'Обновления', about: 'О приложении', wave: 'Моя волна'
 };
 function sectionTitle(sec) {
+  if (sec === 'svc:sp-go') return 'Spotify (go-librespot)';
   if (sec === 'svc:sp-native') return 'Spotify (librespot)';
   if (sec && sec.startsWith('svc:')) return (SERVICES.find((x) => x.id === sec.slice(4)) || {}).name || 'Сервис';
   return SECTIONS[sec] || 'Настройки';
@@ -1697,9 +1771,9 @@ function renderSettings() {
     <button class="pcard" ${c.loggedIn ? 'data-action="fr-me"' : 'data-action="set-sec" data-sec="account"'}>
       ${nyaoAvatar('pcard-av')}
       <span class="pcard-info"><b>${esc(c.loggedIn ? u.name || 'Аккаунт Nyao' : 'Аккаунт Nyao')}</b>
-        <span class="hint">${c.loggedIn ? (prof ? '@' + esc(prof.nick) : u.username ? '@' + esc(u.username) : 'синхронизация включена') : c.logging ? 'Подтверди вход в Telegram' : 'Войди, чтобы история, миксы и друзья были везде'}</span>
+        <span class="hint">${c.loggedIn ? (prof ? '@' + esc(prof.nick) : u.username ? '@' + esc(u.username) : 'синхронизация включена') : c.logging ? 'Подтверди вход в браузере' : 'Войди, чтобы история, миксы и друзья были везде'}</span>
         ${connected.length ? `<span class="pcard-svcs">${connected.map((x) => svcDot(x)).join('')}</span>` : ''}</span>
-      ${c.loggedIn ? '' : c.logging ? '<span class="btn" data-action="cloud-cancel">Отмена</span>' : `<span class="btn primary tg" data-action="cloud-login">${TG_ICON}Войти через Telegram</span>`}
+      ${c.loggedIn ? '' : c.logging ? '<span class="btn" data-action="cloud-cancel">Отмена</span>' : `<span class="btn primary" data-action="cloud-login">Войти</span>`}
     </button>
     ${sgroup('Профиль', [
       srow({ icon: RI.stats, title: 'Статистика', route: 'stats' }),
@@ -1716,7 +1790,7 @@ function renderSettings() {
     ${sgroup('Оформление', [
       srow({ icon: RI.palette, title: 'Вид приложения', value: layout() === 'wave' ? 'Моя волна' : 'Плеер', sec: 'view' })
     ])}
-    ${sgroup('Сервисы', [...SERVICES.map((x) => srow({ lead: svcDot(x), title: x.name, value: state.status[x.id] ? 'подключено' : 'войти', ok: !!state.status[x.id], sec: 'svc:' + x.id })), ...(nativeVisible() ? [srow({ lead: svcDot(SERVICES.find(x => x.id === 'sp')), title: 'Spotify (librespot)', value: state.spotify.native.active ? 'используется' : 'эксперимент', ok: state.spotify.native.active, sec: 'svc:sp-native' })] : [])])}
+    ${sgroup('Сервисы', [...SERVICES.map((x) => srow({ lead: svcDot(x), title: x.name, value: state.status[x.id] ? 'подключено' : 'войти', ok: !!state.status[x.id], sec: 'svc:' + x.id })), ...(state.spotify?.go?.flag ? [srow({ lead: svcDot(SERVICES.find(x => x.id === 'sp')), title: 'Spotify (go-librespot)', value: state.spotify.go.active ? 'используется' : 'эксперимент', ok: state.spotify.go.active, sec: 'svc:sp-go' })] : []), ...(nativeVisible() ? [srow({ lead: svcDot(SERVICES.find(x => x.id === 'sp')), title: 'Spotify (librespot)', value: state.spotify.native.active ? 'используется' : 'эксперимент', ok: state.spotify.native.active, sec: 'svc:sp-native' })] : [])])}
     ${sgroup('Интеграции', [
       srow({ icon: RI.puzzle, title: 'Дополнения', value: addonsOn() ? `включено ${addonsOn()}` : 'Last.fm, оверлей для OBS', ok: addonsOn() > 0, sec: 'addons' }),
       srow({ lead: '<span class="dot" style="background:#5865F2;color:#fff">D</span>', title: 'Статус в Discord', value: state.settings.discordRpc ? 'включён' : 'выключен', ok: !!state.settings.discordRpc, sec: 'discord' })
@@ -1734,7 +1808,9 @@ function renderSettingsSection(sec) {
   if (sec === 'lastfm') { state.addonSel = 'nyao.lastfm'; sec = 'addons'; }
   if (sec === 'addons') return renderAddons();
   let body = '';
-  if (sec === 'account') body = nyaoCardHtml();
+  if (sec === 'account') body = state.cloud.loggedIn && !ui2.on()
+    ? accountPage(state.cloud, { esc, ago, avatar: nyaoAvatar, telegram: TG_ICON, icons: RI, icon: rowIcon, platforms: PLATFORM_NAME })
+    : nyaoCardHtml();
   else if (sec === 'sound') body = soundCardHtml() + eqCardHtml();
   else if (sec === 'lyrics') body = lyricsCardHtml();
   else if (sec === 'dev' && isDev()) body = devCardHtml();
@@ -1756,6 +1832,7 @@ function renderSettingsSection(sec) {
       <div class="pref-row"><span><b>«Настройки» отдельной кнопкой</b><span class="hint">В профиле остаются аккаунт, статистика и устройства, всё остальное — на своей странице</span></span>
         <button class="switch ${navPrefs() ? 'on' : ''}" role="switch" aria-checked="${navPrefs()}" aria-label="«Настройки» отдельной кнопкой" data-action="toggle-nav" data-k="navPrefs"><span></span></button></div>
     </section>`;
+  else if (sec === 'svc:sp-go' && state.spotify?.go?.flag) body = `<div class="pref-row"><span><b>Spotify (go-librespot)</b><span class="hint">${state.spotify.loggedIn ? 'Запусти go-librespot с API на 127.0.0.1:3678 и войди в тот же аккаунт Spotify, что и в Nyao.' : 'Сначала подключи обычный Spotify в Nyao: он нужен для поиска и библиотеки.'}</span></span>${!state.spotify.loggedIn ? '<button class="btn" data-action="set-sec" data-sec="svc:sp">Открыть обычный Spotify</button>' : `<button class="btn" data-action="dev-go-use">${state.spotify.go.active ? 'Вернуться к обычному Spotify' : 'Использовать go-librespot'}</button>`}</div>`;
   else if (sec === 'svc:sp-native' && nativeVisible()) body = librespotCard(state.spotify.native, esc);
   else if (sec === 'svc:sp') body = spCard();
   else if (sec.startsWith('svc:')) body = svcCard(sec.slice(4));
@@ -1774,7 +1851,7 @@ function renderSettingsSection(sec) {
   if (sec === 'discord') refreshRpcStatus();
   if (sec === 'dev' && isDev() && !devState.info) loadDevInfo();
   if (sec === 'lastfm') refreshLastfm();
-  if (sec === 'account' && state.cloud.loggedIn && !state.cloud.devices) loadCloudDevices();
+  if (sec === 'account' && ui2.on() && state.cloud.loggedIn && !state.cloud.devices && !state.cloud.accountError) loadCloudDevices();
 }
 
 function eqCardHtml() {
@@ -2079,7 +2156,9 @@ function devCardHtml() {
     group('Приколы', `<div class="hint">Ломают вид и поведение, но приложение остаётся рабочим. Только в этом окне: перезапуск, плашка «Сбросить приколы» или Ctrl+Shift+Backspace — и всё как было.</div>
       <div class="dev-btns">${PRANKS.map(([id, title, hint]) => `<button class="btn ${pranks.has(id) ? 'primary' : ''}" data-action="dev-prank" data-v="${id}" title="${esc(hint)}">${pranks.has(id) ? '✓ ' : ''}${esc(title)}</button>`).join('')}</div>
       ${pranks.active().length ? '<div class="dev-btns"><button class="btn" data-action="dev-prank-reset">Сбросить все приколы</button></div>' : ''}`),
-    group('Флаги', `<div class="pref-row"><span><b>Новый интерфейс</b><span class="hint">Пробный вид главной, исполнителя, альбома и настроек, плавающий плеер и новый вход (аккаунт или гость). Данные и плеер те же — выключил, и всё как было.</span></span><button class="switch ${ui2.on() ? 'on' : ''}" role="switch" aria-checked="${ui2.on()}" aria-label="Новый интерфейс" data-action="dev-ui2"><span></span></button></div>${ui2.on() ? '<div class="dev-btns"><button class="btn" data-action="dev-ui2-welcome">Показать новый вход</button></div>' : ''}<div class="pref-row"><span><b>Spotify (librespot)</b><span class="hint">Экспериментальный нативный плеер. Добавляет отдельную привязку Spotify в сервисах. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.native?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.native?.flag}" aria-label="Spotify (librespot)" data-action="dev-librespot-flag"><span></span></button></div>${state.spotify?.native?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-native">Открыть Spotify (librespot)</button>' : ''}`)
+    group('Итоги Nyao', `<div class="hint">Сторис за сезон (с 8 октября) по твоей истории. Видно только в этом разделе — для всех включим через nAutomator.</div>
+      <div class="dev-btns">${btn('dev-recap', 'Открыть итоги')}</div>`),
+    group('Флаги', `<div class="pref-row"><span><b>Новый интерфейс</b><span class="hint">Пробный вид главной, исполнителя, альбома и настроек, плавающий плеер и новый вход (аккаунт или гость). Данные и плеер те же — выключил, и всё как было.</span></span><button class="switch ${ui2.on() ? 'on' : ''}" role="switch" aria-checked="${ui2.on()}" aria-label="Новый интерфейс" data-action="dev-ui2"><span></span></button></div>${ui2.on() ? '<div class="dev-btns"><button class="btn" data-action="dev-ui2-welcome">Показать новый вход</button></div>' : ''}<div class="pref-row"><span><b>Spotify (librespot)</b><span class="hint">Экспериментальный нативный плеер. Добавляет отдельную привязку Spotify в сервисах. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.native?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.native?.flag}" aria-label="Spotify (librespot)" data-action="dev-librespot-flag"><span></span></button></div>${state.spotify?.native?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-native">Открыть Spotify (librespot)</button>' : ''}<div class="pref-row"><span><b>Spotify (go-librespot)</b><span class="hint">Эксперимент с отдельным локальным плеером. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.go?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.go?.flag}" aria-label="Spotify (go-librespot)" data-action="dev-go-flag"><span></span></button></div>${state.spotify?.go?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-go">Открыть Spotify (go-librespot)</button>' : ''}`)
   ].join('');
 }
 async function loadDevInfo() {
@@ -2207,38 +2286,72 @@ function injectOutage() {
   </div>`);
 }
 
-function applyStatus(s) {
+let maintenanceKey = '';
+let maintenanceAccess = false;
+let maintenanceBypass = false;
+let maintenanceCheck = 0;
+
+async function verifyMaintenanceAccess(open = false) {
+  const request = ++maintenanceCheck;
+  const key = maintenanceKey;
+  const allowed = await Promise.resolve(api.status.maintenanceAdmin?.()).catch(() => false);
+  if (request !== maintenanceCheck || key !== maintenanceKey || !key) return;
+  maintenanceAccess = allowed === true;
+  maintenanceBypass = maintenanceAccess && (open || maintenanceBypass);
+  applyStatus(svcStatus, false);
+}
+
+function applyStatus(s, verify = true) {
   const was = svcStatus.maintenance && svcStatus.maintenance.active;
   const wasBlocked = (svcStatus.blocked || []).join();
   svcStatus = { maintenance: (s && s.maintenance) || { active: false }, outages: (s && s.outages) || [], blocked: (s && s.blocked) || [] };
   if (wasBlocked !== svcStatus.blocked.join()) { $('.outage.wl', view)?.remove(); const box = $('.scroll', view); if (box) injectWhitelist(box); }
   const m = svcStatus.maintenance;
+  const key = m.active ? JSON.stringify([m.title, m.text, m.until]) : '';
+  if (key !== maintenanceKey) {
+    maintenanceKey = key;
+    maintenanceAccess = false;
+    maintenanceBypass = false;
+    maintenanceCheck++;
+  }
+  if (verify && key) verifyMaintenanceAccess();
+  let notice = $('#mt-admin-notice');
+  if (maintenanceBypass && !notice) {
+    notice = document.createElement('div');
+    notice.id = 'mt-admin-notice';
+    notice.className = 'mt-admin-notice';
+    notice.setAttribute('role', 'status');
+    notice.textContent = 'Идут техработы · режим проверки';
+    document.body.appendChild(notice);
+  } else if (!maintenanceBypass) notice?.remove();
   let el = $('#mt');
-  if (m.active) {
+  const hadOverlay = !!el;
+  if (m.active && !maintenanceBypass) {
     if (!el) {
       el = document.createElement('div');
       el.id = 'mt';
       el.className = 'mt';
       document.body.appendChild(el);
     }
-    el.innerHTML = `<div class="mt-brand"><svg width="22" height="22" viewBox="0 0 64 64" fill="none" stroke-width="7" stroke-linecap="round" aria-hidden="true"><path d="M10 26c8-12 16-12 22 0s14 12 22 0" stroke="#FFD60A"/><path d="M10 32c8-12 16-12 22 0s14 12 22 0" stroke="#D8CEFF"/><path d="M10 38c8-12 16-12 22 0s14 12 22 0" stroke="#F0574A"/></svg>Nyao Music</div>
+    el.innerHTML = `<div class="mt-brand"><img width="26" height="22" src="../assets/brand.svg" alt="">Nyao Music</div>
       <div class="mt-body">
-        <svg class="mt-waves" width="260" height="120" viewBox="0 0 260 120" fill="none" stroke-width="14" stroke-linecap="round" aria-hidden="true"><path d="M20 52c26-34 52-34 74 0s48 34 74 0 50-34 72 0" stroke="#FFD60A"/><path d="M20 66c26-34 52-34 74 0s48 34 74 0 50-34 72 0" stroke="#D8CEFF"/><path d="M20 80c26-34 52-34 74 0s48 34 74 0 50-34 72 0" stroke="#F0574A"/></svg>
+        <img class="mt-waves" width="200" height="120" src="../assets/brand.svg" alt="">
         <h1>${esc(m.title || 'Скоро вернёмся')}</h1>
         <p>${esc(m.text || '')}</p>
         ${m.until ? `<div class="mt-eta"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${esc(m.until)}</div>` : ''}
         <button class="btn primary mt-retry" data-mt="retry">Проверить снова</button>
       </div>
-      <div class="mt-foot">Лайки, плейлисты и входы в сервисы в порядке · проверяем каждые 2 минуты сами</div>`;
+      <div class="mt-foot">Лайки, плейлисты и входы в сервисы в порядке · проверяем каждые 2 минуты сами${maintenanceAccess ? '<button class="mt-admin-open" data-mt="open">Открыть Nyao для проверки</button>' : ''}</div>`;
+    el.querySelector('[data-mt="open"]')?.addEventListener('click', () => verifyMaintenanceAccess(true));
     el.querySelector('[data-mt="retry"]').onclick = async (e) => {
       e.currentTarget.disabled = true;
       applyStatus(await api.status.get(true).catch(() => svcStatus));
       if (svcStatus.maintenance.active) toast('Пока ещё чиним — загляни чуть позже');
     };
-    if (!was && player.playing) player.toggle();
+    if (!hadOverlay && player.playing) player.audio.pause();
   } else if (el) {
     el.remove();
-    if (was) toast('Nyao снова работает');
+    if (was && !m.active) toast('Nyao снова работает');
   }
   if (state.route === 'home') RENDER.home();
 }
@@ -2341,6 +2454,12 @@ function pushControl() {
 player.audio.addEventListener('seeked', pushControl);
 player.audio.addEventListener('volumechange', pushControl);
 
+// «Итоги Nyao» (вариант B) — пока только из раздела «Разработчик»
+const recap = createRecap({
+  api, esc, num, plural: pl,
+  analyser: () => (player.audio && !player.audio.paused ? eq.tap() : null),
+  nick: () => (state.cloud.user && (state.cloud.user.username ? '@' + state.cloud.user.username : state.cloud.user.name)) || ''
+});
 const friends = createFriends({
   api, state, esc, coverHtml, badge, toast, go, player, copyText, ago,
   get view() { return view; },
@@ -2363,7 +2482,8 @@ const RENDER = { friends: () => friends.renderFriends(), user: () => friends.ren
 // ---------- Загрузка данных ----------
 /** Может ли Spotify играть сам; если нет — треки Spotify играют копиями из других сервисов */
 function syncSpMode() {
-  const previousNative = spMode.native;
+  const previousNative = spMode.native, previousGo = spMode.go;
+  spMode.go = !!state.spotify?.go?.active;
   const native = state.spotify?.native?.permitted && state.spotify.native.flag && state.spotify.native.active;
   spMode.native = !!native;
   const s = native ? state.spotify.native : state.spotify;
@@ -2372,7 +2492,7 @@ function syncSpMode() {
   spMode.fallback = !(s && s.loggedIn && !s.regionBlocked && a && !a.error && a.premium !== false);
   // Spotify снова может играть сам — значки «SP → Я» и пометки о копиях больше не нужны
   if (!spMode.fallback) spMode.subs.clear();
-  if ((was !== spMode.fallback || previousNative !== spMode.native) && player.current && player.current.source === 'sp') { spotifySync.resetBackend(); player.reload(); }
+  if ((was !== spMode.fallback || previousNative !== spMode.native || previousGo !== spMode.go) && player.current && player.current.source === 'sp') { spotifySync.resetBackend(); player.reload(); }
 }
 async function loadStatus() {
   state.status = await api.auth.status().catch(() => ({ ya: null, yt: null, sc: null, vk: null }));
@@ -2424,28 +2544,59 @@ async function loadLibrary(force = false) {
   }
   if (!state.lib.tracks && state.route === 'library') selectPlaylist(state.lib.selected);
 }
-let likedPromise = null;
-function loadLiked(force = false) {
-  if (!likedPromise || force) {
-    likedPromise = api.library.liked().then((r) => {
-      state.lib.counts = { ya: r.ya, yt: r.yt, sc: r.sc || 0, vk: r.vk || 0, sp: r.sp || 0 };
-      state.lib.liked = r.tracks;
-      r.tracks.forEach((t) => player.liked.add(t.id));
-      return r.tracks;
-    }).catch(() => []);
-  }
-  return likedPromise;
+// Keep results and in-flight reads scoped to this library instance (one login session).
+function readLikedSource(source, retry = false) {
+  const lib = state.lib;
+  lib.likeRequests ??= {};
+  lib.likePages ??= {};
+  lib.likeErrors ??= {};
+  if (lib.likeRequests[source]) return lib.likeRequests[source];
+  if (!retry && (lib.likePages[source] || lib.likeErrors[source])) return Promise.resolve();
+  const request = api.library.likedSource(source).then(tracks => {
+    if (state.lib !== lib) return;
+    for (const track of lib.likePages[source] || []) player.liked.delete(track.id);
+    for (const track of tracks) player.liked.add(track.id);
+    lib.likePages[source] = tracks;
+    delete lib.likeErrors[source];
+    lib.counts = { ...lib.counts, [source]: tracks.length };
+    const pages = SERVICES.map(service => lib.likePages[service.id] || []);
+    lib.liked = [];
+    for (let i = 0; i < Math.max(...pages.map(page => page.length)); i++) {
+      for (const page of pages) if (page[i]) lib.liked.push(page[i]);
+    }
+    if (lib.selected === 'liked') lib.tracks = lib.liked;
+    else if (lib.selected === 'liked:' + source) lib.tracks = tracks;
+  }).catch(error => { lib.likeErrors[source] = error.message; }).finally(() => {
+    delete lib.likeRequests[source];
+    if (state.lib !== lib) return;
+    if (state.route === 'library') renderLibrary();
+    else if (state.route === 'home') renderHome();
+  });
+  lib.likeRequests[source] = request;
+  return request;
+}
+async function loadLiked() {
+  const lib = state.lib;
+  await Promise.all(SERVICES.map(service => readLikedSource(service.id)));
+  return lib.liked || [];
 }
 async function selectPlaylist(id) {
-  state.lib.selected = id;
-  state.lib.tracks = null;
+  if (state.lib.selected !== id) {
+    state.lib.trackQuery = '';
+    state.lib.trackSearch = false;
+  }
+  const lib = state.lib;
+  const request = lib.selectionRequest = {};
+  lib.selected = id;
+  lib.tracks = null;
   if (state.route === 'library') renderLibrary();
   try {
     const tracks = id === 'liked' ? await loadLiked() : id.startsWith('liked:') ? (await loadLiked()).filter((t) => t.source === id.slice(6)) : await api.library.tracks(id);
-    if (state.lib.selected !== id) return;
-    state.lib.tracks = tracks;
+    if (state.lib !== lib || lib.selected !== id || lib.selectionRequest !== request) return;
+    lib.tracks = tracks;
   } catch (e) {
-    state.lib.tracks = [];
+    if (state.lib !== lib || lib.selected !== id || lib.selectionRequest !== request) return;
+    lib.tracks = [];
     toast(e.message, true);
   }
   if (state.route === 'library') renderLibrary();
@@ -2457,6 +2608,10 @@ function libLabel() {
   return l ? l.title : 'Мне нравится';
 }
 function openPlaylist(id) {
+  if (state.lib.selected !== id) {
+    state.lib.trackQuery = '';
+    state.lib.trackSearch = false;
+  }
   state.lib.selected = id;
   state.lib.tracks = null;
   go('library');
@@ -2540,10 +2695,12 @@ function openMenu(x, y, track, queueIndex = -1, { addOnly = false } = {}) {
   const menu = $('#menu');
   const mixes = (state.lib.lists || []).filter((p) => p.source === 'mix');
   const inQueue = queueIndex > -1 && queueIndex !== player.index;
+  const waveReason = queueIndex > -1 && player.mode === 'wave' ? track.waveReason : '';
   menu.innerHTML = addOnly ? `
     <div class="lbl">Добавить «${esc(track.title)}»</div>
     ${mixes.map((m) => `<button data-m="mix" data-id="${esc(m.id)}">${esc(m.title)}</button>`).join('') || '<div class="lbl" style="text-transform:none;letter-spacing:0">Миксов пока нет</div>'}
     <button data-m="newmix">${ICONS.plus} Новый микс…</button>` : `
+    ${waveReason ? '<button data-m="wave-reason">Почему этот трек?</button>' : ''}
     <button data-m="next">Играть следующим</button>
     <button data-m="last">В конец очереди</button>
     ${inQueue ? '<button data-m="remove">Убрать из очереди</button>' : ''}
@@ -2569,7 +2726,9 @@ function openMenu(x, y, track, queueIndex = -1, { addOnly = false } = {}) {
     if (!b) return;
     menu.hidden = true;
     try {
-      if (b.dataset.m === 'next') {
+      if (b.dataset.m === 'wave-reason') {
+        toast(`${waveReason} · ${srcName(track.source)}`);
+      } else if (b.dataset.m === 'next') {
         player.enqueueNext(track);
         toast('Будет играть следующим');
       } else if (b.dataset.m === 'last') {
@@ -3253,7 +3412,7 @@ async function handleAction(el, e) {
       break;
     }
     case 'cur-more':
-      if (player.current) openMenu(e.clientX, e.clientY, player.current);
+      if (player.current) openMenu(e.clientX, e.clientY, player.current, player.index);
       break;
     case 'fullscreen':
       fullscreen.show();
@@ -3506,19 +3665,79 @@ async function handleAction(el, e) {
       pushRpc();
       setTimeout(refreshRpcStatus, 1500);
       break;
+    case 'na-retry':
+      await loadCloudDevices();
+      break;
+    case 'na-expand': {
+      state.cloud.showAllDevices = !state.cloud.showAllDevices;
+      const scroll = $('.psec', view).scrollTop;
+      renderSettings();
+      $('.psec', view).scrollTop = scroll;
+      break;
+    }
+    case 'na-telegram':
+      accountDialog('Telegram', 'Основной способ входа в Nyao. Он останется доступен, даже если ты отвяжешь Google.');
+      break;
+    case 'na-google':
+    case 'na-device':
+    case 'na-logout': {
+      const account = state.cloud;
+      const run = action => () => {
+        if (state.cloud !== account || !account.loggedIn) return;
+        handleAction({ dataset: { action, id: el.dataset.id } }).catch(err => toast(err.message, true));
+      };
+      if (a === 'na-device') {
+        const d = account.devices?.find(d => String(d.id) === el.dataset.id);
+        if (!d) break;
+        accountDialog(d.device || 'Устройство', [PLATFORM_NAME[d.platform], d.current ? 'Это устройство' : 'Последняя активность: ' + ago(d.lastSeen)].filter(Boolean).join(' · '),
+          'Завершить сеанс', d.current ? null : run('cloud-device-remove'), true);
+      } else if (a === 'na-logout') {
+        accountDialog('Выйти из Nyao?', 'Синхронизация на этом устройстве приостановится.', 'Выйти', run('cloud-logout'), true);
+      } else if (account.signIn?.google) {
+        accountDialog('Google подключён', 'Если отвязать Google, вход через Telegram останется доступен.', 'Отвязать Google', run('na-unlink'), true);
+      } else {
+        accountDialog('Подключить Google?', 'Через Google можно будет войти в этот же профиль Nyao.', 'Привязать Google', run('cloud-google-link'));
+      }
+      break;
+    }
+    case 'na-unlink':
+      await api.cloud.googleUnlink();
+      if (state.cloud.signIn) state.cloud.signIn.google = false;
+      await loadCloudDevices();
+      break;
+    case 'cloud-google-link':
+      if (state.cloud.googleLinking) break;
+      state.cloud.googleLinking = true;
+      renderSettings();
+      try {
+        await api.cloud.googleLink();
+        toast('Google привязан');
+        await loadCloudDevices();
+      } catch (e) { if (!/отмен/i.test(e.message)) toast(e.message, true); }
+      finally { state.cloud.googleLinking = false; if (isSettingsRoute()) renderSettings(); }
+      break;
+    case 'cloud-google-unlink':
+      if (await askConfirm('Убрать Google из способов входа? Вход через Telegram останется.', 'Отвязать')) {
+        try { await api.cloud.googleUnlink(); await loadCloudDevices(); }
+        catch (e) { toast(e.message, true); }
+      }
+      break;
     case 'cloud-login':
-      cloudLogin();
+      openCloudSignIn();
       break;
     case 'cloud-cancel':
       api.cloud.cancel().catch(() => {});
       break;
     case 'cloud-logout':
+      maintenanceCheck++; maintenanceAccess = false; maintenanceBypass = false;
+      applyStatus(svcStatus, false);
       await api.cloud.logout();
       state.cloud = { loggedIn: false, user: null, logging: false, devices: null, others: [] };
-      await loadStatus();
       toast('Вышел из аккаунта Nyao');
       renderSettings();
       renderAccounts();
+      openCloudSignIn();
+      await loadStatus();
       break;
     case 'legacy-pair': {
       const code = await askText('Код с экрана Nyao Legacy', '', 'Подключить');
@@ -3533,6 +3752,7 @@ async function handleAction(el, e) {
       break;
     }
     case 'cloud-device-remove':
+      if (!state.cloud.devices?.some(d => !d.current && String(d.id) === el.dataset.id)) break;
       await api.cloud.removeDevice(el.dataset.id);
       toast('Устройство отключено');
       loadCloudDevices();
@@ -3566,6 +3786,9 @@ async function handleAction(el, e) {
       RENDER[state.route]();
       break;
     }
+    case 'dev-recap':
+      recap.open();
+      break;
     case 'dev-prank':
       pranks.toggle(el.dataset.v);
       break;
@@ -3732,8 +3955,17 @@ async function handleAction(el, e) {
       state.settings = await api.settings.set({ sourcePref: el.dataset.v });
       RENDER[state.route]();
       break;
+    case 'lib-track-search':
+      state.lib.trackSearch = !state.lib.trackSearch;
+      if (!state.lib.trackSearch) state.lib.trackQuery = '';
+      renderLibrary();
+      $('[data-input="lib-track-q"]', view)?.focus();
+      break;
     case 'lib-select':
       selectPlaylist(el.dataset.id);
+      break;
+    case 'retry-liked':
+      await readLikedSource(el.dataset.v, true);
       break;
     case 'lib-filter':
       state.lib.filter = el.dataset.v;
@@ -3889,6 +4121,18 @@ async function handleAction(el, e) {
     case 'dev-ui2-welcome':
       ui2.welcome(true);
       break;
+    case 'dev-go-flag':
+    case 'dev-go-use': {
+      el.disabled = true;
+      try {
+        state.spotify = el.dataset.action === 'dev-go-flag'
+          ? await api.dev.goLibrespotFlag(!state.spotify?.go?.flag)
+          : await api.dev.goLibrespotUse(!state.spotify?.go?.active);
+        syncSpMode();
+        await afterAuthChange();
+      } catch (error) { toast(error.message, true); await loadStatus(); renderSettings(); }
+      break;
+    }
     case 'dev-librespot-flag':
     case 'native-save-id':
     case 'native-login':
@@ -4027,6 +4271,12 @@ view.addEventListener('submit', async (e) => {
 });
 
 view.addEventListener('input', (e) => {
+  if (e.target.dataset.input === 'lib-track-q') {
+    state.lib.trackQuery = e.target.value;
+    const rows = $('[data-lib-track-rows]', view);
+    if (rows && state.lib.tracks) rows.innerHTML = libraryTrackRows(state.lib, 'Здесь пока пусто');
+    return;
+  }
   if (e.target.dataset.input === 'radio-q') {
     state.radio.q = e.target.value;
     clearTimeout(radioQTimer);
@@ -4089,7 +4339,7 @@ async function afterAuthChange() {
   await loadStatus();
   state.home = null;
   state.lib = { lists: null, filter: 'all', selected: 'liked', tracks: null, counts: null };
-  likedPromise = null;
+  player.liked.clear();
   artistCache.clear();
   if (isSettingsRoute()) renderSettings();
   if (SERVICES.some(service => state.status[service.id])) {
@@ -4148,11 +4398,12 @@ function updateTime() {
     $('#pb-dur').textContent = sub && sub.name ? sub.name : '';
     return;
   }
-  $('#pb-cur').textContent = fmt(a.currentTime);
+  const pos = spotifySync.displayPosition();
+  $('#pb-cur').textContent = fmt(pos);
   $('#pb-dur').textContent = fmt(dur);
   if (!seeking) {
     const seek = $('#pb-seek');
-    seek.value = dur ? Math.round((a.currentTime / dur) * 1000) : 0;
+    seek.value = dur ? Math.round((pos / dur) * 1000) : 0;
     setRangeFill(seek);
   }
 }
@@ -4268,7 +4519,7 @@ $('.vol').addEventListener('wheel', (e) => {
 ui2 = createUi2({
   api, state, player, view, lists, $, esc, fmt, ICONS, SERVICES, MOODS, DIVERSITY, RI, TG_ICON, ACCENTS, paletteFor, IS_MAC, Ribbon, normalizeEq,
   coverHtml, badge, artistLink, pick, sourcePref, favOf, greeting, homeName, continueHtml, releasesHtml, quickGridHtml, shelfSkeleton,
-  injectOutage, accentColor, loadLiked, svcDot, nyaoAvatar, layout, addonsOn, isDev, srcName, mergedRowHtml, tracksHtml, profileTabs, cloudLogin,
+  injectOutage, accentColor, loadLiked, svcDot, nyaoAvatar, layout, addonsOn, isDev, srcName, mergedRowHtml, tracksHtml, profileTabs, openCloudSignIn, cloudLogin,
   lyricsName: () => LYRIC_PROVIDERS[(lyricsOrder().find((p) => p.on) || { id: 'ya' }).id].name,
   setSettings: async (patch) => { state.settings = await api.settings.set(patch); return state.settings; },
   loginSvc: async (svc) => {

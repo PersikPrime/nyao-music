@@ -43,7 +43,7 @@ import org.nyao.music.data.SOURCE_YA
 import org.nyao.music.data.SOURCE_YT
 import org.nyao.music.ui.AppModel
 import org.nyao.music.ui.Route
-import org.nyao.music.ui.components.NyaoWaves
+import org.nyao.music.ui.components.NyaoMark
 import org.nyao.music.ui.components.bouncy
 import org.nyao.music.ui.components.sourceColor
 import org.nyao.music.ui.theme.NyaoColors
@@ -60,7 +60,6 @@ fun ProfileScreen(model: AppModel, part: String = "all") {
     val accounts by Repo.accounts.collectAsState()
     val s by Repo.prefs.settings.collectAsState()
     val lf by Repo.lastfm.state.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
     var legacyOpen by remember { mutableStateOf(false) }
     if (legacyOpen) LegacyPairDialog { legacyOpen = false }
     Column(
@@ -84,12 +83,12 @@ fun ProfileScreen(model: AppModel, part: String = "all") {
                     Text(
                         when {
                             user != null -> social?.nick?.let { "@$it" } ?: user?.username?.let { "@$it" } ?: "синхронизация включена"
-                            model.cloudLogging -> "Подтверди вход в Telegram"
+                            model.cloudLogging -> "Подтверди вход в браузере"
                             else -> "Войди, чтобы история и миксы были везде"
                         },
                         style = MaterialTheme.typography.bodyMedium, color = NyaoColors.Muted, maxLines = 1,
                     )
-                    val connected = org.nyao.music.data.ALL_SOURCES.filter { accounts[it] != null }
+                    val connected = (org.nyao.music.data.ALL_SOURCES + org.nyao.music.data.SOURCE_SP).filter { accounts[it] != null }
                     if (connected.isNotEmpty()) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         connected.forEach { ServiceLogo(it, size = 24) }
                     }
@@ -100,10 +99,9 @@ fun ProfileScreen(model: AppModel, part: String = "all") {
                     OutlinedButton(onClick = { model.cancelCloudLogin() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Отменить вход") }
                 } else {
                     Button(
-                        onClick = { model.cloudLogin(context) },
+                        onClick = model::openCloudSignIn,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF2AABEE), contentColor = Color.White),
-                    ) { Text("Войти через Telegram") }
+                    ) { Text("Войти") }
                 }
             }
         }
@@ -263,7 +261,7 @@ private fun AboutCard() {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(NyaoColors.Ink), contentAlignment = Alignment.Center) {
-                NyaoWaves(Modifier.size(40.dp), animate = false, strokeDp = 3.5f)
+                NyaoMark(Modifier.size(40.dp))
             }
             Column(Modifier.padding(start = 14.dp)) {
                 Text("Nyao Music", style = MaterialTheme.typography.titleLarge)
@@ -688,7 +686,7 @@ private fun UpdateCard(model: AppModel, showTitle: Boolean = true) {
 
 /** «Подключить по коду»: код с экрана Nyao Legacy (Android 4.x) */
 @Composable
-private fun LegacyPairDialog(onClose: () -> Unit) {
+internal fun LegacyPairDialog(onClose: () -> Unit) {
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }

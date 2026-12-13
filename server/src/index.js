@@ -1,3 +1,4 @@
+import { GoogleOIDC } from './google.js';
 // Точка входа сервера. Настройки — из переменных окружения (их кладёт деплой из секретов GitHub).
 import http from 'node:http';
 import { createPool, migrate } from './db.js';
@@ -55,6 +56,10 @@ for (let i = 0; ; i++) {
   }
 }
 
+const google = new GoogleOIDC({
+  clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET,
+  redirectUri: 'https://api.music.withnyao.app/auth/google/callback',
+});
 const tg = new TelegramOIDC({ clientId: env.TG_CLIENT_ID, clientSecret: env.TG_CLIENT_SECRET, redirectUri: `${PUBLIC_URL}/auth/telegram/callback`, relay: env.TG_RELAY, relayIps: String(env.TG_RELAY_IPS || '').split(',').map((x) => x.trim()).filter(Boolean) });
 if (env.TG_RELAY) console.log(`[auth] Telegram через ретранслятор ${env.TG_RELAY}`);
 // прогрев: находим рабочий адрес ретранслятора и ключи Telegram заранее, чтобы первый вход не ждал перебора
@@ -95,7 +100,7 @@ try {
 } catch (e) {
   console.log(`[img] аватарки: ${e.message}`);
 }
-const app = createApp({ db: pool, tg, mirror, minBuild, status, push, publicUrl: PUBLIC_URL, webUrl: WEB_URL, webHosts: WEB_HOSTS, androidCerts: ANDROID_CERTS, lyricsHosts: LYRICS_HOSTS, lyricsApiHosts: LYRICS_API_HOSTS, lyricsAdmins: LYRICS_ADMINS, devIds: DEV_IDS, yaCatalog: new YaCatalog({ log: console.log }), adminIds: ADMIN_IDS, github, logs, dataDir: env.DATA_DIR || '/data', images, waveMix: waveMixer({ lastfmKey: env.LASTFM_KEY || '', log: console.log }), waveMood: moodTagger({ lastfmKey: env.LASTFM_KEY || '', log: console.log }) });
+const app = createApp({ db: pool, tg, google, mirror, minBuild, status, push, publicUrl: PUBLIC_URL, webUrl: WEB_URL, webHosts: WEB_HOSTS, androidCerts: ANDROID_CERTS, lyricsHosts: LYRICS_HOSTS, lyricsApiHosts: LYRICS_API_HOSTS, lyricsAdmins: LYRICS_ADMINS, devIds: DEV_IDS, yaCatalog: new YaCatalog({ log: console.log }), adminIds: ADMIN_IDS, github, logs, dataDir: env.DATA_DIR || '/data', images, waveMix: waveMixer({ lastfmKey: env.LASTFM_KEY || '', log: console.log }), waveMood: moodTagger({ lastfmKey: env.LASTFM_KEY || '', log: console.log }) });
 await app.admin.init();
 setInterval(() => app.admin.tick(), 30_000).unref();
 const server = http.createServer(app);

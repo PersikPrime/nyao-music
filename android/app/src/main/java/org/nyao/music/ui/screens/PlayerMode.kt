@@ -300,6 +300,7 @@ fun ViewSettingsCard() {
         SwitchRow("Вкладка «Радио» в панели", "Прямой эфир 300+ станций из Яндекс Радио, вход не нужен", s.radioTab) { Repo.prefs.setRadioTab(it) }
         SwitchRow("«Друзья» отдельной кнопкой", "Друзья и комнаты — в панели, а не внутри профиля", s.navFriends) { Repo.prefs.setNavFriends(it) }
         SwitchRow("«Настройки» отдельной кнопкой", "В профиле остаются аккаунт, статистика и устройства, остальное — на своей странице", s.navPrefs) { Repo.prefs.setNavPrefs(it) }
+        SwitchRow("Вибрация при касаниях", "Лёгкий отклик на лайк, скип, перемотку, свайпы и переключатели", s.haptics) { Repo.prefs.setHaptics(it) }
         val count = 4 + (if (s.isWaveLayout || s.waveTab) 1 else 0) + (if (s.radioTab) 1 else 0) + (if (s.navFriends) 1 else 0) + (if (s.navPrefs) 1 else 0)
         if (count > 6) Text("В панели $count кнопок — на узком телефоне она станет плотной. Можно убрать вкладку «Волна» или «Радио».", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
     }
@@ -446,7 +447,7 @@ private fun SwitchRow(title: String, sub: String, on: Boolean, onChange: (Boolea
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
         }
-        Switch(checked = on, onCheckedChange = onChange)
+        Switch(checked = on, onCheckedChange = { org.nyao.music.ui.Haptics.toggle(it); onChange(it) })
     }
 }
 

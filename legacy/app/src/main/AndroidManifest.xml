@@ -6,6 +6,7 @@
 
     <application
         android:name=".NyaoApp"
+        android:icon="@drawable/nyao_icon"
         android:allowBackup="false"
         android:label="Nyao Legacy"
         android:theme="@style/Nyao">

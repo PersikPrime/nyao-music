@@ -2,7 +2,7 @@
 # Секреты (Settings → Secrets → Actions): NYAO_SSH_HOST, NYAO_SSH_USER, NYAO_SSH_KEY,
 # NYAO_TG_CLIENT_SECRET, NYAO_DB_PASSWORD, NYAO_TG_RELAY (адрес ретранслятора на Cloudflare),
 # NYAO_FCM_SERVICE_ACCOUNT (JSON ключа сервисного аккаунта Firebase — для push), NYAO_ADMIN_IDS и NYAO_GH_ADMIN_TOKEN (Nyao Automator).
-# Токены музыкальных сервисов на сервер не попадают.
+# SoundCloud OAuth использует сервер для обмена кода и обновления токенов.
 name: Server deploy
 
 on:
@@ -54,10 +54,14 @@ jobs:
 
       - name: Файл .env
         env:
+          GOOGLE_ID: ${{ secrets.NYAO_GOOGLE_CLIENT_ID || vars.NYAO_GOOGLE_CLIENT_ID }}
+          GOOGLE_SECRET: ${{ secrets.NYAO_GOOGLE_CLIENT_SECRET }}
           TG_SECRET: ${{ secrets.NYAO_TG_CLIENT_SECRET }}
           DB_PASSWORD: ${{ secrets.NYAO_DB_PASSWORD }}
           # адрес Cloudflare Worker из server/cloudflare-worker.js: в РФ ТСПУ режет серверу oauth.telegram.org
           TG_RELAY: ${{ secrets.NYAO_TG_RELAY }}
+          SC_CLIENT_ID: ${{ secrets.NYAO_SC_CLIENT_ID }}
+          SC_CLIENT_SECRET: ${{ secrets.NYAO_SC_CLIENT_SECRET }}
           LASTFM_KEY: ${{ secrets.NYAO_LASTFM_KEY }}
           FCM: ${{ secrets.NYAO_FCM_SERVICE_ACCOUNT }}
           KS_B64: ${{ secrets.NYAO_KEYSTORE_B64 }}
@@ -76,6 +80,11 @@ jobs:
           test -n "$TG_SECRET" || echo "::warning::Нет секрета NYAO_TG_CLIENT_SECRET — вход через Telegram будет выключен"
           test -n "$FCM" || echo "::warning::Нет секрета NYAO_FCM_SERVICE_ACCOUNT — push-уведомления будут выключены"
           test -n "$GH_ADMIN_TOKEN" || echo "::warning::Нет секрета NYAO_GH_ADMIN_TOKEN — в Nyao Automator не будет сборок, заметок к релизам и операций с сервером"
+          if [ -n "$GOOGLE_ID" ] && [ -n "$GOOGLE_SECRET" ]; then
+            echo "Google sign-in: configuration present"
+          else
+            echo "::warning::Google sign-in: configuration incomplete"
+          fi
           q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
           {
             echo "DOMAIN=$DOMAIN"
@@ -87,11 +96,15 @@ jobs:
             # разработчики: Telegram ID через запятую — секрет или переменная NYAO_DEV_IDS (Settings → Secrets and variables → Actions)
             echo "DEV_IDS=${{ secrets.NYAO_DEV_IDS || vars.NYAO_DEV_IDS }}"
             echo "ANDROID_CERT_SHA256=$CERT"
+            echo "GOOGLE_CLIENT_ID=$(q "$GOOGLE_ID")"
+            echo "GOOGLE_CLIENT_SECRET=$(q "$GOOGLE_SECRET")"
             echo "TG_CLIENT_ID=$TG_CLIENT_ID"
             echo "TG_CLIENT_SECRET=$(q "$TG_SECRET")"
             echo "POSTGRES_PASSWORD=$(q "$DB_PASSWORD")"
             echo "TG_RELAY=$(q "$TG_RELAY")"
             # ключ Last.fm приложения (тот же, что у ПК): своя волна Nyao берёт оттуда похожие треки
+            echo "SC_CLIENT_ID=$(q "$SC_CLIENT_ID")"
+            echo "SC_CLIENT_SECRET=$(q "$SC_CLIENT_SECRET")"
             echo "LASTFM_KEY=$(q "$LASTFM_KEY")"
             # запасные IP Cloudflare для ретранслятора, если провайдер режет его адреса (Variables → NYAO_TG_RELAY_IPS)
             echo "TG_RELAY_IPS=${{ vars.NYAO_TG_RELAY_IPS }}"

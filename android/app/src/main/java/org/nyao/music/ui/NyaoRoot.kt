@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.widthIn
 
 import androidx.compose.ui.input.pointer.pointerInput
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 
 import org.nyao.music.ui.components.NyaoIcons
@@ -166,6 +167,8 @@ private fun isProfileArea(r: Route, s: org.nyao.music.data.Settings): Boolean {
 fun NyaoRoot() {
     val scope = rememberCoroutineScope()
     val model = remember { AppModel(scope) }
+    val rootView = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(rootView) { Haptics.attach(rootView) }
     val settings by Repo.prefs.settings.collectAsState()
     var toast by remember { mutableStateOf<Toast?>(null) }
     var requiredUpdate by remember { mutableStateOf<org.nyao.music.data.UpdateInfo?>(null) }
@@ -266,9 +269,50 @@ fun NyaoRoot() {
 
         // техработы — заглушка поверх всего (скачанное слушать можно)
         val svc by Repo.status.collectAsState()
-        AnimatedVisibility(svc.maintenance.active, enter = fadeIn(), exit = fadeOut()) {
-            org.nyao.music.ui.screens.MaintenanceScreen(model)
+        val maintenanceUser by Repo.cloud.user.collectAsState()
+        val maintenance = svc.maintenance
+        var maintenanceAccess by remember(maintenance, maintenanceUser) { mutableStateOf(false) }
+        var maintenanceBypass by remember(maintenance, maintenanceUser) { mutableStateOf(false) }
+        var openingMaintenance by remember(maintenance, maintenanceUser) { mutableStateOf(false) }
+
+        LaunchedEffect(maintenance, maintenanceUser, openingMaintenance) {
+            if (!maintenance.active || maintenanceUser == null) return@LaunchedEffect
+            while (true) {
+                val allowed = try {
+                    Repo.cloud.maintenanceAdmin()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                maintenanceAccess = allowed
+                if (!allowed && maintenanceBypass) PlayerConnection.pauseIfPlaying()
+                maintenanceBypass = allowed && (maintenanceBypass || openingMaintenance)
+                if (openingMaintenance) {
+                    openingMaintenance = false
+                    return@LaunchedEffect
+                }
+                delay(120_000L)
+            }
         }
+
+        AnimatedVisibility(maintenance.active && !maintenanceBypass, enter = fadeIn(), exit = fadeOut()) {
+            org.nyao.music.ui.screens.MaintenanceScreen(
+                model, onAdminOpen = if (maintenanceAccess && !openingMaintenance) {
+                    { openingMaintenance = true }
+                } else null,
+            )
+        }
+        if (maintenance.active && maintenanceBypass) {
+            Text(
+                "Идут техработы · режим проверки",
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                    .background(NyaoColors.S3, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+                color = NyaoColors.Text, style = MaterialTheme.typography.labelSmall,
+            )
+        }
+
+        if (model.cloudSignInOpen && maintenanceUser == null) org.nyao.music.ui.screens.NyaoSignInSheet(model)
 
         TopToast(toast, onDismiss = { toast = null }, modifier = Modifier.align(Alignment.TopCenter))
 
@@ -689,23 +733,71 @@ private fun ToolbarItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Мини-плеер из макета: капсула в цвет обложки, круглая обложка, квадратная кнопка паузы и волна прогресса */
+/** Мини-плеер из макета: капсула в цвет обложки, круглая обложка, квадратная кнопка паузы, прогресс — осветлением капсулы */
 @Composable
 private fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val current by PlayerConnection.current.collectAsState()
     val playing by PlayerConnection.playing.collectAsState()
     val t = current ?: return
     val pal = rememberCoverPalette(t.cover)
-    var progress by remember { mutableFloatStateOf(0f) }
+    // Прогресс — заливка самой капсулы слева направо (осветление), без отдельной полоски.
+    // Между опросами позиции заливка едет линейно, на новом треке сразу сбрасывается в ноль.
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(t.id) {
+        progress.snapTo(0f)
         while (true) {
             val d = PlayerConnection.durationMs()
-            progress = if (d > 0) PlayerConnection.positionMs().toFloat() / d else 0f
-            delay(500)
+            val target = (if (d > 0) PlayerConnection.positionMs().toFloat() / d else 0f).coerceIn(0f, 1f)
+            // на паузе позиция стоит — просто ждём, иначе плавно доезжаем до новой точки
+            if (target == progress.value) delay(500)
+            else progress.animateTo(target, tween(500, easing = androidx.compose.animation.core.LinearEasing))
         }
     }
-    Box(modifier.fillMaxWidth().height(64.dp).bouncy().clip(RoundedCornerShape(32.dp)).background(pal.surface).clickable(onClick = onOpen)) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Свайп по капсуле: влево — следующий, вправо — предыдущий. На пороге — «тик», отпустил — щелчок и смена трека.
+    val scope = rememberCoroutineScope()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val threshold = with(density) { 72.dp.toPx() }
+    val shift = remember { androidx.compose.animation.core.Animatable(0f) }
+    var armed by remember { mutableStateOf(false) }
+    Box(
+        modifier.fillMaxWidth().height(64.dp).bouncy().clip(RoundedCornerShape(32.dp)).background(pal.surface)
+            .pointerInput(Unit) {
+                var x = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { armed = false; x = shift.value },
+                    onDragEnd = {
+                        val dx = x
+                        armed = false
+                        scope.launch {
+                            if (kotlin.math.abs(dx) >= threshold) {
+                                val dir = if (dx < 0) 1 else -1
+                                Haptics.skip(dir)
+                                if (dir > 0) PlayerConnection.next() else PlayerConnection.prev()
+                                shift.animateTo(-dir * threshold * 1.6f, tween(120))
+                                shift.snapTo(dir * threshold * 0.8f)
+                            }
+                            shift.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 420f))
+                        }
+                    },
+                    onDragCancel = { armed = false; scope.launch { shift.animateTo(0f, spring(dampingRatio = 0.6f)) } },
+                    onHorizontalDrag = { change, dx ->
+                        change.consume()
+                        // за порогом тянется туже — как резинка
+                        x += dx * (if (kotlin.math.abs(x) > threshold) 0.35f else 1f)
+                        val to = x
+                        scope.launch { shift.snapTo(to) }
+                        val past = kotlin.math.abs(x) >= threshold
+                        if (past != armed) { if (past) Haptics.threshold() else Haptics.tick(); armed = past }
+                    },
+                )
+            }
+            .clickable(onClick = onOpen),
+    ) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(progress.value).background(pal.onContainer.copy(alpha = 0.10f)))
+        Row(Modifier.fillMaxSize().graphicsLayer {
+            translationX = shift.value
+            alpha = 1f - (kotlin.math.abs(shift.value) / (threshold * 2.4f)).coerceIn(0f, 0.6f)
+        }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SpinningCover(t.cover, playing)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 AnimatedContent(t.title, transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) }, label = "miniTitle") { title ->
@@ -714,18 +806,10 @@ private fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
                 Text(t.artist + " · " + org.nyao.music.ui.components.sourceShort(t.source), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = pal.sub)
             }
             Box(
-                Modifier.size(48.dp).bouncy().clip(org.nyao.music.ui.theme.smallButtonShape()).background(pal.accent).clickable { PlayerConnection.toggle() },
+                Modifier.size(48.dp).bouncy().clip(org.nyao.music.ui.theme.smallButtonShape()).background(pal.accent).clickable { Haptics.tap(); PlayerConnection.toggle() },
                 contentAlignment = Alignment.Center,
             ) { Icon(if (playing) NyaoIcons.Pause else NyaoIcons.PlayArrow, if (playing) "Пауза" else "Играть", tint = pal.onAccent) }
-            IconButton(onClick = { PlayerConnection.next() }) { Icon(NyaoIcons.SkipNext, "Следующий", tint = pal.onContainer) }
-        }
-        // Прогресс — тонкая прямая полоска внутри капсулы и без перемотки: нажатие на нижнюю половину
-        // мини-плеера открывает экран «Сейчас играет», а не перематывает трек (перемотка — там, на волне)
-        Box(
-            Modifier.align(Alignment.BottomCenter).padding(start = 32.dp, end = 32.dp, bottom = 4.dp)
-                .fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(pal.container),
-        ) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).clip(RoundedCornerShape(2.dp)).background(pal.accent))
+            IconButton(onClick = { Haptics.skip(1); PlayerConnection.next() }) { Icon(NyaoIcons.SkipNext, "Следующий", tint = pal.onContainer) }
         }
     }
 }

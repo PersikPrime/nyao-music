@@ -184,7 +184,7 @@ struct Onboarding: View {
         VStack(spacing: 18) {
             Spacer()
             RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(hex: "#17142A")).frame(width: 96, height: 96)
-                .overlay(Image(systemName: "waveform").font(.system(size: 46, weight: .bold)).foregroundStyle(Nyao.accent))
+                .overlay(Image("NyaoMark").resizable().scaledToFit().padding(10))
             Text("Nyao Music").font(Nyao.title(32))
             Text("Яндекс, VK и SoundCloud в одном плеере.\nВойди хотя бы в один сервис.").multilineTextAlignment(.center).foregroundStyle(Nyao.muted)
             Spacer()

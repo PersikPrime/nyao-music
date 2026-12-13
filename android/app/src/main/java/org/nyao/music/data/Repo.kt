@@ -132,6 +132,16 @@ object Repo {
         _favArtists.value = FavArtist.listFromJson(runCatching { org.json.JSONArray(prefs.favArtists) }.getOrNull())
         wave = WaveMixer(ya, yt, sc, vk, prefs, recentProvider = { cloud.recentIds() }, isDown = { !up(it) }, favorites = { _favArtists.value }, sp = sp, historyProvider = { cloud.waveHistory() }, cloud = cloud)
         seedAccounts()
+        warmLiked()
+    }
+
+    /**
+     * Сердечки не должны зависеть от того, открывали ли «Мне нравится»: при старте берём лайки из кэша
+     * медиатеки, затем тихо обновляем из сервисов.
+     */
+    private fun warmLiked() = bg.launch {
+        runCatching { library.liked() }.getOrNull()?.let { cached -> _liked.value = _liked.value + cached.map { it.id } }
+        if (Net.isOnline) runCatching { likedTracks() }
     }
 
     fun track(id: String): Track? = tracks[id]
@@ -393,7 +403,18 @@ object Repo {
         return list
     }
 
-    suspend fun likedTracks(): List<Track> = coroutineScope {
+    private var likedLoad: kotlinx.coroutines.Deferred<List<Track>>? = null
+    private val likedLock = Any()
+
+    /** Одна загрузка лайков на всех: прогрев при старте, медиатека и плеер ждут один и тот же запрос */
+    suspend fun likedTracks(): List<Track> {
+        val job = synchronized(likedLock) {
+            likedLoad?.takeIf { it.isActive } ?: bg.async { loadLikedTracks() }.also { likedLoad = it }
+        }
+        return job.await()
+    }
+
+    private suspend fun loadLikedTracks(): List<Track> = coroutineScope {
         val cached = library.liked()
         if (!Net.isOnline) {
             // без интернета — то, что сохранили в прошлый раз (экран сам оставит из этого только скачанное)

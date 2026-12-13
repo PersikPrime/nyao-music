@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('nyao', {
   coverColor: (url) => call('cover:color', url),
   dev: {
     info: () => call('dev:info'),
+    goLibrespotFlag: (on) => call('dev:goLibrespotFlag', on),
+    goLibrespotUse: (on) => call('dev:goLibrespotUse', on),
     librespotFlag: (on) => call('dev:librespotFlag', on),
     librespotClientId: (id) => call('dev:librespotClientId', id),
     librespotLogin: () => call('dev:librespotLogin'),
@@ -78,6 +80,7 @@ contextBridge.exposeInMainWorld('nyao', {
   },
   status: {
     get: (force) => call('status:get', force),
+    maintenanceAdmin: () => call('status:maintenanceAdmin'),
     onChange: (cb) => ipcRenderer.on('status', (_e, s) => cb(s))
   },
   fsvideo: { get: (artist, title, force) => call('fsvideo:get', artist, title, force) },
@@ -103,7 +106,7 @@ contextBridge.exposeInMainWorld('nyao', {
     next: () => call('spotify:next'),
     volume: (v) => call('spotify:volume', v),
     modes: () => call('spotify:modes'),
-    snapshot: () => call('spotify:snapshot'),
+    snapshot: (refresh) => call('spotify:snapshot', refresh === true),
     debug: () => call('spotify:debug'),
     onState: (fn) => on('spotify:state', fn),
     // трек Spotify играет копией из другого сервиса (нет Premium): { id, track }
@@ -162,6 +165,7 @@ contextBridge.exposeInMainWorld('nyao', {
   library: {
     playlists: () => call('library:playlists'),
     liked: () => call('library:liked'),
+    likedSource: source => call('library:likedSource', source),
     tracks: (id) => call('library:tracks', id)
   },
   mix: {
@@ -196,7 +200,10 @@ contextBridge.exposeInMainWorld('nyao', {
   },
   cloud: {
     status: () => call('cloud:status'),
-    login: () => call('cloud:login'),
+    login: (provider) => call('cloud:login', provider),
+    providers: () => call('cloud:providers'),
+    googleLink: () => call('cloud:googleLink'),
+    googleUnlink: () => call('cloud:googleUnlink'),
     cancel: () => call('cloud:cancel'),
     logout: () => call('cloud:logout'),
     me: () => call('cloud:me'),

@@ -3,5 +3,6 @@
 export const spMode = {
   fallback: true,
   native: false,
+  go: false,
   subs: new Map() // id трека Spotify → копия, которая играет вместо него
 };

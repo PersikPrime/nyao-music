@@ -1,5 +1,6 @@
 package org.nyao.music.ui.screens
 
+import org.nyao.music.ui.Haptics
 import androidx.compose.foundation.basicMarquee
 
 import org.nyao.music.ui.components.NyaoIcons
@@ -15,6 +16,12 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -133,14 +140,16 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
         }
     }
     val isLiked = (if (live) onAirYa?.id else t.id)?.let { it in liked } == true
-    val upNext = nextList.take(40)
-    val played = playedList.filter { it.id != t.id }.take(40)
+    // в плеере — только ближайшие 5, вся очередь (и то, что уже играло) — в шторке
+    val upNext = nextList.take(5)
+    val playedCount = playedList.count { it.id != t.id }
     val wave = mode == Repo.Mode.WAVE
-    // индекс заголовка очереди: шапка, обложка, название, сервис, прогресс, кнопки, инструменты (+ текст)
-    val queueItem = 7 + if (showLyrics) 1 else 0
+    var queueOpen by remember { mutableStateOf(false) }
 
+    Box(Modifier.fillMaxSize().background(pal.background)) {
+    LiveBackdrop(pal, playing)
     LazyColumn(
-        Modifier.fillMaxSize().background(pal.background),
+        Modifier.fillMaxSize(),
         state = listState,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -162,8 +171,9 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
                 AnimatedContent(
                     t,
                     transitionSpec = {
-                        (slideInHorizontally(spring(dampingRatio = 0.8f, stiffness = 300f)) { it / 2 } + fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith
-                            (slideOutHorizontally(spring(dampingRatio = 0.9f, stiffness = 300f)) { -it / 2 } + fadeOut() + scaleOut(targetScale = 0.85f))
+                        val dir = Haptics.skipDir.also { Haptics.skipDir = 1 }
+                        (slideInHorizontally(spring(dampingRatio = 0.8f, stiffness = 300f)) { dir * it / 2 } + fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith
+                            (slideOutHorizontally(spring(dampingRatio = 0.9f, stiffness = 300f)) { -dir * it / 2 } + fadeOut() + scaleOut(targetScale = 0.85f))
                     },
                     contentKey = { it.id },
                     label = "cover",
@@ -243,6 +253,7 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
                     progress = if (dur > 0) pos.toFloat() / dur else 0f,
                     playing = playing,
                     onSeek = { f -> PlayerConnection.seekTo((f * dur).toLong()) },
+                    tickEvery = if (dur > 0) (10_000f / dur).coerceIn(0.01f, 0.25f) else 0f,
                     color = pal.accent,
                     trackColor = pal.container.copy(alpha = 0.7f),
                     wavy = !mono,
@@ -261,18 +272,18 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(64.dp).bouncy().clip(CircleShape).background(pal.surface).clickable { PlayerConnection.prev() },
+                    Modifier.size(64.dp).bouncy().clip(CircleShape).background(pal.surface).clickable { Haptics.skip(-1); PlayerConnection.prev() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(NyaoIcons.SkipPrevious, "Предыдущий", tint = pal.onContainer, modifier = Modifier.size(30.dp)) }
                 Box(
-                    Modifier.size(92.dp).bouncy().clip(playButtonShape(playing)).background(pal.accent).clickable { PlayerConnection.toggle() },
+                    Modifier.size(92.dp).bouncy().clip(playButtonShape(playing)).background(pal.accent).clickable { Haptics.tap(); PlayerConnection.toggle() },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (buffering && !playing) CircularProgressIndicator(color = pal.onAccent, modifier = Modifier.size(30.dp), strokeWidth = 3.dp)
                     else Icon(if (playing) NyaoIcons.Pause else NyaoIcons.PlayArrow, if (playing) "Пауза" else "Играть", tint = pal.onAccent, modifier = Modifier.size(40.dp))
                 }
                 Box(
-                    Modifier.size(64.dp).bouncy().clip(CircleShape).background(pal.surface).clickable { PlayerConnection.next() },
+                    Modifier.size(64.dp).bouncy().clip(CircleShape).background(pal.surface).clickable { Haptics.skip(1); PlayerConnection.next() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(NyaoIcons.SkipNext, "Следующий", tint = pal.onContainer, modifier = Modifier.size(30.dp)) }
             }
@@ -281,18 +292,18 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
             val playRadius by animateFloatAsState(if (playing) 20f else 40f, spring(dampingRatio = 0.65f), label = "pr")
             Row(Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
-                    Modifier.weight(1f).height(80.dp).bouncy().clip(RoundedCornerShape(28.dp, 12.dp, 12.dp, 28.dp)).background(pal.container).clickable { PlayerConnection.prev() },
+                    Modifier.weight(1f).height(80.dp).bouncy().clip(RoundedCornerShape(28.dp, 12.dp, 12.dp, 28.dp)).background(pal.container).clickable { Haptics.skip(-1); PlayerConnection.prev() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(NyaoIcons.SkipPrevious, "Предыдущий", tint = pal.onContainer, modifier = Modifier.size(32.dp)) }
                 Box(
-                    Modifier.weight(playWeight).height(80.dp).bouncy().clip(RoundedCornerShape(playRadius.dp)).background(pal.accent).clickable { PlayerConnection.toggle() },
+                    Modifier.weight(playWeight).height(80.dp).bouncy().clip(RoundedCornerShape(playRadius.dp)).background(pal.accent).clickable { Haptics.tap(); PlayerConnection.toggle() },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (buffering && !playing) CircularProgressIndicator(color = pal.onAccent, modifier = Modifier.size(30.dp), strokeWidth = 3.dp)
                     else Icon(if (playing) NyaoIcons.Pause else NyaoIcons.PlayArrow, if (playing) "Пауза" else "Играть", tint = pal.onAccent, modifier = Modifier.size(38.dp))
                 }
                 Box(
-                    Modifier.weight(1f).height(80.dp).bouncy().clip(RoundedCornerShape(12.dp, 28.dp, 28.dp, 12.dp)).background(pal.container).clickable { PlayerConnection.next() },
+                    Modifier.weight(1f).height(80.dp).bouncy().clip(RoundedCornerShape(12.dp, 28.dp, 28.dp, 12.dp)).background(pal.container).clickable { Haptics.skip(1); PlayerConnection.next() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(NyaoIcons.SkipNext, "Следующий", tint = pal.onContainer, modifier = Modifier.size(32.dp)) }
             }
@@ -303,10 +314,7 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
                 Tool(NyaoIcons.FormatQuote, "Текст", showLyrics, pal, enabled = !live) {
                     showLyrics = !showLyrics
                 }
-                // очередь всегда ниже — кнопка просто прокручивает к ней
-                Tool(NyaoIcons.QueueMusic, "Очередь", false, pal) {
-                    scope.launch { listState.animateScrollToItem(queueItem) }
-                }
+                Tool(NyaoIcons.QueueMusic, "Очередь", queueOpen, pal) { queueOpen = true }
                 Tool(NyaoIcons.Shuffle, if (shuffle) "Перемешивание включено" else "Перемешать", shuffle, pal, enabled = !wave && !live) { PlayerConnection.toggleShuffle() }
                 Tool(
                     if (repeat == Player.REPEAT_MODE_ONE) NyaoIcons.RepeatOne else NyaoIcons.Repeat,
@@ -348,7 +356,7 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("ДАЛЕЕ", style = MaterialTheme.typography.labelSmall, color = pal.sub, modifier = Modifier.weight(1f))
-                if (upNext.isNotEmpty()) Text("${upNext.size}${if (nextList.size > upNext.size) "+" else ""}", style = MaterialTheme.typography.labelSmall, color = pal.sub)
+                if (nextList.isNotEmpty()) Text(if (nextList.size >= 50) "50+" else nextList.size.toString(), style = MaterialTheme.typography.labelSmall, color = pal.sub)
             }
         }
         if (upNext.isEmpty()) item {
@@ -369,25 +377,28 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
                 if (Repo.cloud.loggedIn) androidx.compose.material3.DropdownMenuItem(text = { Text("Отправить другу") }, onClick = { close(); org.nyao.music.playback.Friends.shareRequest.value = q })
             }
         }
-        if (played.isNotEmpty()) {
-            item {
-                Text(
-                    "УЖЕ ИГРАЛО",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = pal.sub,
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(start = 28.dp, top = 20.dp, bottom = 8.dp),
-                )
-            }
-            itemsIndexed(played, key = { _, p -> "p" + p.id }) { i, q ->
-                QueueRow(model, q, q.id in liked, groupShape(i, played.size), pal, past = true, onPlay = { PlayerConnection.replay(q) }) { close ->
-                    androidx.compose.material3.DropdownMenuItem(text = { Text("Играть снова") }, onClick = { close(); PlayerConnection.replay(q) })
-                    androidx.compose.material3.DropdownMenuItem(text = { Text("Играть следующим") }, onClick = { close(); PlayerConnection.playNext(q) })
-                    androidx.compose.material3.DropdownMenuItem(text = { Text("Похожее · радио по треку") }, onClick = { close(); PlayerConnection.startRadio(q) })
+        // вся очередь — отдельной кнопкой, как в Spotify
+        if (nextList.size > upNext.size || playedCount > 0) item {
+            Box(Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(top = 12.dp), contentAlignment = Alignment.Center) {
+                Row(
+                    Modifier.bouncy().clip(RoundedCornerShape(22.dp)).background(pal.surface).clickable { queueOpen = true }
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(NyaoIcons.QueueMusic, null, tint = pal.onContainer, modifier = Modifier.size(20.dp))
+                    Text(
+                        "Вся очередь" + if (nextList.size > upNext.size) " · ${if (nextList.size >= 50) "50+" else nextList.size}" else "",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = pal.onContainer,
+                    )
                 }
             }
         }
         item { Spacer(Modifier.navigationBarsPadding().height(28.dp)) }
     }
+    }
+    if (queueOpen) QueueSheet(model, pal) { queueOpen = false }
     if (showInfo) TrackInfoSheet(model, t) { showInfo = false }
 }
 
@@ -613,20 +624,38 @@ private fun LikeCookie(liked: Boolean, pal: CoverPalette, onClick: () -> Unit) {
     val depth by animateFloatAsState(if (liked) 0.08f else 0.0f, spring(dampingRatio = 0.5f), label = "like")
     // «Хлопок» при лайке: сердце подпрыгивает и чуть поворачивается
     val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+    // Искры: при лайке из «печеньки» разлетаются точки цвета обложки
+    val sparks = remember { androidx.compose.animation.core.Animatable(1f) }
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(liked) {
         if (first) {
             first = false
             return@LaunchedEffect
         }
+        if (liked) launch { sparks.snapTo(0f); sparks.animateTo(1f, androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
         pop.snapTo(if (liked) 1.3f else 0.8f)
         pop.animateTo(1f, spring(dampingRatio = 0.3f, stiffness = 500f))
+    }
+    Box(contentAlignment = Alignment.Center) {
+    androidx.compose.foundation.Canvas(Modifier.size(56.dp)) {
+        val t = sparks.value
+        if (t >= 1f) return@Canvas
+        val r0 = size.minDimension / 2f
+        val fly = 30.dp.toPx() * t
+        for (i in 0 until 8) {
+            val ang = i * (Math.PI * 2 / 8) + 0.35
+            val far = if (i % 2 == 0) 1f else 0.7f
+            val d = r0 * 0.85f + fly * far
+            val c = androidx.compose.ui.geometry.Offset(center.x + (kotlin.math.cos(ang) * d).toFloat(), center.y + (kotlin.math.sin(ang) * d).toFloat())
+            drawCircle(pal.accent.copy(alpha = (1f - t).coerceIn(0f, 1f)), radius = (if (i % 2 == 0) 3.5f else 2.5f).dp.toPx() * (1f - t * 0.6f), center = c)
+        }
     }
     Box(
         Modifier.size(56.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value; rotationZ = (pop.value - 1f) * 40f }.bouncy().clip(if (Look.current.mono) CircleShape else PolarShape(9, depth)).background(if (liked) pal.accent else pal.surface).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(if (liked) NyaoIcons.Favorite else NyaoIcons.FavoriteBorder, if (liked) "Убрать из «Мне нравится»" else "Нравится", tint = if (liked) pal.onAccent else pal.sub)
+    }
     }
 }
 
@@ -788,4 +817,50 @@ private fun LyricsPanel(track: org.nyao.music.data.Track, posMs: Long, pal: Cove
             }
         }
     }
+}
+
+
+/**
+ * Живой фон плеера: медленно плывущие пятна цветов обложки и лёгкое зерно вместо ровной заливки.
+ * На паузе пятна притухают; в Mono — сдержаннее.
+ */
+@Composable
+private fun LiveBackdrop(pal: CoverPalette, playing: Boolean) {
+    val mono = Look.current.mono
+    val drift = rememberInfiniteTransition(label = "backdrop")
+    val a by drift.animateFloat(0f, TAU_F, infiniteRepeatable(tween(29_000, easing = LinearEasing)), label = "a")
+    val b by drift.animateFloat(0f, TAU_F, infiniteRepeatable(tween(41_000, easing = LinearEasing)), label = "b")
+    val glow by animateFloatAsState(if (playing) 1f else 0.55f, tween(1400), label = "glow")
+    val k = glow * (if (mono) 0.5f else 1f)
+    val grain = remember { grainTile() }
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        fun blob(c: Color, x: Float, y: Float, r: Float, alpha: Float) {
+            val at = androidx.compose.ui.geometry.Offset(x, y)
+            drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(c.copy(alpha = alpha * k), Color.Transparent), center = at, radius = r), radius = r, center = at)
+        }
+        blob(pal.accent, w * (0.25f + 0.18f * kotlin.math.cos(a)), h * (0.2f + 0.07f * kotlin.math.sin(a)), w * 0.95f, 0.30f)
+        blob(pal.container, w * (0.82f + 0.14f * kotlin.math.sin(b)), h * (0.48f + 0.10f * kotlin.math.cos(b)), w * 1.05f, 0.55f)
+        blob(pal.accent, w * (0.35f + 0.2f * kotlin.math.sin(a + b)), h * (0.85f + 0.05f * kotlin.math.cos(b)), w * 0.8f, 0.16f)
+        drawRect(
+            androidx.compose.ui.graphics.ShaderBrush(androidx.compose.ui.graphics.ImageShader(grain, androidx.compose.ui.graphics.TileMode.Repeated, androidx.compose.ui.graphics.TileMode.Repeated)),
+            alpha = 0.07f,
+        )
+    }
+}
+
+private const val TAU_F = 6.2831855f
+
+/** Плитка зерна 128×128: светлые и тёмные точки разной прозрачности */
+private fun grainTile(): androidx.compose.ui.graphics.ImageBitmap {
+    val n = 128
+    val rnd = java.util.Random(7)
+    val px = IntArray(n * n) {
+        val v = rnd.nextInt(256)
+        val a = rnd.nextInt(90)
+        android.graphics.Color.argb(a, v, v, v)
+    }
+    val bmp = android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888)
+    return bmp.asImageBitmap()
 }

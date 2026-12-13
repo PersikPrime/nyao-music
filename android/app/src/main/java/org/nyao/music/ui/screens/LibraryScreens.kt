@@ -116,6 +116,47 @@ private fun LazyListScope.trackGroup(model: AppModel, tracks: List<Track>, label
     }
 }
 
+private fun librarySearchText(value: String): String =
+    java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC).lowercase().replace('ё', 'е')
+
+private fun LazyListScope.searchableTracks(
+    model: AppModel, tracks: List<Track>, label: String, currentId: String?, liked: Set<String>, query: String,
+) {
+    val words = librarySearchText(query).split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (words.isEmpty()) {
+        trackGroup(model, tracks, label, currentId, liked)
+        return
+    }
+    val matches = tracks.withIndex().filter { (_, track) ->
+        val text = librarySearchText("${track.title} ${track.artist}")
+        words.all { it in text }
+    }
+    if (matches.isEmpty()) item { Hint("Ничего не найдено") }
+    else trackGroup(model, matches.map { it.value }, label, currentId, liked) { index ->
+        PlayerConnection.playList(tracks, matches[index].index, label)
+    }
+}
+
+@Composable
+private fun LibraryTrackSearch(query: String, change: (String) -> Unit, label: String) {
+    TextField(
+        value = query,
+        onValueChange = change,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        label = { Text(label) },
+        leadingIcon = { Icon(NyaoIcons.Search, null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) IconButton(onClick = { change("") }) { Icon(NyaoIcons.Close, "Очистить") }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = NyaoColors.S3, unfocusedContainerColor = NyaoColors.S3,
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+        ),
+    )
+}
+
 @Composable
 private fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, action: (@Composable () -> Unit)? = null) {
     Row(
@@ -165,6 +206,7 @@ private fun PlayButtons(tracks: List<Track>, label: String, modifier: Modifier =
 @Composable
 fun LibraryScreen(model: AppModel, wide: Boolean) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var likedQuery by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
     LaunchedEffect(tab) { if (tab == 0) model.loadLiked() else if (tab == 1) model.loadPlaylists() else runCatching { Repo.importYaArtists() } }
     val current by PlayerConnection.current.collectAsState()
@@ -261,7 +303,8 @@ fun LibraryScreen(model: AppModel, wide: Boolean) {
                             if (sp > 0) PillChip("Spotify · $sp", filter == org.nyao.music.data.SOURCE_SP, { filter = org.nyao.music.data.SOURCE_SP })
                         }
                     }
-                    trackGroup(model, shown, "Мне нравится", current?.id, likedIds)
+                    item { LibraryTrackSearch(likedQuery, { likedQuery = it }, "Найти в любимом") }
+                    searchableTracks(model, shown, "Мне нравится", current?.id, likedIds, likedQuery)
                 }
             }
         }
@@ -326,6 +369,7 @@ private fun GridPlaylist(p: Playlist, shape: Shape, onClick: () -> Unit) {
 
 @Composable
 fun PlaylistScreen(model: AppModel, playlist: Playlist) {
+    var trackQuery by rememberSaveable(playlist.id) { mutableStateOf("") }
     val loaded = model.playlistTracks[playlist.id]
     // список перечитывается и тогда, когда его сбросили (например, вернулся интернет)
     LaunchedEffect(playlist.id, loaded == null) { if (loaded == null) model.loadPlaylist(playlist.id) }
@@ -377,7 +421,12 @@ fun PlaylistScreen(model: AppModel, playlist: Playlist) {
                 },
             )
         }
-        if (tracks == null) item { Loading() } else trackGroup(model, tracks, playlist.title, current?.id, likedIds)
+        if (tracks == null) item { Loading() } else {
+            if (tracks.isNotEmpty()) item {
+                LibraryTrackSearch(trackQuery, { trackQuery = it }, if (playlist.id.startsWith("liked:")) "Найти в любимом" else "Найти в плейлисте")
+            }
+            searchableTracks(model, tracks, playlist.title, current?.id, likedIds, trackQuery)
+        }
     }
 }
 

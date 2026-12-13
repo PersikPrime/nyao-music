@@ -2,14 +2,7 @@
 // Показывается, пока в настройках не стоит onboarded: true. Повторно — кнопкой в «Настройках».
 import { layoutChoiceHtml } from './layouts.js';
 
-const LOGO = `<svg class="ob-logo" viewBox="0 0 120 120" aria-hidden="true">
-  <rect width="120" height="120" rx="27" fill="#13111C"/>
-  <rect x="1" y="1" width="118" height="118" rx="26" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="2"/>
-  <g fill="none" stroke-width="11" stroke-linecap="round">
-    <path d="M20 52c13-22 27-22 40 0s27 22 40 0" stroke="#FFD60A"/>
-    <path d="M20 68c13-22 27-22 40 0s27 22 40 0" stroke="#F0574A"/>
-    <path d="M20 60c13-22 27-22 40 0s27 22 40 0" stroke="#D8CEFF"/>
-  </g></svg>`;
+const LOGO = '<img class="ob-logo" src="../assets/brand-tile.svg" alt="">';
 
 const DIV = [
   ['any', 'Всё', 'Без ограничений: и любимое, и новое, и популярное — как обычная «Моя волна».'],

@@ -25,7 +25,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
-                <org.nyao.legacy.WavesView android:layout_width="36dp" android:layout_height="36dp" />
+                <ImageView android:src="@drawable/nyao_mark" android:contentDescription="@null" android:layout_width="36dp" android:layout_height="36dp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

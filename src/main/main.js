@@ -16,6 +16,7 @@ import { VKProvider } from './providers/vk.js';
 import { SpotifyProvider, SP_REDIRECT } from './providers/spotify.js';
 import { SpotifyEngine, silenceResponse } from './spotify/spotify-engine.js';
 import { versionLabel } from './version.js';
+import { GoLibrespotEngine } from './spotify/go-librespot-engine.js';
 import { LibrespotEngine } from './spotify/librespot-engine.js';
 import { SpotifyExperiment } from './spotify/experiment.js';
 import { checkUpdate, downloadAsset, fetchHot } from './updates.js';
@@ -39,6 +40,7 @@ import { findMatch } from './match.js';
 import { Spotlight } from './spotlight.js';
 import { mergeArtists } from '../renderer/search.js';
 import os from 'node:os';
+import { SoundCloudOAuth } from './soundcloud-oauth.js';
 import { loginYandex, loginYTMusic, logoutYandex, logoutYTMusic, loginSoundCloud, logoutSoundCloud, scSessionFetch, solveScCaptcha, loginVK, logoutVK, vkSessionFetch, refreshVkSession } from './auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -104,7 +106,9 @@ function watchHotStart(w) {
 
 // ---------- Ссылки nyao:// (приглашения, комнаты, профили, треки) открывают это приложение ----------
 let pendingLink = null;
+let scOAuth;
 function deepLink(raw) {
+  if (scOAuth?.callback(raw)) return;
   const link = parseDeepLink(raw);
   if (!link) return;
   if (win && !win.isDestroyed() && !win.webContents.isLoading()) {
@@ -139,6 +143,14 @@ const fetchFn = (url, opts) => net.fetch(url, opts);
 
 // Статус с сервера Nyao: техработы (заглушка на весь экран) и сбои отдельных сервисов (плашка, их треки пропускаем)
 let svcStatus = { maintenance: { active: false }, outages: [] };
+async function maintenanceAdmin() {
+  if (!svcStatus.maintenance.active || !cloud?.loggedIn) return false;
+  const token = cloud.getToken();
+  try {
+    const result = await cloud.request('GET', '/admin/me');
+    return !!result?.role && token === cloud.getToken() && !!svcStatus.maintenance.active;
+  } catch { return false; }
+}
 async function pollStatus() {
   try {
     const res = await net.fetch(`${cloud ? cloud.base : API_BASE}/status`, { headers: { 'X-Nyao-Build': String(readVersion().build || 0) } });
@@ -398,7 +410,8 @@ function initProviders() {
   // по которым googlevideo проверяет ссылку
   const nodeFetch = globalThis.fetch.bind(globalThis);
   yt = new YTMusicProvider({ cookie: secrets.get('ytmCookie'), cacheDir: path.join(app.getPath('userData'), 'yt-cache'), fetch: nodeFetch, log: ytLog });
-  sc = new SoundCloudProvider({ token: secrets.get('scToken'), fetch: nodeFetch, writeFetch: scSessionFetch, onAccount: uid => {
+  scOAuth = new SoundCloudOAuth({ store: secrets, base: process.env.NYAO_SC_AUTH_BASE || API_BASE, open: url => shell.openExternal(url) });
+  sc = new SoundCloudProvider({ oauth: scOAuth, token: secrets.get('scToken'), fetch: nodeFetch, writeFetch: scSessionFetch, onAccount: uid => {
     const key = crypto.createHash('sha256').update(sc.token).digest('hex');
     writePending(readPending().map(x => x.account === key ? { ...x, account: 'uid:' + uid } : x));
     secrets.set('scIdentity', { key, uid: String(uid) });
@@ -426,7 +439,7 @@ function initProviders() {
     fetchFn, openUrl: url => shell.openExternal(url), redirectUri: LIBRESPOT_REDIRECT,
   });
   const standardEngine = new SpotifyEngine({ sp: standardApi, widevine: widevineReady(), onChange: st => {
-    if (!spExperiment?.active) send('spotify:state', { ...st, backend: 'sdk' });
+    if (!spExperiment?.active && !spExperiment?.goActive) send('spotify:state', { ...st, backend: 'sdk' });
   } });
   const nativeName = 'nyao-librespot' + (process.platform === 'win32' ? '.exe' : '');
   const nativeBinary = app.isPackaged
@@ -446,11 +459,19 @@ function initProviders() {
       send('spotify:state', st);
     },
   });
-  spExperiment = new SpotifyExperiment({ standardApi, standardEngine, nativeApi, nativeEngine, allowed: nativeAllowed, settings });
+  const goEngine = new GoLibrespotEngine({
+    allowed: () => !!spExperiment?.goVisible && standardApi.loggedIn,
+    account: () => standardApi.getAccount(),
+    onChange: st => { if (spExperiment?.goActive) send('spotify:state', { ...st, backend: 'go-librespot' }); },
+  });
+  spExperiment = new SpotifyExperiment({ standardApi, standardEngine, nativeApi, nativeEngine, goEngine, allowed: nativeAllowed, settings });
   sp = spExperiment.api;
   spEngine = spExperiment.engine;
   nativeEngine.volume = settings.get().volume ?? 0.8;
-  setInterval(() => { if (nativeEngine.started && !spExperiment.visible) nativeEngine.release(); }, 2000).unref();
+  setInterval(() => {
+    if (nativeEngine.started && !spExperiment.visible) nativeEngine.release();
+    if (goEngine.started && !spExperiment.goActive) goEngine.release();
+  }, 2000).unref();
   cloud = new NyaoCloud({
     dir: app.getPath('userData'),
     getToken: () => secrets.get('nyaoToken'),
@@ -666,6 +687,7 @@ function writePending(list) {
   fs.renameSync(pendingFile() + '.tmp', pendingFile());
 }
 const scAccountKey = () => {
+  if (scOAuth?.tokens) return 'uid:' + scOAuth.tokens.account.uid;
   if (!sc?.token) return null;
   const key = crypto.createHash('sha256').update(sc.token).digest('hex');
   const identity = secrets.get('scIdentity');
@@ -753,19 +775,20 @@ function handle(channel, fn) {
  * если всё равно не вышло, ставим лайк в очередь (в Nyao он уже стоит).
  */
 async function likeSoundCloud(track, on) {
-  const token = sc.token;
+  const identity = () => scOAuth?.tokens?.account || sc.token;
+  const token = identity();
   const item = scLikes.enqueue(track, on);
   const flush = async () => {
     const result = await scLikes.flush();
-    if (token !== sc.token) throw new Error('Аккаунт SoundCloud изменился — повтори запрос');
+    if (token !== identity()) throw new Error('Аккаунт SoundCloud изменился — повтори запрос');
     if (result.failures.has(item.revision)) throw result.failures.get(item.revision);
     return result;
   };
   let result = await flush();
-  if (result.error?.captcha && token === sc.token) {
+  if (result.error?.captcha && token === identity()) {
     const solved = await solveScCaptcha(win, result.error.captcha);
     if (solved) result = await flush();
-    if (token !== sc.token) throw new Error('Аккаунт SoundCloud изменился — повтори запрос');
+    if (token !== identity()) throw new Error('Аккаунт SoundCloud изменился — повтори запрос');
   }
   const pending = scLikes.list().some(x => x.srcId === String(track.srcId));
   return pending ? { on, pending: true, reason: result.error?.captcha ? 'SoundCloud ждёт проверки' : 'SoundCloud пока не принял изменение — повторю позже' } : on;
@@ -780,6 +803,7 @@ function registerIpc() {
   });
   handle('win:maximize', () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
   handle('win:close', () => win.close());
+  handle('status:maintenanceAdmin', () => maintenanceAdmin());
   handle('status:get', (force) => (force ? pollStatus() : svcStatus));
   handle('fsvideo:get', (artist, title, force) => fsVideoFor(artist, title, !!force));
   handle('win:fullscreen', (on) => {
@@ -1009,13 +1033,16 @@ function registerIpc() {
 
   // ---------- Аккаунт Nyao ----------
   handle('cloud:status', () => cloud.status());
-  handle('cloud:login', async () => {
-    const user = await cloud.login();
+  handle('cloud:login', async provider => {
+    const user = await cloud.login({ provider: provider === 'google' ? 'google' : 'telegram' });
     syncCloud();
     return user;
   });
   handle('cloud:cancel', () => cloud.cancelLogin());
-  handle('cloud:logout', async () => { spExperiment?.nativeEngine.release(); nativePermission = false; await cloud.logout(); });
+  handle('cloud:logout', async () => { spExperiment?.nativeEngine.release(); spExperiment?.goEngine.release(); nativePermission = false; await cloud.logout(); });
+  handle('cloud:providers', () => cloud.request('GET', '/auth/providers'));
+  handle('cloud:googleLink', () => cloud.login({ provider: 'google', link: true }));
+  handle('cloud:googleUnlink', () => cloud.request('DELETE', '/auth/google/link'));
   handle('cloud:me', () => cloud.me());
   // мини-соцсеть: профиль, друзья, приглашения, входящие — только эти адреса сервера
   // весь путь целиком: без «..», «//» и чужих адресов вроде /friends/../devices/5
@@ -1204,12 +1231,33 @@ function registerIpc() {
     ]);
     return { clientId: standard.clientId, hasClientId: standard.hasClientId,
       loggedIn: standard.loggedIn, regionBlocked: standard.regionBlocked, redirect: SP_REDIRECT,
-      widevine: wv, engine: spExperiment.standardEngine.status, account, native };
+      widevine: wv, engine: spEngine.status, account, native,
+      go: { flag: spExperiment.goVisible, active: spExperiment.goActive } };
   };
   handle('spotify:status', () => spStatus());
   handle('spotify:setClientId', id => { spExperiment.standardApi.setClientId(id); return spStatus(); });
   handle('spotify:login', async () => { await spExperiment.standardApi.login(); showWindow(); return spStatus(); });
-  handle('spotify:logout', () => { spExperiment.standardEngine.release(); spExperiment.standardApi.logout(); return spStatus(); });
+  handle('spotify:logout', () => { spExperiment.selectGo(false); spExperiment.standardEngine.release(); spExperiment.standardApi.logout(); return spStatus(); });
+  handle('dev:goLibrespotFlag', async on => {
+    await requireNativeDeveloper();
+    if (typeof on !== 'boolean') throw new Error('Неизвестное значение флага');
+    if (!on) spExperiment.selectGo(false);
+    settings.set({ experimentalGoLibrespot: on });
+    return spStatus();
+  });
+  handle('dev:goLibrespotUse', async on => {
+    await requireNativeDeveloper();
+    if (typeof on !== 'boolean') throw new Error('Неизвестный режим Spotify');
+    if (on) {
+      if (!spExperiment.goVisible) throw new Error('Сначала включи флаг go-librespot');
+      if (!spExperiment.standardApi.loggedIn) throw new Error('Войди в обычный Spotify в настройках Nyao — go-librespot использует эту привязку для библиотеки');
+      const engine = spExperiment.goEngine;
+      await engine.awaitReady();
+      if (!spExperiment.goVisible || !spExperiment.standardApi.loggedIn) { engine.release(); throw new Error('Подключение отменено'); }
+    }
+    spExperiment.selectGo(on);
+    return spStatus();
+  });
   handle('dev:librespotFlag', async on => {
     await requireNativeDeveloper();
     if (on !== true && on !== false) throw new Error('Неизвестное значение флага');
@@ -1231,7 +1279,7 @@ function registerIpc() {
     spExperiment.select(false);
     await spExperiment.nativeApi.login();
     const account = await spExperiment.nativeApi.getAccount(); nativeAccount = account;
-    if (!account.premium) throw new Error('Для librespot нужен Spotify Premium');
+    if (account.premium === false) throw new Error('Для librespot нужен Spotify Premium');
     await spExperiment.nativeEngine.awaitReady();
     // The worker has proved that it can establish its own Spotify session.
     if (spExperiment.nativeEngine.username && spExperiment.nativeEngine.username !== account.uid) {
@@ -1246,7 +1294,7 @@ function registerIpc() {
     spExperiment.select(false);
     if (on === true) {
       const account = await spExperiment.nativeApi.getAccount(); nativeAccount = account;
-      if (!account.premium) throw new Error('Для librespot нужен Spotify Premium');
+      if (account.premium === false) throw new Error('Для librespot нужен Spotify Premium');
       await spExperiment.nativeEngine.awaitReady(); spExperiment.select(true);
     }
     wave.invalidateLikes(); return spStatus();
@@ -1268,7 +1316,12 @@ function registerIpc() {
   handle('spotify:next', () => spEngine.nextTrack());
   handle('spotify:volume', (v) => (spEngine.started ? spEngine.setVolume(v) : null));
   handle('spotify:modes', () => spEngine.ensureModes());
-  handle('spotify:snapshot', () => ({ status: spEngine.status, snapshot: spEngine.snapshot }));
+  handle('spotify:snapshot', async refresh => {
+    if (refresh === true && !spExperiment.active && !spExperiment.goActive) {
+      return spExperiment.standardEngine.verifiedSnapshot();
+    }
+    return { status: spEngine.status, snapshot: spEngine.snapshot, verified: refresh === true && !!spEngine.snapshot };
+  });
   handle('spotify:debug', async () => {
     const wv = await Promise.race([widevineReady(), new Promise((r) => setTimeout(() => r({ ok: false, reason: 'ещё загружается' }), 300))]);
     return [
@@ -1327,7 +1380,24 @@ function registerIpc() {
       return vk.getAccount();
     }
     if (service === 'sc') {
+      // Новый вход через OAuth-приложение SoundCloud, если оно настроено на сервере Nyao;
+      // иначе — прежний вход окном сайта, чтобы SoundCloud не пропадал до настройки секретов.
+      if (await scOAuth.available()) {
+        try {
+          const account = await scOAuth.login();
+          sc.setToken(null);
+          secrets.set('scToken', null);
+          return account;
+        } catch (e) {
+          // отмена — это решение человека; сбой SoundCloud или сервера — переходим к резервному входу окном
+          if (!SoundCloudOAuth.isOutage(e)) throw e;
+          console.warn('[sc-oauth] новый вход не удался, резервный вход окном:', e.message);
+          scOAuth.markBroken(e);
+          scOAuth.clear();
+        }
+      }
       const token = await loginSoundCloud(win);
+      scOAuth.clear();
       secrets.set('scToken', token);
       sc.setToken(token);
       return sc.getAccount();
@@ -1346,6 +1416,7 @@ function registerIpc() {
       return ya.getAccount();
     }
     if (service === 'sc') {
+      scOAuth.clear();
       secrets.set('scToken', v);
       sc.setToken(v);
       return sc.getAccount();
@@ -1365,6 +1436,7 @@ function registerIpc() {
       vk.setLoggedOut();
       await logoutVK();
     } else if (service === 'sc') {
+      scOAuth.clear();
       secrets.set('scToken', null);
       sc.setToken(null);
       await logoutSoundCloud();
@@ -1405,6 +1477,12 @@ function registerIpc() {
     return [...readMixes().map(mixSummary), ...yaLists, ...ytLists, ...scLists, ...vkLists, ...spLists];
   });
 
+  handle('library:likedSource', async source => {
+    const providers = { ya, yt, sc, vk, sp };
+    if (!Object.hasOwn(providers, source)) throw new Error('Неизвестный сервис');
+    const provider = providers[source];
+    return provider?.loggedIn ? provider.likedTracks() : [];
+  });
   handle('library:liked', async () => {
     const [a, b, c, d, e] = await Promise.all([
       ya.loggedIn ? safe(ya.likedTracks(), []) : [],
@@ -1772,7 +1850,7 @@ function applyShortcuts() {
   }
 }
 app.on('will-quit', () => { globalShortcut.unregisterAll(); controlSrv?.stop(); addons?.stopAll(); });
-app.on('before-quit', () => { quitting = true; spExperiment?.nativeEngine.release(); });
+app.on('before-quit', () => { quitting = true; spExperiment?.nativeEngine.release(); spExperiment?.goEngine.release(); });
 
 app.on('window-all-closed', () => {
   rpc.disconnect();

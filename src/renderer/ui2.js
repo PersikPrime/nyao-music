@@ -19,7 +19,7 @@ const SVC_COLOR = { ya: '#FFD60A', yt: '#FF453A', sc: '#FF5500', vk: '#0077FF', 
 const SVC_HINT = { ya: 'Моя волна, лайки, плейлисты', yt: 'Лайки, миксы, главная YouTube', sc: 'Лайки, подписки, ремиксы', vk: 'Своя музыка и плейлисты · эксперимент', sp: 'Нужен Premium и свой Client ID' };
 const CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const DASH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>';
-const LOGO = '<svg width="74" height="48" viewBox="0 0 300 190" fill="none" stroke-width="26" stroke-linecap="round" role="img" aria-label="Nyao Music"><path d="M20 45c40-40 80-40 130 0s90 40 130 0" stroke="#FFD60A"/><path d="M20 95c40-40 80-40 130 0s90 40 130 0" stroke="#F0574A"/><path d="M20 145c40-40 80-40 130 0s90 40 130 0" stroke="#D8CEFF"/></svg>';
+const LOGO = '<img width="74" height="48" src="../assets/brand.svg" alt="Nyao Music">';
 const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 export function createUi2(c) {
@@ -223,10 +223,10 @@ export function createUi2(c) {
         <section class="u2-box span2 u2-prof" data-k="аккаунт nyao профиль приватность устройства статистика telegram вход выход">
           ${c.nyaoAvatar('u2-av')}
           <div class="tx"><button class="u2-name" data-action="set-sec" data-sec="account" title="Аккаунт Nyao: вход, выход, синхронизация">${esc(cl.loggedIn ? u.name || 'Аккаунт Nyao' : 'Гость')}</button>
-            <span class="hint">${cl.loggedIn ? (prof ? '@' + esc(prof.nick) + ' · ' : '') + 'аккаунт Nyao · синхронизация включена' : cl.logging ? 'Подтверди вход в Telegram' : 'История и настройки — только на этом компьютере'}</span>
+            <span class="hint">${cl.loggedIn ? (prof ? '@' + esc(prof.nick) + ' · ' : '') + 'аккаунт Nyao · синхронизация включена' : cl.logging ? 'Подтверди вход в браузере' : 'История и настройки — только на этом компьютере'}</span>
             <div class="row">${cl.loggedIn
               ? '<button class="u2-pill" data-action="go" data-route="profile">Профиль и приватность</button><button class="u2-pill" data-action="open-connect">Устройства</button><button class="u2-pill" data-action="go" data-route="stats">Статистика</button>'
-              : cl.logging ? '<button class="u2-pill" data-action="cloud-cancel">Отмена</button>' : `<button class="u2-pill tg" data-action="cloud-login">${c.TG_ICON}Войти через Telegram</button><button class="u2-pill" data-action="go" data-route="stats">Статистика</button>`}</div>
+              : cl.logging ? '<button class="u2-pill" data-action="cloud-cancel">Отмена</button>' : `<button class="u2-pill" data-action="cloud-login">Войти</button><button class="u2-pill" data-action="go" data-route="stats">Статистика</button>`}</div>
           </div>
         </section>
         <section class="u2-box span2" data-k="сервисы яндекс youtube soundcloud vk spotify вход подключить">
@@ -313,9 +313,9 @@ export function createUi2(c) {
               <section class="card nyao">${step === 'choose' ? `
                 <div><span class="eyebrow">Аккаунт Nyao</span><h2>Музыка везде со мной</h2></div>
                 <ul>${['История, лайки и миксы — на ПК, телефоне и в Minecraft', 'Nyao Connect: переключать треки с другого устройства', 'Друзья, профиль и «Слушать вместе»', 'Статистика и настройки едут за тобой'].map((t) => `<li>${CHECK}${t}</li>`).join('')}</ul>
-                <button class="btn big tg" data-u2="tg">${c.TG_ICON}Войти через Telegram</button>` : `
-                <div><span class="eyebrow">Шаг в Telegram</span><h2>Подтверди вход в боте</h2></div>
-                <ol><li class="done"><i>1</i>Открылся бот Nyao в Telegram</li><li><i>2</i>Нажми в нём «Подтвердить вход»</li><li><i>3</i>Это окно продолжит само</li></ol>
+                <button class="btn big primary" data-u2="sign-in">Войти</button>` : `
+                <div><span class="eyebrow">Вход в Nyao</span><h2>Подтверди вход в браузере</h2></div>
+                <ol><li class="done"><i>1</i>Открылось окно входа</li><li><i>2</i>Подтверди вход в свой аккаунт</li><li><i>3</i>Это окно продолжит само</li></ol>
                 <button class="btn big" data-u2="cancel">Отмена</button>`}
               </section>
               <section class="card">
@@ -348,11 +348,13 @@ export function createUi2(c) {
       const act = b.dataset.u2;
       if (act === 'guest') { step = 'svc'; draw(); }
       else if (act === 'cancel') { c.api.cloud.cancel().catch(() => {}); }
-      else if (act === 'tg') {
-        step = 'wait'; draw();
-        await c.cloudLogin();
-        step = state.cloud.loggedIn ? 'svc' : 'choose';
-        draw();
+      else if (act === 'sign-in') {
+        c.openCloudSignIn(async (provider) => {
+          step = 'wait'; draw();
+          await c.cloudLogin(provider);
+          step = state.cloud.loggedIn ? 'svc' : 'choose';
+          draw();
+        });
       } else if (act === 'svc') {
         // Spotify и VK настраиваются на своих страницах в настройках — там нужны дополнительные шаги
         if (b.dataset.v === 'sp') { await close(); c.openSection('svc:sp'); return; }

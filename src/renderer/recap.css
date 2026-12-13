@@ -1,0 +1,71 @@
+/* «Отпечаток» — итоги Nyao 2026. Ризография: бумага и краска, плашечные цвета, зерно, несовмещение.
+   Все движения ведёт таймлайн в recap.js; здесь только раскладка и материалы. */
+.rw { --paper: #efe8dc; --ink: #16121d; --lav: #b5a3ff; --pink: #ff4f8b; --sun: #ffc93c; --pad: clamp(20px, 4.2vmin, 64px);
+  position: fixed; inset: 0; z-index: 9000; overflow: hidden; background: var(--ink); color: var(--paper); font-family: Onest, sans-serif;
+  opacity: 0; transition: opacity .35s ease; user-select: none; -webkit-user-select: none; cursor: default; }
+.rw.open { opacity: 1; }
+.rw-bg { position: absolute; inset: 0; will-change: clip-path; }
+.rw-bg.paper { background: var(--paper); } .rw-bg.ink { background: var(--ink); }
+.rw-fp { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rw-grain { position: absolute; inset: -20px; pointer-events: none; opacity: .16; mix-blend-mode: multiply; }
+.rw[data-surface="ink"] .rw-grain { mix-blend-mode: screen; opacity: .07; }
+.rw-scene { position: absolute; inset: 0; padding: var(--pad); box-sizing: border-box; color: var(--ink); }
+.rw-scene.ink { color: var(--paper); }
+.rw-scene.leaving { transition: opacity .32s ease, transform .4s cubic-bezier(.4, 0, 1, 1); opacity: 0; transform: translateY(-2.5vmin); pointer-events: none; }
+.rw-a { position: absolute; will-change: transform, opacity; }
+/* параллакс глубины: композиция чуть следует за курсором, подписи по краям — нет */
+.rw-scene > .rw-a:not(.rw-k) { translate: var(--px, 0) var(--py, 0); }
+.rw-scene > .rw-a.rw-fpx { translate: var(--fx, 0) var(--fy, 0); }
+/* интерфейс поверх: прогресс, закрыть, подсказка */
+.rw-ui { position: absolute; z-index: 5; left: var(--pad); right: var(--pad); top: calc(var(--pad) * .45); display: flex; gap: 6px; align-items: center; }
+.rw-seg { flex: 1; height: 14px; border: 0; padding: 5px 0; background: none; cursor: pointer; display: flex; color: inherit; }
+.rw-seg i { flex: 1; height: 3px; border-radius: 2px; position: relative; overflow: hidden; background: color-mix(in srgb, currentColor 22%, transparent); }
+.rw-seg b { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: currentColor; }
+.rw-x { width: 40px; height: 40px; margin-left: 10px; border: 0; border-radius: 20px; background: transparent; color: inherit; cursor: pointer; display: grid; place-items: center; }
+.rw-x:hover { background: rgba(127, 127, 127, .18); }
+/* на финале оттиск уходит под шапку — шапке нужна бумажная подложка */
+.rw-ui::before { content: ''; position: absolute; z-index: -1; left: calc(var(--pad) * -1); right: calc(var(--pad) * -1); top: calc(var(--pad) * -.45); bottom: -12px; background: var(--paper); opacity: 0; transition: opacity .4s ease; }
+.rw[data-scene="final"] .rw-ui::before { opacity: .94; }
+.rw[data-surface="paper"] .rw-ui { color: var(--ink); } .rw[data-surface="ink"] .rw-ui { color: var(--paper); }
+.rw-help { position: absolute; z-index: 5; right: var(--pad); bottom: calc(var(--pad) * .45); font-size: 12px; letter-spacing: .04em; opacity: .55; }
+.rw[data-surface="paper"] .rw-help, .rw[data-surface="paper"] .rw-brand { color: var(--ink); }
+.rw-help { transition: opacity .4s ease; } .rw:not([data-scene="intro"]) .rw-help { opacity: 0; }
+.rw-brand { position: absolute; z-index: 5; left: var(--pad); bottom: calc(var(--pad) * .45); font-size: 11px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; opacity: .55; }
+.rw[data-scene="intro"] .rw-brand, .rw[data-scene="final"] .rw-brand { opacity: 0; }
+/* типографика */
+.rw-k { font-size: clamp(12px, 1.7vmin, 16px); font-weight: 600; letter-spacing: .18em; text-transform: uppercase; }
+.rw-d { font-family: Unbounded, sans-serif; font-weight: 700; letter-spacing: -.035em; line-height: .92; white-space: nowrap; }
+.rw-d .ln { display: block; overflow: clip; overflow-clip-margin: .16em; }
+.rw-d .ln > span { display: inline-block; vertical-align: top; will-change: transform; }
+.rw-t { font-size: clamp(15px, 2.15vmin, 21px); line-height: 1.42; font-weight: 500; max-width: 32em; }
+.rw-reg { display: inline-block; } /* позиция — от .rw-a (absolute); ghost позиционируется относительно него */
+.rw-reg > .rw-ghost { position: absolute; left: 0; top: 0; color: var(--pink); mix-blend-mode: multiply; pointer-events: none; }
+.rw-scene.ink .rw-reg > .rw-ghost { mix-blend-mode: screen; }
+.rw-reg > .rw-front { position: relative; }
+.rw-num { font-family: Unbounded, sans-serif; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.045em; line-height: 1; white-space: nowrap; display: inline-flex; }
+.rw-dg { display: inline-block; height: 1em; overflow: hidden; padding: 0 .07em; margin: 0 -.07em; }
+.rw-dg > span { display: flex; flex-direction: column; will-change: transform; }
+.rw-dg > span > i { font-style: normal; height: 1em; line-height: 1; }
+.rw-sp { display: inline-block; width: .26em; }
+/* обложки — дуотон и растровая точка (без чтения пикселей: внешним обложкам не нужен CORS) */
+.rw-duo { position: absolute; overflow: hidden; background: var(--tint, var(--lav)); isolation: isolate; container-type: size; }
+.rw-duo img { width: 100%; height: 100%; object-fit: cover; display: block; filter: grayscale(1) contrast(1.35) brightness(1.08); mix-blend-mode: multiply; }
+.rw-duo::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, rgba(22, 18, 29, .42) .9px, transparent 1.35px) 0 0 / 5px 5px; mix-blend-mode: multiply; pointer-events: none; }
+.rw-duo .rw-init { position: absolute; inset: 0; display: grid; place-items: center; font-family: Unbounded, sans-serif; font-weight: 700; font-size: 46cqmin; color: var(--ink); }
+.rw-rule { position: absolute; height: 1px; background: currentColor; opacity: .45; transform-origin: left; }
+.rw-row { display: flex; align-items: baseline; gap: .9em; white-space: nowrap; min-width: 0; }
+.rw-row em { font-style: normal; font-variant-numeric: tabular-nums; opacity: .7; min-width: 1.4em; font-weight: 600; }
+.rw-row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rw-row small { margin-left: auto; padding-left: 1em; font-variant-numeric: tabular-nums; opacity: .85; font-weight: 600; }
+.rw-strip { height: clamp(28px, 4.8vmin, 50px); display: flex; align-items: center; }
+.rw-strip > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); transform-origin: left; }
+.rw-strip > span { position: relative; z-index: 1; padding: 0 .8em; color: var(--paper); font-weight: 600; font-size: clamp(12px, 1.7vmin, 16px); }
+.rw-strip > small { position: absolute; font-weight: 600; font-size: clamp(12px, 1.7vmin, 16px); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rw-stamp { border: .09em solid currentColor; border-radius: 50%; display: grid; place-items: center; text-align: center; font-weight: 700; box-sizing: border-box; }
+.rw-chip { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: var(--c); }
+.rw-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.rw-btn { height: 48px; padding: 0 22px; border-radius: 24px; border: 1.5px solid var(--ink); background: var(--ink); color: var(--paper); font: 600 15px Onest, sans-serif; cursor: pointer; }
+.rw-btn.ghost { background: transparent; color: var(--ink); }
+.rw-btn.sm { height: 42px; padding: 0 14px; font-size: 14px; }
+.rw-btn:focus-visible, .rw-seg:focus-visible, .rw-x:focus-visible { outline: 2px solid var(--pink); outline-offset: 3px; }
+.rw-loading { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; letter-spacing: .2em; text-transform: uppercase; color: var(--paper); opacity: .6; }
