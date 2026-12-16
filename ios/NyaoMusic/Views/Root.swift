@@ -39,6 +39,7 @@ struct RootView: View {
     @EnvironmentObject var player: Player
     @Environment(\.horizontalSizeClass) private var hsize
     @State private var tab: Tab = .home
+    @StateObject private var live = LiveSession()
     @State private var nowPlaying = false
 
     var body: some View {
@@ -60,6 +61,9 @@ struct RootView: View {
                     .onTapGesture { repo.toast = nil }
             }
         }
+        .environmentObject(live)
+        .task(id: repo.cloudUser) { await live.listen(repo, player) }
+        .task(id: live.roomID) { await live.syncRoom(repo, player) }
         .animation(.spring(duration: 0.3), value: repo.toast)
     }
 }

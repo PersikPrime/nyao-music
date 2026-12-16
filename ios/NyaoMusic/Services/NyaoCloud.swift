@@ -27,6 +27,7 @@ final class NyaoCloud {
     @discardableResult
     private func request(_ method: String, _ path: String, _ body: JSON? = nil, long: Bool = false) async throws -> JSON {
         do { return try await requestAt(baseURL, method, path, body, long) } catch let e as ApiError { throw e } catch {
+            try Task.checkCancellation()
             guard baseURL == Self.base else { throw error }
             // новый домен не отвечает (сеть, DNS) — пробуем прежний
             baseURL = Self.legacyBase
@@ -209,4 +210,30 @@ extension NyaoCloud {
         try await request("DELETE", "/devices/" + id)
     }
     func serviceStatus() async throws -> JSON { try await request("GET", "/status") }
+}
+
+extension NyaoCloud {
+    func events(_ cursor: Int?) async throws -> JSON {
+        try await request("GET", cursor.map { "/events?cursor=\($0)" } ?? "/events?wait=0", long: true)
+    }
+    func connected() async throws -> [JSON] {
+        try await request("GET", "/connect/devices").objs("devices")
+    }
+    func command(_ id: String, _ cmd: String, _ args: JSON = [:]) async throws {
+        guard !id.isEmpty && id.allSatisfy(\.isNumber) else { throw ApiError("Устройство недоступно") }
+        try await request("POST", "/connect/\(id)/cmd", ["cmd":cmd, "args":args])
+    }
+    func room(_ action: String, code: String = "", state: JSON = [:]) async throws -> JSON? {
+        if action == "current" { return try await request("GET", "/rooms/current").obj("room") }
+        if action == "create" { return try await request("POST", "/rooms").obj("room") }
+        guard code.range(of: "^[a-zA-Z0-9]{6}$", options: .regularExpression) != nil else { throw ApiError("Введи шесть символов кода") }
+        return try await request(action == "state" ? "PUT" : "POST", "/rooms/\(code)/\(action)", state).obj("room")
+    }
+    func waveSettings() async throws -> JSON {
+        try await request("GET", "/state").obj("wave")?.obj("data") ?? [:]
+    }
+    func putWave(_ settings: JSON, at: Double) async throws {
+        let response = try await request("PUT", "/state/wave", ["data":settings, "updatedAt":at])
+        if response.bool("stale") { throw ApiError("Настройки изменились на другом устройстве") }
+    }
 }

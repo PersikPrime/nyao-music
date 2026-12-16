@@ -48,7 +48,7 @@ struct HomeView: View {
                         }
                     }
                 }
-                Spacer(minLength: 90)
+                Spacer(minLength: 12)
             }
             .padding(.top, 8)
         }
@@ -85,7 +85,7 @@ struct WaveHero: View {
     var body: some View {
         Button { player.startWave() } label: {
             ZStack(alignment: .bottomLeading) {
-                RadialGradient(colors: [Color(hex: "#3B2E7A"), Color(hex: "#17142A"), Color(hex: "#0B0A12")], center: .init(x: 0.2, y: 0.1), startRadius: 0, endRadius: 420)
+                RadialGradient(colors: [Color(hex: "#323237"), Color(hex: "#1A1A1C"), Color(hex: "#0D0D0E")], center: .init(x: 0.2, y: 0.1), startRadius: 0, endRadius: 420)
                 WaveLines().stroke(Nyao.accent, lineWidth: 3).frame(height: 110).offset(y: -40).opacity(0.9)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("МОЯ ВОЛНА · " + Source.all.filter { repo.loggedIn($0) }.map { $0 == Source.ya ? "Я" : $0.uppercased() }.joined(separator: " + "))
@@ -173,6 +173,7 @@ struct MixTile: View {
 // MARK: - Волна
 
 struct WaveView: View {
+    @AppStorage("showWaveSource") private var showSource = false
     @EnvironmentObject var repo: Repo
     @EnvironmentObject var player: Player
     @State private var mood = Prefs.shared.waveMood ?? "any"
@@ -202,12 +203,22 @@ struct WaveView: View {
             if player.mode == .wave, !player.queue.isEmpty {
                 Section("Дальше в волне") {
                     ForEach(Array(player.queue.enumerated()).dropFirst(player.index), id: \.element.id) { i, t in
-                        Button { player.jump(to: i) } label: { TrackRow(track: t, active: i == player.index) }.buttonStyle(.plain)
+                        Button { player.jump(to: i) } label: {
+                            VStack(alignment: .leading) {
+                                TrackRow(track: t, active: i == player.index)
+                                if showSource { Text(t.id).font(.caption.monospaced()) }
+                            }
+                        }.buttonStyle(.plain)
                     }
                 }
             }
         }
         .navigationTitle("Моя волна")
+        .onAppear {
+            mood = repo.prefs.waveMood ?? "any"
+            diversity = repo.prefs.waveDiversity
+            sources = Set(repo.prefs.waveSources)
+        }
         .onChange(of: mood) { _, v in repo.prefs.waveMood = v == "any" ? nil : v }
         .onChange(of: diversity) { _, v in repo.prefs.waveDiversity = v }
         .onChange(of: sources) { _, v in repo.prefs.waveSources = Array(v) }

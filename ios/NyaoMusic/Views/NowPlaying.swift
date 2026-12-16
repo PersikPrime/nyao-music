@@ -5,6 +5,7 @@ import AVKit
 /// compact — колонка справа на iPad
 struct NowPlayingView: View {
     var compact = false
+    @AppStorage("showMetadata") private var metadata = false
     @AppStorage("coverBackdrop") private var backdrop = true
     @AppStorage("roundCover") private var rounded = true
     @AppStorage("doubleLike") private var doubleLike = true
@@ -32,6 +33,7 @@ struct NowPlayingView: View {
                     }
                     .frame(maxHeight: .infinity)
                     meta(t)
+                    if metadata { Text(t.id).font(.caption.monospaced()).lineLimit(1) }
                     progress
                     controls
                     tools

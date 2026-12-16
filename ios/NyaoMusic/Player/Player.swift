@@ -27,6 +27,7 @@ final class Player: ObservableObject {
     private var statusObserver: NSKeyValueObservation?
     private var startedAt = Date()
     private var loadToken = 0
+    private var pendingRemote: (Int, Double, Bool)?
     private var retried = Set<String>()
     private var fetchingMore = false
     private var artwork: (String, MPMediaItemArtwork)?
@@ -228,8 +229,15 @@ final class Player: ObservableObject {
                 let item = AVPlayerItem(asset: AVURLAsset(url: url))
                 observe(item, track: t, token: token)
                 player.replaceCurrentItem(with: item)
-                player.play()
-                isPlaying = true
+                if let (generation, start, live) = pendingRemote, generation == token {
+                    pendingRemote = nil
+                    seek(start)
+                    if live { player.play() }
+                    isPlaying = live
+                } else {
+                    player.play()
+                    isPlaying = true
+                }
                 loading = false
                 updateNowPlaying()
                 sendNow(force: true)
@@ -359,6 +367,49 @@ final class Player: ObservableObject {
             guard current?.id == t.id else { return }
             artwork = (t.id, MPMediaItemArtwork(boundsSize: image.size) { _ in image })
             updateNowPlaying()
+        }
+    }
+}
+
+extension Player {
+    func acceptRemote(_ name: String, args: JSON) {
+        switch name {
+        case "toggle": toggle()
+        case "prev": previous()
+        case "next": next()
+        case "play": play()
+        case "pause": pause()
+        case "seek": seek(max(0, args.double("position") ?? 0))
+        case "like":
+            if let t = current { Task { await repo.toggleLike(t) } }
+        case "volume": player.volume = Float(min(1, max(0, args.double("volume") ?? 1)))
+        case "playTracks":
+            let tracks = args.objs("tracks").compactMap { NyaoCloud.parseTrack($0) }
+            let i = args.int("index")
+            guard tracks.indices.contains(i), repo.loggedIn(tracks[i].source) else {
+                repo.show("Сервис трека не подключён на этом устройстве")
+                return
+            }
+            play(tracks, at: i, label: args.str("title") ?? "Nyao Connect")
+            pendingRemote = (loadToken, args.double("position") ?? 0, args.bool("play", true))
+        default: break
+        }
+    }
+
+    func follow(_ state: JSON) {
+        guard let t = NyaoCloud.parseTrack(state.obj("track")) else {
+            if isPlaying { pause() }
+            return
+        }
+        let pos = state.double("position") ?? 0
+        let live = state.bool("playing")
+        if current?.id != t.id {
+            guard repo.loggedIn(t.source) else { return }
+            play([t], label: "Слушаем вместе")
+            pendingRemote = (loadToken, pos, live)
+        } else if !loading {
+            if abs(position - pos) > 2 { seek(pos) }
+            if live != isPlaying { live ? play() : pause() }
         }
     }
 }

@@ -26,6 +26,7 @@ struct FriendsView: View {
                 .padding(32)
             } else {
                 List {
+                    NavigationLink { ConnectView() } label: { Label("Слушать вместе", systemImage: "person.2.wave.2") }
                     let live = friends.filter { $0.now?.playing == true }
                     if !live.isEmpty {
                         Section("Сейчас слушают") {
@@ -192,7 +193,7 @@ struct UserView: View {
                             AsyncImage(url: u) { $0.resizable().scaledToFill() } placeholder: { color.opacity(0.2) }
                         } else {
                             color.opacity(0.18)
-                            CookieShape().stroke(color.opacity(0.5), lineWidth: 1.5).frame(width: 260, height: 260).offset(x: 120, y: -40)
+                            Circle().stroke(color.opacity(0.5), lineWidth: 1.5).frame(width: 260, height: 260).offset(x: 120, y: -40)
                         }
                     }
                     .frame(height: 170).frame(maxWidth: .infinity).clipped()
@@ -238,7 +239,7 @@ struct UserView: View {
                             ForEach(p.badges) { b in
                                 VStack(spacing: 6) {
                                     ZStack {
-                                        CookieShape(lobes: 12, amp: 0.06).fill(b.tone == "accent" ? color : Color(hex: "#1E2A44"))
+                                        Circle().fill(b.tone == "accent" ? color : Color(hex: "#1E2A44"))
                                         Text(b.mark).font(.system(size: b.mark.count >= 3 ? 16 : 22, weight: .heavy, design: .rounded)).foregroundStyle(b.tone == "accent" ? Nyao.ink : Color(hex: "#9FC2FF"))
                                     }
                                     .frame(width: 60, height: 60)
@@ -248,7 +249,7 @@ struct UserView: View {
                         }
                         .padding(.horizontal, 20)
                     }
-                    Spacer(minLength: 90)
+                    Spacer(minLength: 12)
                 }
             } else if let error {
                 Text(error).foregroundStyle(Nyao.muted).padding(40)
@@ -304,6 +305,9 @@ struct SettingsView: View {
     var body: some View {
         List {
             Section("Приложение") {
+                if repo.cloudUser != nil {
+                    NavigationLink { ConnectView() } label: { Label("Nyao Connect и комнаты", systemImage: "hifispeaker.2") }
+                }
                 NavigationLink { MusicOptions() } label: { Label("Воспроизведение", systemImage: "play.circle") }
                 NavigationLink { MonoOptions() } label: { Label("Оформление", systemImage: "circle.lefthalf.filled") }
                 NavigationLink { TextOptions() } label: { Label("Текст песни", systemImage: "quote.bubble") }
@@ -329,6 +333,7 @@ struct SettingsView: View {
             }
             Section("Аккаунт Nyao") {
                 if let u = repo.cloudUser {
+                    NavigationLink { CloudOptions() } label: { Label("Синхронизация", systemImage: "arrow.triangle.2.circlepath") }
                     NavigationLink { AccountOptions() } label: { Label(u.name, systemImage: "person.crop.circle") }
                     HStack {
                         Text("На этом устройстве").foregroundStyle(.secondary)
@@ -341,6 +346,7 @@ struct SettingsView: View {
                 Text("История, друзья и «сейчас играет». Входы в музыкальные сервисы остаются на этом устройстве.").font(.system(size: 12)).foregroundStyle(Nyao.muted)
             }
             Section("О приложении") {
+                NavigationLink { ServiceOptions() } label: { Label("Статус сервисов", systemImage: "waveform.path.ecg") }
                 HStack {
                     Text("Nyao Music")
                     Spacer()

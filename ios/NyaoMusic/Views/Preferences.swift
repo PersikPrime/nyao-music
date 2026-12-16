@@ -257,3 +257,117 @@ struct AccountOptions: View {
 private extension Dictionary where Key == String, Value == Any {
     var selfID: String { str("id") ?? "" }
 }
+
+struct CloudOptions: View {
+    @EnvironmentObject var repo: Repo
+    @State private var message = ""
+    @State private var busy = false
+    @State private var confirm = false
+    var body: some View {
+        Form {
+            Section {
+                Button("Получить настройки с сервера") { transfer(false) }
+                Button("Отправить настройки на сервер") { confirm = true }
+            } header: { Text("Моя волна") } footer: {
+                Text("Синхронизируются настроение и подбор. Выбор подключённых сервисов остаётся на устройстве.")
+            }
+            Section("История") {
+                Button("Отправить накопленные прослушивания") {
+                    Task {
+                        busy = true
+                        await repo.cloud.flush()
+                        let count = await History.shared.outbox().count
+                        message = count == 0 ? "История синхронизирована" : "Осталось отправить: \(count)"
+                        busy = false
+                    }
+                }
+            }
+            if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
+        }.disabled(busy)
+        .navigationTitle("Синхронизация")
+        .confirmationDialog("Заменить настроение и подбор на других устройствах?", isPresented: $confirm) {
+            Button("Отправить") { transfer(true) }
+        }
+    }
+    private func transfer(_ upload: Bool) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let stamp = nowMs()
+                let token = repo.prefs.nyaoToken
+                var remote = try await repo.cloud.waveSettings()
+                guard repo.prefs.nyaoToken == token, token != nil else { return }
+                if upload {
+                    remote["waveMood"] = (repo.prefs.waveMood as Any?) ?? NSNull()
+                    remote["waveDiversity"] = repo.prefs.waveDiversity
+                    try await repo.cloud.putWave(remote, at: stamp)
+                } else {
+                    guard !remote.isEmpty else { message = "В облаке пока нет настроек волны"; return }
+                    repo.prefs.waveMood = remote.str("waveMood")
+                    repo.prefs.waveDiversity = remote.str("waveDiversity") ?? "default"
+                }
+                message = upload ? "Настройки отправлены" : "Настройки получены"
+            } catch { message = error.localizedDescription }
+        }
+    }
+}
+
+struct ServiceOptions: View {
+    @EnvironmentObject var repo: Repo
+    @EnvironmentObject var player: Player
+    @State private var status: JSON?
+    @State private var error = ""
+    @State private var developer = false
+    @State private var ms = 0
+    @AppStorage("showMetadata") private var showMetadata = false
+    @AppStorage("showWaveSource") private var showWaveSource = false
+    var body: some View {
+        List {
+            if let status {
+                let maintenance = status.obj("maintenance") ?? [:]
+                let outages = status.arr("outages").compactMap { $0 as? String }
+                Section("Nyao") {
+                    if maintenance.bool("active") {
+                        Text(maintenance.str("title") ?? "Технические работы")
+                        Text(maintenance.str("text") ?? "")
+                        if let end = maintenance.str("until"), !end.isEmpty { Text(end) }
+                    } else { Label("Сервер доступен", systemImage: "checkmark.circle") }
+                    LabeledContent("Ответ API", value: "\(ms) мс")
+                }
+                Section("Музыкальные сервисы") {
+                    ForEach(Source.all, id: \.self) { source in
+                        LabeledContent(Source.name(source), value: outages.contains(source) ? "Сбой" : "Нет сообщений о сбоях")
+                    }
+                }
+            } else if error.isEmpty { ProgressView() }
+            if !error.isEmpty { Text(error) }
+            Button("Проверить ещё раз") { Task { await refresh() } }
+            if developer {
+                Section("Разработчик · флаги") {
+                    Toggle("ID трека в плеере", isOn: $showMetadata)
+                    Toggle("Источник в очереди волны", isOn: $showWaveSource)
+                }
+                Section("Диагностика") {
+                    LabeledContent("Сборка", value: NyaoCloud.build)
+                    LabeledContent("Очередь", value: String(player.queue.count))
+                    LabeledContent("Режим", value: player.mode.rawValue)
+                    if let text = player.error { Text(text) }
+                }
+            }
+        }.navigationTitle("Статус сервисов").task(id: repo.cloudUser) { await refresh() }
+    }
+    private func refresh() async {
+        error = ""
+        developer = false
+        do {
+            let start = Date()
+            status = try await repo.cloud.serviceStatus()
+            ms = Int(Date().timeIntervalSince(start) * 1000)
+            if repo.cloud.loggedIn {
+                let me = try await repo.cloud.account()
+                developer = me.obj("user")?.bool("dev") == true
+            }
+        } catch { status = nil; self.error = error.localizedDescription }
+    }
+}

@@ -110,32 +110,13 @@ struct SourceBadge: View {
     }
 }
 
-/// Контур «печеньки» в квадрате: n лепестков, глубина amp — как на ПК и Android
-struct CookieShape: Shape {
-    var lobes = 9
-    var amp = 0.07
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let c = CGPoint(x: rect.midX, y: rect.midY)
-        let R = min(rect.width, rect.height) / 2
-        for i in 0..<120 {
-            let t = 2 * Double.pi * Double(i) / 120
-            let r = R * (1 - amp) + R * amp * cos(Double(lobes) * t)
-            let pt = CGPoint(x: c.x + r * sin(t), y: c.y - r * cos(t))
-            i == 0 ? p.move(to: pt) : p.addLine(to: pt)
-        }
-        p.closeSubpath()
-        return p
-    }
-}
-
 struct AvatarShape: Shape {
     let kind: String?
     func path(in rect: CGRect) -> Path {
         switch kind {
         case "circle": return Circle().path(in: rect)
         case "squircle": return RoundedRectangle(cornerRadius: rect.width * 0.26, style: .continuous).path(in: rect)
-        default: return CookieShape().path(in: rect)
+        default: return Circle().path(in: rect)
         }
     }
 }
