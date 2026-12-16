@@ -47,19 +47,35 @@ final class Repo: ObservableObject {
 
     // MARK: входы
 
+    private var revision = 0
+    private var libraryRequest = 0
+    private func resetSource(_ source: String) {
+        revision += 1
+        libraryRequest += 1
+        libraryLoading = false
+        accounts[source] = nil
+        if let data = try? JSONEncoder().encode(accounts) { UserDefaults.standard.set(data, forKey: "accountsCache") }
+        liked.removeAll { $0.source == source }
+        likedIds = Set(liked.map(\.id))
+        playlists.removeAll { $0.source == source }
+    }
+
     func refreshAccounts() async {
+        let version = revision
         var acc: [String: Account] = [:]
         if ya.loggedIn, let a = try? await ya.account() { acc[Source.ya] = a }
         if vk.loggedIn { acc[Source.vk] = vk.account() }
         if sc.loggedIn, let a = try? await sc.account() { acc[Source.sc] = a }
         // сеть не ответила — оставляем то, что было (из кеша), а не стираем аккаунт
         for s in Source.all where acc[s] == nil && loggedIn(s) { if let old = accounts[s] { acc[s] = old } }
+        guard version == revision else { return }
         accounts = acc
         if let data = try? JSONEncoder().encode(acc) { UserDefaults.standard.set(data, forKey: "accountsCache") }
         cloudUser = cloud.user
     }
 
     func setYandexToken(_ t: String) async {
+        if prefs.yandexToken != t { resetSource(Source.ya) }
         prefs.yandexToken = t
         ya.reset()
         await refreshAccounts()
@@ -67,6 +83,7 @@ final class Repo: ObservableObject {
     }
 
     func setScToken(_ t: String) async {
+        if prefs.scToken != t { resetSource(Source.sc) }
         prefs.scToken = t
         sc.reset()
         await refreshAccounts()
@@ -74,6 +91,7 @@ final class Repo: ObservableObject {
     }
 
     func setVk(uid: Int, origin: String) async {
+        if prefs.vkUid != uid { resetSource(Source.vk) }
         prefs.vkUid = uid
         prefs.vkOrigin = origin
         vk.reset()
@@ -88,31 +106,35 @@ final class Repo: ObservableObject {
         case Source.sc: prefs.scToken = nil; sc.reset(); await WebCookies.clear(domains: ["soundcloud"])
         default: break
         }
-        accounts[source] = nil
-        if let data = try? JSONEncoder().encode(accounts) { UserDefaults.standard.set(data, forKey: "accountsCache") }
-        liked.removeAll { $0.source == source }
-        likedIds = Set(liked.map(\.id))
-        playlists.removeAll { $0.source == source }
+        resetSource(source)
     }
 
     // MARK: медиатека
 
     func loadLibrary() async {
+        libraryRequest += 1
+        let request = libraryRequest
         libraryLoading = true
-        defer { libraryLoading = false }
+        defer { if request == libraryRequest { libraryLoading = false } }
         recent = await History.shared.recent(limit: 16)
-        async let y: [Track] = ya.loggedIn ? ((try? await ya.likedTracks(limit: 3000)) ?? []) : []
-        async let v: [Track] = vk.loggedIn ? ((try? await vk.likedTracks(limit: 2000)) ?? []) : []
-        async let s: [Track] = sc.loggedIn ? ((try? await sc.likedTracks(limit: 2000)) ?? []) : []
-        async let yp: [Playlist] = ya.loggedIn ? ((try? await ya.playlists()) ?? []) : []
-        async let vp: [Playlist] = vk.loggedIn ? ((try? await vk.playlists()) ?? []) : []
-        async let sp: [Playlist] = sc.loggedIn ? ((try? await sc.playlists()) ?? []) : []
-        let (ly, lv, ls) = await (y, v, s)
-        // по дате лайка, если она есть у всех; иначе чередуем сервисы
-        let all = ly + lv + ls
-        liked = all.allSatisfy({ $0.likedAt > 0 }) ? all.sorted { $0.likedAt > $1.likedAt } : alternateAll([ly, lv, ls])
+        guard request == libraryRequest else { return }
+        async let y: [Track]? = ya.loggedIn ? (try? await ya.likedTracks()) : []
+        async let v: [Track]? = vk.loggedIn ? (try? await vk.likedTracks()) : []
+        async let s: [Track]? = sc.loggedIn ? (try? await sc.likedTracks()) : []
+        async let yp: [Playlist]? = ya.loggedIn ? (try? await ya.playlists()) : []
+        async let vp: [Playlist]? = vk.loggedIn ? (try? await vk.playlists()) : []
+        async let sp: [Playlist]? = sc.loggedIn ? (try? await sc.playlists()) : []
+        let (ly, lv, ls, py, pv, ps) = await (y, v, s, yp, vp, sp)
+        guard request == libraryRequest, !Task.isCancelled else { return }
+        let a = ly ?? liked.filter { $0.source == Source.ya }
+        let b = ls ?? liked.filter { $0.source == Source.sc }
+        let c = lv ?? liked.filter { $0.source == Source.vk }
+        liked = alternateAll([a, b, c])
         likedIds = Set(liked.map(\.id))
-        playlists = await yp + vp + sp
+        let yaLists = py ?? playlists.filter { $0.source == Source.ya }
+        let scLists = ps ?? playlists.filter { $0.source == Source.sc }
+        let vkLists = pv ?? playlists.filter { $0.source == Source.vk }
+        playlists = yaLists + scLists + vkLists
     }
 
     func playlistTracks(_ p: Playlist) async throws -> [Track] {
@@ -125,6 +147,7 @@ final class Repo: ObservableObject {
     }
 
     func toggleLike(_ t: Track) async {
+        let version = revision
         let on = !likedIds.contains(t.id)
         do {
             switch t.source {
@@ -133,6 +156,7 @@ final class Repo: ObservableObject {
             case Source.sc: try await sc.like(t.srcId, on)
             default: throw ApiError("Лайки этого сервиса пока не поддерживаются на iOS")
             }
+            guard version == revision else { return }
             if on { likedIds.insert(t.id); liked.insert(t, at: 0) } else { likedIds.remove(t.id); liked.removeAll { $0.id == t.id } }
             if t.source == Source.ya, ya.loggedIn { await ya.waveFeedback(on ? "like" : "unlike", track: t) }
         } catch {
@@ -162,8 +186,8 @@ final class Repo: ObservableObject {
         let srcs = prefs.waveSources
         let mood = prefs.waveMood, div = prefs.waveDiversity == "default" ? nil : prefs.waveDiversity
         async let y: [Track] = (ya.loggedIn && srcs.contains(Source.ya)) ? ((try? await ya.waveStart(diversity: div, mood: mood)) ?? []) : []
-        async let v: [Track] = (vk.loggedIn && srcs.contains(Source.vk)) ? await vk.wavePool(exclude: exclude, size: 10) : []
-        async let s: [Track] = (sc.loggedIn && srcs.contains(Source.sc)) ? await sc.wavePool(exclude: exclude, size: 10) : []
+        async let v: [Track] = (vk.loggedIn && srcs.contains(Source.vk)) ? await vk.wavePool(diversity: div, exclude: exclude, size: 10) : []
+        async let s: [Track] = (sc.loggedIn && srcs.contains(Source.sc)) ? await sc.wavePool(diversity: div, exclude: exclude, size: 10) : []
         let pool = alternateAll([await y, await v, await s]).filter { $0.available }
         let fresh = pool.filter { !exclude.contains($0.id) }
         let mixed = fresh.isEmpty ? pool : fresh
@@ -176,8 +200,8 @@ final class Repo: ObservableObject {
         let srcs = prefs.waveSources
         let mood = prefs.waveMood, div = prefs.waveDiversity == "default" ? nil : prefs.waveDiversity
         async let y: [Track] = (ya.loggedIn && srcs.contains(Source.ya)) ? ((try? await ya.waveMore(queueIds: queue.map(\.id), diversity: div, mood: mood)) ?? []) : []
-        async let v: [Track] = (vk.loggedIn && srcs.contains(Source.vk)) ? await vk.wavePool(exclude: exclude, size: 6) : []
-        async let s: [Track] = (sc.loggedIn && srcs.contains(Source.sc)) ? await sc.wavePool(exclude: exclude, size: 6) : []
+        async let v: [Track] = (vk.loggedIn && srcs.contains(Source.vk)) ? await vk.wavePool(diversity: div, exclude: exclude, size: 6) : []
+        async let s: [Track] = (sc.loggedIn && srcs.contains(Source.sc)) ? await sc.wavePool(diversity: div, exclude: exclude, size: 6) : []
         return dedupe(alternateAll([await y, await v, await s]).filter { !exclude.contains($0.id) })
     }
 
@@ -233,4 +257,16 @@ final class Repo: ObservableObject {
         if t.source == Source.vk { vk.forget(t.srcId) }
         if t.source == Source.sc { sc.forget(t.srcId) }
     }
+}
+
+// Same exponential sampling as Android Freshness.recencyPick.
+func recencyPick(_ tracks: [Track], count: Int, fresh: Int = 60) -> [Track] {
+    let f = Double(min(100, max(0, fresh))) / 100
+    let tau = max(5.0, Double(tracks.count) * pow(1 - f, 2) + 5 * f)
+    var weighted: [(Track, Double)] = []
+    for (index, track) in tracks.enumerated() {
+        let key = log(Double.random(in: Double.leastNonzeroMagnitude...1)) * exp(min(700, Double(index) / tau))
+        weighted.append((track, key))
+    }
+    return weighted.sorted { $0.1 > $1.1 }.prefix(count).map { $0.0 }
 }

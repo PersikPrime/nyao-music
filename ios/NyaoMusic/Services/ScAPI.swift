@@ -53,7 +53,7 @@ final class ScAPI {
         throw ApiError("SoundCloud: не удалось получить client_id")
     }
 
-    private func request(_ method: String, _ path: String, query: [String: String] = [:], retry: Bool = true) async throws -> Any? {
+    private func request(_ method: String, _ path: String, query: [String: String] = [:], retry: Bool = true, expectedToken: String? = nil) async throws -> Any? {
         var q = query
         q["client_id"] = try await clientId()
         var req = URLRequest(url: Net.url(path.hasPrefix("http") ? path : Self.api + path, q))
@@ -67,6 +67,9 @@ final class ScAPI {
             // запись (лайки) проверяет защита DataDome: cookie и User-Agent из окна входа
             if let c = await WebCookies.header(for: "https://soundcloud.com") { req.setValue(c, forHTTPHeaderField: "Cookie") }
             req.setValue(Self.loginUA, forHTTPHeaderField: "User-Agent")
+        }
+        if method != "GET" && (expectedToken == nil || expectedToken != prefs.scToken) {
+            throw ApiError("Аккаунт SoundCloud изменился — повтори запрос")
         }
         let (code, data, _) = try await Net.send(req)
         if (code == 401 || code == 403) && retry && !loggedIn {
@@ -150,16 +153,21 @@ final class ScAPI {
     func related(_ srcId: String) async throws -> [Track] { remember(try await obj("/tracks/\(srcId)/related", ["limit": "30"]).objs("collection")) }
 
     func like(_ srcId: String, _ on: Bool) async throws {
-        _ = try await request(on ? "PUT" : "DELETE", "/users/\(try await uid())/track_likes/\(srcId)")
+        let token = prefs.scToken
+        _ = try await request(on ? "PUT" : "DELETE", "/users/\(try await uid())/track_likes/\(srcId)", expectedToken: token)
     }
 
     /// Пул для «Моей волны»: «похожие» на случайные лайки
-    func wavePool(exclude: Set<String>, size: Int = 20) async -> [Track] {
+    func wavePool(diversity: String?, exclude: Set<String>, size: Int = 20) async -> [Track] {
         let liked = ((try? await likedTracks(limit: 200)) ?? []).filter(\.available)
         var pool: [String: Track] = [:]
-        for seed in liked.shuffled().prefix(3) {
-            for t in (try? await related(seed.srcId)) ?? [] where t.available && !exclude.contains(t.id) { pool[t.id] = pool[t.id] ?? t }
+        let ids = Set(liked.map(\.id))
+        for seed in recencyPick(liked, count: 3) {
+            for t in (try? await related(seed.srcId)) ?? [] where t.available && !exclude.contains(t.id) && (diversity != "discover" || !ids.contains(t.id)) { pool[t.id] = pool[t.id] ?? t }
             if pool.count >= size { break }
+        }
+        if diversity == "favorite" {
+            for t in recencyPick(liked.filter { !exclude.contains($0.id) }, count: (size + 2) / 3) where pool[t.id] == nil { pool[t.id] = t }
         }
         return Array(pool.values.shuffled().prefix(size))
     }

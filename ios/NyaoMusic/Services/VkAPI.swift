@@ -362,11 +362,14 @@ final class VkAPI {
     }
 
     /// Пул для «Моей волны»: рекомендации VK + свои треки
-    func wavePool(exclude: Set<String>, size: Int = 20) async -> [Track] {
+    func wavePool(diversity: String?, exclude: Set<String>, size: Int = 20) async -> [Track] {
         var pool: [String: Track] = [:]
         for t in (try? await recommendations()) ?? [] where !exclude.contains(t.id) { pool[t.id] = t }
-        let liked = ((try? await likedTracks(limit: 200)) ?? []).shuffled()
+        let own = (try? await likedTracks(limit: 200)) ?? []
+        let liked = recencyPick(own, count: own.count)
+        if diversity != "discover" || pool.isEmpty {
         for t in liked.filter({ !exclude.contains($0.id) }).prefix(pool.isEmpty ? size : (size + 2) / 3) where pool[t.id] == nil { pool[t.id] = t }
+        }
         if pool.isEmpty { for t in liked.prefix(3) { pool[t.id] = t } }
         return Array(pool.values.shuffled().prefix(size))
     }
