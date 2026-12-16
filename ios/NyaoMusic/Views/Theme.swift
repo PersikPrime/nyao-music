@@ -14,13 +14,13 @@ enum Nyao {
     static let accent = Color(hex: "#C6B8FF")
     static let ink = Color(hex: "#120D26")
     static let bg = Color.black
-    static let surface = Color(hex: "#0E0D14")
-    static let surface2 = Color(hex: "#14131A")
-    static let line = Color(hex: "#1E1B2B")
+    static let surface = Color(hex: "#101011")
+    static let surface2 = Color(hex: "#1A1A1C")
+    static let line = Color(hex: "#29292C")
     static let muted = Color(hex: "#9A9AA2")
     static let text = Color(hex: "#F2F2F3")
 
-    static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .rounded) }
+    static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .default) }
 }
 
 /// Шаблонная обложка «диск на цвете» — как на ПК и Android (тот же цвет для того же трека)
@@ -161,7 +161,7 @@ struct Avatar: View {
 
     private var letter: some View {
         Text(String((user.display.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).first ?? "N")).uppercased())
-            .font(.system(size: size * 0.4, weight: .heavy, design: .rounded)).foregroundStyle(Nyao.ink)
+            .font(.system(size: size * 0.4, weight: .heavy, design: .default)).foregroundStyle(Nyao.ink)
     }
 }
 

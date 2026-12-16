@@ -36,7 +36,7 @@ final class Player: ObservableObject {
 
     private init() {
         player.automaticallyWaitsToMinimizeStalling = true
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] t in
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.2, preferredTimescale: 600), queue: .main) { [weak self] t in
             MainActor.assumeIsolated { self?.tick(t.seconds) }
         }
         setupSession()
@@ -110,6 +110,16 @@ final class Player: ObservableObject {
         queue.insert(t, at: min(index + 1, queue.count))
     }
 
+    func shuffleUpcoming() {
+        guard index + 1 < queue.count else { return }
+        queue[(index + 1)...].shuffle()
+    }
+
+    func removeUpcoming(_ i: Int) {
+        guard i > index, queue.indices.contains(i) else { return }
+        queue.remove(at: i)
+    }
+
     func jump(to i: Int) {
         guard queue.indices.contains(i) else { return }
         leave()
@@ -126,7 +136,7 @@ final class Player: ObservableObject {
     }
 
     func previous() {
-        if position > 5 || index == 0 { seek(0); return }
+        if (position > 5 && !UserDefaults.standard.bool(forKey: "previousAlways")) || index == 0 { seek(0); return }
         leave(skipped: true)
         index -= 1
         load()
@@ -247,6 +257,13 @@ final class Player: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.leave(skipped: false, finished: true)
+                let repeatMode = UserDefaults.standard.string(forKey: "repeatMode")
+                if repeatMode == "one" { self.load(); return }
+                if repeatMode == "all", self.mode == .list, self.index == self.queue.count - 1 {
+                    self.index = 0
+                    self.load()
+                    return
+                }
                 if self.index + 1 < self.queue.count { self.index += 1; self.load() }
                 else { Task { await self.more(); if self.index + 1 < self.queue.count { self.index += 1; self.load() } else { self.isPlaying = false } } }
             }

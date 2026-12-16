@@ -5,6 +5,9 @@ import AVKit
 /// compact — колонка справа на iPad
 struct NowPlayingView: View {
     var compact = false
+    @AppStorage("coverBackdrop") private var backdrop = true
+    @AppStorage("roundCover") private var rounded = true
+    @AppStorage("doubleLike") private var doubleLike = true
     @EnvironmentObject var player: Player
     @EnvironmentObject var repo: Repo
     @State private var pane: Pane = .cover
@@ -17,8 +20,7 @@ struct NowPlayingView: View {
 
     var body: some View {
         if let t = player.current {
-            ZStack {
-                background(t)
+            GeometryReader { geo in
                 VStack(spacing: 0) {
                     if !compact { header }
                     Group {
@@ -36,6 +38,8 @@ struct NowPlayingView: View {
                 }
                 .padding(.horizontal, compact ? 18 : 26)
                 .padding(.bottom, compact ? 14 : 24)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .background { background(t).frame(width: geo.size.width, height: geo.size.height).clipped() }
             }
             .task(id: t.id) { await loadLyrics(t) }
         } else {
@@ -50,7 +54,7 @@ struct NowPlayingView: View {
     private func background(_ t: Track) -> some View {
         ZStack {
             Color.black
-            CoverView(url: t.cover, key: t.id, radius: 0).blur(radius: 60).opacity(0.55).scaleEffect(1.4)
+            if backdrop { CoverView(url: t.cover, key: t.id, radius: 0).blur(radius: 60).opacity(0.55).scaleEffect(1.4) }
             LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
@@ -65,8 +69,9 @@ struct NowPlayingView: View {
     }
 
     private func coverPane(_ t: Track) -> some View {
-        CoverView(url: t.cover, key: t.id, radius: 28)
-            .aspectRatio(1, contentMode: .fit)
+        Color.clear.aspectRatio(1, contentMode: .fit)
+            .overlay { CoverView(url: t.cover, key: t.id, radius: rounded ? 28 : 6) }
+            .clipShape(RoundedRectangle(cornerRadius: rounded ? 28 : 6))
             // двойной тап по обложке — лайк, с сердцем по центру
             .overlay {
                 Image(systemName: "heart.fill").font(.system(size: 90)).foregroundStyle(.white.opacity(0.92))
@@ -74,6 +79,7 @@ struct NowPlayingView: View {
                     .allowsHitTesting(false)
             }
             .onTapGesture(count: 2) {
+                guard doubleLike else { return }
                 if !repo.likedIds.contains(t.id) { Task { await repo.toggleLike(t) } }
                 withAnimation(.spring(duration: 0.25)) { heartPop = true }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { withAnimation(.easeOut(duration: 0.3)) { heartPop = false } }
@@ -117,7 +123,7 @@ struct NowPlayingView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: compact ? 34 : 44) {
+        HStack(spacing: compact ? 26 : 32) {
             Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: compact ? 28 : 34)) }
             Button { player.toggle() } label: {
                 ZStack {
@@ -130,6 +136,7 @@ struct NowPlayingView: View {
             Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: compact ? 28 : 34)) }
         }
         .foregroundStyle(.white)
+        .padding(.horizontal, 22).padding(.vertical, 6).glass(50)
         .padding(.top, 8)
     }
 
@@ -172,7 +179,8 @@ struct NowPlayingView: View {
         guard lyricsFor != t.id else { return }
         lyricsFor = t.id
         lyrics = nil
-        lyrics = await LyricsAPI.shared.find(t, ya: repo.ya)
+        let found = await LyricsAPI.shared.find(t, ya: repo.ya)
+        if lyricsFor == t.id { lyrics = found }
     }
 }
 
@@ -187,13 +195,23 @@ struct AirPlayButton: UIViewRepresentable {
 }
 
 struct LyricsPane: View {
+    @AppStorage("lyricsSize") private var fontSize = 26.0
+    @AppStorage("lyricsOffset") private var offsetSeconds = 0.0
     let lyrics: Lyrics?
     let position: Double
     let seek: (Double) -> Void
 
+    @AppStorage("wordHighlight") private var highlight = true
+    private func render(_ line: LyricLine, selected: Bool) -> Text {
+        guard selected, highlight, !line.words.isEmpty else { return Text(line.text.isEmpty ? "♪" : line.text) }
+        return line.words.reduce(Text("")) { result, word in
+            result + Text(word.text).foregroundColor(word.time <= position + offsetSeconds ? .white : .white.opacity(0.38))
+        }
+    }
+
     private var active: Int? {
         guard let l = lyrics, l.synced else { return nil }
-        return l.lines.lastIndex { ($0.time ?? 0) <= position + 0.25 }
+        return l.lines.lastIndex { ($0.time ?? 0) <= position + offsetSeconds }
     }
 
     var body: some View {
@@ -202,8 +220,8 @@ struct LyricsPane: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach(Array(l.lines.enumerated()), id: \.offset) { i, line in
-                            Text(line.text.isEmpty ? "♪" : line.text)
-                                .font(.system(size: 26, weight: .bold))
+                            render(line, selected: i == active)
+                                .font(.system(size: CGFloat(fontSize), weight: .bold))
                                 .foregroundStyle(!l.synced ? .white : i == active ? .white : .white.opacity(i < (active ?? -1) ? 0.3 : 0.4))
                                 .id(i)
                                 .onTapGesture { if let t = line.time { seek(t) } }
@@ -226,10 +244,15 @@ struct QueuePane: View {
     var body: some View {
         ScrollViewReader { proxy in
             List {
-                ForEach(Array(player.queue.enumerated()), id: \.element.id) { i, t in
+                Button { player.shuffleUpcoming() } label: { Label("Перемешать следующие", systemImage: "shuffle") }
+                    .disabled(player.index + 1 >= player.queue.count).listRowBackground(Color.clear)
+                ForEach(Array(player.queue.enumerated()), id: \.offset) { i, t in
                     Button { player.jump(to: i) } label: { TrackRow(track: t, active: i == player.index) }
                         .buttonStyle(.plain)
                         .listRowBackground(Color.clear)
+                        .swipeActions {
+                            if i > player.index { Button("Убрать", role: .destructive) { player.removeUpcoming(i) } }
+                        }
                         .id(i)
                 }
             }

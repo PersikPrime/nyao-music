@@ -151,18 +151,22 @@ final class Repo: ObservableObject {
 
     // MARK: волна
 
+    private var waveSongs = Set<String>()
     private var waveIds = Set<String>()
 
     func waveStart() async -> [Track] {
         waveIds = []
+        waveSongs = []
         let exclude = await History.shared.recentIds()
         let srcs = prefs.waveSources
         let mood = prefs.waveMood, div = prefs.waveDiversity == "default" ? nil : prefs.waveDiversity
         async let y: [Track] = (ya.loggedIn && srcs.contains(Source.ya)) ? ((try? await ya.waveStart(diversity: div, mood: mood)) ?? []) : []
         async let v: [Track] = (vk.loggedIn && srcs.contains(Source.vk)) ? await vk.wavePool(exclude: exclude, size: 10) : []
         async let s: [Track] = (sc.loggedIn && srcs.contains(Source.sc)) ? await sc.wavePool(exclude: exclude, size: 10) : []
-        let mixed = alternateAll([await y, await v, await s]).filter { $0.available && !exclude.contains($0.id) || $0.source == Source.ya }
-        if ya.loggedIn { await ya.waveFeedback("radioStarted", track: nil) }
+        let pool = alternateAll([await y, await v, await s]).filter { $0.available }
+        let fresh = pool.filter { !exclude.contains($0.id) }
+        let mixed = fresh.isEmpty ? pool : fresh
+        if !mixed.isEmpty && srcs.contains(Source.ya) && ya.loggedIn { await ya.waveFeedback("radioStarted", track: nil) }
         return dedupe(mixed)
     }
 
@@ -178,8 +182,17 @@ final class Repo: ObservableObject {
 
     private func dedupe(_ list: [Track]) -> [Track] {
         var out: [Track] = []
-        for t in list where waveIds.insert(t.id).inserted { out.append(t) }
-        return out
+        for t in list where t.available && waveIds.insert(t.id).inserted {
+            let key = (t.artist + "|" + t.title).lowercased()
+            if waveSongs.insert(key).inserted || UserDefaults.standard.bool(forKey: "waveDuplicates") { out.append(t) }
+        }
+        var sorted: [Track] = []
+        while !out.isEmpty {
+            let recent = Set(sorted.suffix(3).map { $0.artist.lowercased() })
+            let i = out.firstIndex { !recent.contains($0.artist.lowercased()) } ?? 0
+            sorted.append(out.remove(at: i))
+        }
+        return sorted
     }
 
     /// Радио по треку: Яндекс — своя станция, SoundCloud — «похожие», VK — рекомендации

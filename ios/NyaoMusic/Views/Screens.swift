@@ -217,6 +217,8 @@ struct WaveView: View {
 // MARK: - Медиатека
 
 struct LibraryView: View {
+    @State private var libraryQuery = ""
+    var visible: [Playlist] { libraryQuery.isEmpty ? repo.playlists : repo.playlists.filter { $0.title.localizedStandardContains(libraryQuery) } }
     @EnvironmentObject var repo: Repo
     @EnvironmentObject var player: Player
 
@@ -234,9 +236,9 @@ struct LibraryView: View {
                     }
                 }
             }
-            ForEach(Source.all.filter { s in repo.playlists.contains { $0.source == s } }, id: \.self) { s in
+            ForEach(Source.all.filter { s in visible.contains { $0.source == s } }, id: \.self) { s in
                 Section(Source.name(s)) {
-                    ForEach(repo.playlists.filter { $0.source == s }) { p in
+                    ForEach(visible.filter { $0.source == s }) { p in
                         NavigationLink(value: Route.playlist(p)) {
                             HStack(spacing: 12) {
                                 CoverView(url: p.cover, key: p.id, radius: 10).frame(width: 48, height: 48)
@@ -251,6 +253,7 @@ struct LibraryView: View {
             }
             if repo.libraryLoading { RowsSkeleton(count: repo.playlists.isEmpty ? 6 : 2).listRowSeparator(.hidden) }
         }
+        .searchable(text: $libraryQuery, prompt: "Найти плейлист")
         .navigationTitle("Медиатека")
         .refreshable { await repo.loadLibrary() }
     }
@@ -314,6 +317,10 @@ struct LikedView: View {
 }
 
 struct PlaylistView: View {
+    @State private var query = ""
+    var matches: [Track] {
+        query.isEmpty ? tracks : tracks.filter { [$0.artist, $0.title, $0.album].joined(separator: " ").localizedStandardContains(query) }
+    }
     let playlist: Playlist
     @EnvironmentObject var repo: Repo
     @EnvironmentObject var player: Player
@@ -328,16 +335,18 @@ struct PlaylistView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(playlist.title).font(Nyao.title(20)).lineLimit(3)
                     HStack(spacing: 6) { SourceBadge(source: playlist.source); Text("\(tracks.count) \(plural(tracks.count, "трек", "трека", "треков"))").foregroundStyle(Nyao.muted).font(.system(size: 13)) }
-                    Button { player.play(tracks, label: playlist.title) } label: { Label("Слушать", systemImage: "play.fill") }
-                        .buttonStyle(.borderedProminent).foregroundStyle(Nyao.ink).disabled(tracks.isEmpty)
+                    Button { player.play(matches, label: playlist.title) } label: { Label("Слушать", systemImage: "play.fill") }
+                        .buttonStyle(.borderedProminent).foregroundStyle(Nyao.ink).disabled(matches.isEmpty)
                 }
             }
             .listRowSeparator(.hidden)
             if loading { RowsSkeleton(count: 8).listRowSeparator(.hidden) }
             if let error { Text(error).foregroundStyle(Nyao.muted) }
-            TrackList(tracks: tracks, label: playlist.title)
+            if !query.isEmpty && matches.isEmpty { ContentUnavailableView.search(text: query) }
+            TrackList(tracks: matches, label: playlist.title)
         }
         .listStyle(.plain)
+        .searchable(text: $query, prompt: "Трек, альбом или исполнитель")
         .navigationTitle(playlist.title)
         .navigationBarTitleDisplayMode(.inline)
         .task {

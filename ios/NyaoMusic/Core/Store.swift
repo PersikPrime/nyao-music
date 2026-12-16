@@ -112,3 +112,13 @@ actor History {
                      title: p.str("title") ?? "", artist: p.str("artist") ?? "", duration: p.int("duration"), cover: p.str("cover"))
     }
 }
+
+extension History {
+    func summary(days: Int) -> (Int, Int, [Track]) {
+        let start = nowMs() - Double(days) * 86400000
+        let rows = read(file).filter { !$0.bool("skipped") && (days == 0 || ($0.double("playedAt") ?? 0) >= start) }
+        var seen = Set<String>()
+        let tracks = rows.compactMap { History.track($0) }.filter { seen.insert($0.id).inserted }
+        return (rows.count, rows.reduce(0) { $0 + $1.int("listened") }, tracks)
+    }
+}

@@ -150,7 +150,13 @@ struct InboxItem: Identifiable, Hashable {
 
 // MARK: - Тексты
 
+struct TimedWord: Hashable {
+    let time: Double
+    let text: String
+}
+
 struct LyricLine: Hashable {
+    var words: [TimedWord] = []
     var time: Double?
     var text: String
 }

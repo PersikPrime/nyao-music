@@ -3,6 +3,7 @@ import Foundation
 /// Тексты песен — как на ПК и Android: Яндекс Музыка → Nyao LyricLabs → LRCLIB. С таймингами лучше.
 actor LyricsAPI {
     static let shared = LyricsAPI()
+    func clear() { cache.removeAll(); missing.removeAll() }
     private var cache: [String: Lyrics] = [:]
     private var missing = Set<String>()
     private static let nyaoAPI = "https://api.corrode5-15.withnyao.app"
@@ -13,7 +14,16 @@ actor LyricsAPI {
             let stamps = raw.allMatches("\\[(\\d+):(\\d+(?:\\.\\d+)?)\\]")
             if stamps.isEmpty { continue }
             let text = raw.replacing("\\[[^\\]]*\\]", with: "").trimmingCharacters(in: .whitespaces)
-            for m in stamps { out.append(LyricLine(time: Double(Int(m[1]) ?? 0) * 60 + (Double(m[2]) ?? 0), text: text)) }
+            let tags = text.allMatches(#"<(\d+):(\d+(?:\.\d+)?)>([^<]*)"#)
+            let words = tags.compactMap { tag -> TimedWord? in
+                guard let m = Double(tag[1]), let s = Double(tag[2]), !tag[3].isEmpty else { return nil }
+                return TimedWord(time: m * 60 + s, text: tag[3])
+            }
+            let display = text.replacing(#"<\d+:\d+(?:\.\d+)?>"#, with: "")
+            for m in stamps {
+                let time = (Double(m[1]) ?? 0) * 60 + (Double(m[2]) ?? 0)
+                out.append(LyricLine(words: words, time: time, text: display))
+            }
         }
         return out.sorted { ($0.time ?? 0) < ($1.time ?? 0) }
     }
@@ -33,6 +43,10 @@ actor LyricsAPI {
 
     private static func from(_ o: JSON?, _ source: String) -> Lyrics? {
         guard let o else { return nil }
+        if let enhanced = o.str("wordSyncedLyrics") {
+            let lines = parseLRC(enhanced)
+            if lines.contains(where: { !$0.words.isEmpty }) { return Lyrics(synced: true, lines: lines, source: source) }
+        }
         if let s = o.str("syncedLyrics") { let l = parseLRC(s); if !l.isEmpty { return Lyrics(synced: true, lines: l, source: source) } }
         if let p = o.str("plainLyrics") { return Lyrics(synced: false, lines: p.components(separatedBy: .newlines).map { LyricLine(time: nil, text: $0) }, source: source) }
         return nil
@@ -80,8 +94,8 @@ actor LyricsAPI {
         for step in 0..<3 {
             let r: Lyrics?
             switch step {
-            case 0: r = await Self.yandex(t, ya: ya)
-            case 1: r = await own
+            case 0: r = await own
+            case 1: r = await Self.yandex(t, ya: ya)
             default: r = await Self.lrclib(t)
             }
             if let r, r.synced { cache[t.id] = r; return r }

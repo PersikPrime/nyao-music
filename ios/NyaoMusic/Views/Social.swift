@@ -3,6 +3,7 @@ import SwiftUI
 // MARK: - Друзья
 
 struct FriendsView: View {
+    @AppStorage("groupInbox") private var grouped = true
     @EnvironmentObject var repo: Repo
     @EnvironmentObject var player: Player
     @State private var friends: [Friend] = []
@@ -19,8 +20,8 @@ struct FriendsView: View {
                 VStack(spacing: 14) {
                     Image(systemName: "person.2.circle").font(.system(size: 56)).foregroundStyle(Nyao.accent)
                     Text("Друзья в Nyao").font(Nyao.title(22))
-                    Text("Войди через Telegram — увидишь, что слушают друзья, и сможешь делиться треками.").multilineTextAlignment(.center).foregroundStyle(Nyao.muted)
-                    Button("Войти через Telegram") { login = true }.buttonStyle(.borderedProminent).foregroundStyle(Nyao.ink)
+                    Text("Войди в Nyao — увидишь, что слушают друзья, и сможешь делиться треками.").multilineTextAlignment(.center).foregroundStyle(Nyao.muted)
+                    Button("Войти в Nyao") { login = true }.buttonStyle(.borderedProminent).foregroundStyle(Nyao.ink)
                 }
                 .padding(32)
             } else {
@@ -119,8 +120,12 @@ struct FriendsView: View {
     private func groupInbox(_ items: [InboxItem]) -> [InboxGroup] {
         var out: [InboxGroup] = []
         for i in items {
-            if let last = out.last, last.item.kind == "react", i.kind == "react", last.item.from?.id == i.from?.id, last.item.emoji == i.emoji, last.item.track?.id == i.track?.id {
-                out[out.count - 1].count += 1
+            if grouped, i.kind == "react", let sender = i.from?.id, let track = i.track?.id,
+               let index = out.firstIndex(where: { g in
+                   g.item.kind == "react" && g.item.from?.id == sender && g.item.track?.id == track &&
+                   g.item.emoji == i.emoji && abs(g.item.at - i.at) < 86400000
+               }) {
+                out[index].count += 1
             } else {
                 out.append(InboxGroup(item: i, count: 1))
             }
@@ -298,6 +303,13 @@ struct SettingsView: View {
 
     var body: some View {
         List {
+            Section("Приложение") {
+                NavigationLink { MusicOptions() } label: { Label("Воспроизведение", systemImage: "play.circle") }
+                NavigationLink { MonoOptions() } label: { Label("Оформление", systemImage: "circle.lefthalf.filled") }
+                NavigationLink { TextOptions() } label: { Label("Текст песни", systemImage: "quote.bubble") }
+                NavigationLink { LocalHistory() } label: { Label("История и статистика", systemImage: "chart.bar") }
+                NavigationLink { StorageOptions() } label: { Label("Данные и кэш", systemImage: "internaldrive") }
+            }
             Section("Сервисы") {
                 ForEach(Source.all, id: \.self) { s in
                     HStack {
@@ -314,22 +326,17 @@ struct SettingsView: View {
                         }
                     }
                 }
-                HStack {
-                    SourceBadge(source: Source.yt)
-                    Text("YouTube Music и Spotify").foregroundStyle(Nyao.muted)
-                    Spacer()
-                    Text("скоро").font(.system(size: 12)).foregroundStyle(Nyao.muted)
-                }
             }
             Section("Аккаунт Nyao") {
                 if let u = repo.cloudUser {
+                    NavigationLink { AccountOptions() } label: { Label(u.name, systemImage: "person.crop.circle") }
                     HStack {
-                        Text(u.name)
+                        Text("На этом устройстве").foregroundStyle(.secondary)
                         Spacer()
                         Button("Выйти", role: .destructive) { Task { await repo.cloud.logout(); repo.cloudUser = nil } }
                     }
                 } else {
-                    Button("Войти через Telegram") { nyaoLogin = true }
+                    Button("Войти в Nyao") { nyaoLogin = true }
                 }
                 Text("История, друзья и «сейчас играет». Входы в музыкальные сервисы остаются на этом устройстве.").font(.system(size: 12)).foregroundStyle(Nyao.muted)
             }

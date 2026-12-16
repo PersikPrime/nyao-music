@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct NyaoMusicApp: App {
+    @AppStorage("monoTint") private var tint = "#C6B8FF"
     @StateObject private var repo = Repo.shared
     @StateObject private var player = Player.shared
     @Environment(\.scenePhase) private var phase
@@ -12,7 +13,7 @@ struct NyaoMusicApp: App {
                 .environmentObject(repo)
                 .environmentObject(player)
                 .preferredColorScheme(.dark)
-                .tint(Nyao.accent)
+                .tint(Color(hex: tint))
                 .task {
                     await repo.refreshAccounts()
                     await repo.loadLibrary()
@@ -70,23 +71,25 @@ struct PhoneLayout: View {
     @Binding var nowPlaying: Bool
     @EnvironmentObject var player: Player
 
+    @ViewBuilder private var accessory: some View {
+        if player.current != nil {
+            MiniPlayer { nowPlaying = true }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+        }
+    }
+
     var body: some View {
         TabView(selection: $tab) {
-            NavigationStack { HomeView().routes() }
+            NavigationStack { HomeView().routes() }.safeAreaInset(edge: .bottom, spacing: 0) { accessory }
                 .tabItem { Label("Главная", systemImage: "house") }.tag(Tab.home)
-            NavigationStack { WaveView() }
+            NavigationStack { WaveView() }.safeAreaInset(edge: .bottom, spacing: 0) { accessory }
                 .tabItem { Label("Волна", systemImage: "waveform") }.tag(Tab.wave)
-            NavigationStack { LibraryView().routes() }
+            NavigationStack { LibraryView().routes() }.safeAreaInset(edge: .bottom, spacing: 0) { accessory }
                 .tabItem { Label("Медиатека", systemImage: "books.vertical") }.tag(Tab.library)
-            NavigationStack { FriendsView().routes() }
+            NavigationStack { FriendsView().routes() }.safeAreaInset(edge: .bottom, spacing: 0) { accessory }
                 .tabItem { Label("Друзья", systemImage: "person.2") }.tag(Tab.friends)
-            NavigationStack { SearchView().routes() }
+            NavigationStack { SearchView().routes() }.safeAreaInset(edge: .bottom, spacing: 0) { accessory }
                 .tabItem { Label("Поиск", systemImage: "magnifyingglass") }.tag(Tab.search)
-        }
-        .safeAreaInset(edge: .bottom) {
-            if player.current != nil {
-                MiniPlayer { nowPlaying = true }.padding(.horizontal, 12).padding(.bottom, 56)
-            }
         }
         .sheet(isPresented: $nowPlaying) { NowPlayingView().presentationDragIndicator(.visible) }
     }
@@ -126,7 +129,7 @@ struct PadLayout: View {
                 .frame(maxWidth: .infinity)
                 if player.current != nil {
                     Divider()
-                    NowPlayingView(compact: true).frame(width: 360)
+                    NowPlayingView(compact: true).frame(minWidth: 280, idealWidth: 340, maxWidth: 360)
                 }
             }
         }
@@ -147,13 +150,14 @@ extension View {
 }
 
 struct MiniPlayer: View {
+    @AppStorage("miniProgress") private var progress = true
     let open: () -> Void
     @EnvironmentObject var player: Player
 
     var body: some View {
         if let t = player.current {
             HStack(spacing: 10) {
-                CoverView(url: t.cover, key: t.id, radius: 22).frame(width: 44, height: 44)
+                CoverView(url: t.cover, key: t.id, radius: 12).frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(t.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     HStack(spacing: 5) {
@@ -170,6 +174,13 @@ struct MiniPlayer: View {
             .foregroundStyle(Nyao.text)
             .padding(.leading, 7).padding(.trailing, 8).frame(height: 58)
             .glass(29)
+            .overlay(alignment: .bottom) {
+                if progress, player.duration > 0 {
+                    GeometryReader { geo in
+                        Capsule().fill(.tint).frame(width: geo.size.width * CGFloat(min(1, max(0, player.position / player.duration))))
+                    }.frame(height: 2).padding(.horizontal, 28).padding(.bottom, 2)
+                }
+            }
             .contentShape(Rectangle())
             .onTapGesture(perform: open)
         }

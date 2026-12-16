@@ -61,15 +61,24 @@ final class NyaoCloud {
     // MARK: вход
 
     /// Шаг 1: ссылка на Telegram и id для опроса
-    func startLogin() async throws -> (id: String, url: URL) {
-        let r = try await request("POST", "/auth/start", ["device": await UIDevice.current.name, "platform": "ios"])
+    func startLogin(google: Bool, link: Bool) async throws -> (id: String, url: URL) {
+        let r = try await request("POST", google ? (link ? "/auth/google/link" : "/auth/google/start") : "/auth/start", ["device": await UIDevice.current.name, "platform": "ios"])
         guard let id = r.str("id"), let u = r.str("url").flatMap(URL.init(string:)) else { throw ApiError("Сервер Nyao не дал ссылку на вход") }
+        if google && (u.scheme != "https" || u.host != "accounts.google.com" || u.user != nil || (u.port ?? 443) != 443) {
+            throw ApiError("Некорректный адрес входа Google")
+        }
         return (id, u)
     }
 
     /// Шаг 2: подтвердил ли пользователь вход. nil — ещё ждём
-    func poll(_ id: String) async throws -> CloudUser? {
-        let r = try await request("GET", "/auth/poll?id=\(Self.q(id))")
+    func poll(_ id: String, google: Bool, link: Bool) async throws -> CloudUser? {
+        let tokenBefore = prefs.nyaoToken
+        let r: JSON
+        if google { r = try await request("POST", link ? "/auth/google/link/poll" : "/auth/google/poll", ["id": id]) }
+        else { r = try await request("GET", "/auth/poll?id=\(Self.q(id))") }
+        try Task.checkCancellation()
+        guard tokenBefore == prefs.nyaoToken else { throw ApiError("Аккаунт изменился") }
+        if link && r.str("status") == "done" { return user }
         if r.str("status") == "error" { throw ApiError(r.str("error") ?? "Вход не удался") }
         guard r.str("status") == "done", let token = r.str("token"), let u = r.obj("user") else { return nil }
         prefs.nyaoToken = token
@@ -188,4 +197,16 @@ final class NyaoCloud {
     }
 
     func share(to: String, track: Track) async throws { try await request("POST", "/share", ["to": to, "track": Self.trackJSON(track)]) }
+}
+
+extension NyaoCloud {
+    func hasGoogle() async throws -> Bool { try await request("GET", "/auth/providers").bool("google") }
+    func account() async throws -> JSON { try await request("GET", "/me") }
+    func details() async throws -> JSON { try await request("GET", "/profile") }
+    func disconnectGoogle() async throws { try await request("DELETE", "/auth/google/link") }
+    func removeSession(_ id: String) async throws {
+        guard !id.isEmpty && id.allSatisfy(\.isNumber) else { throw ApiError("Неверная сессия") }
+        try await request("DELETE", "/devices/" + id)
+    }
+    func serviceStatus() async throws -> JSON { try await request("GET", "/status") }
 }

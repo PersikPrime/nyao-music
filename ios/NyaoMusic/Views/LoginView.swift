@@ -137,40 +137,60 @@ struct NyaoLoginView: View {
     let done: () -> Void
     @EnvironmentObject var repo: Repo
     @Environment(\.openURL) private var openURL
-    @State private var status = "Открываем Telegram…"
+    let link: Bool
+    init(link: Bool = false, done: @escaping () -> Void) {
+        self.link = link
+        self.done = done
+    }
+    @State private var status = ""
+    @State private var available = false
     @State private var task: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 18) {
-            Image(systemName: "paperplane.circle.fill").font(.system(size: 64)).foregroundStyle(Color(hex: "#2AABEE"))
-            Text("Вход через Telegram").font(Nyao.title(22))
-            Text(status).font(.system(size: 15)).foregroundStyle(Nyao.muted).multilineTextAlignment(.center)
-            ProgressView()
-            Button("Отмена") { task?.cancel(); done() }.padding(.top, 8)
-        }
-        .padding(32)
-        .onAppear {
-            task = Task {
-                do {
-                    let (id, url) = try await repo.cloud.startLogin()
-                    openURL(url)
-                    status = "Подтверди вход в Telegram и возвращайся сюда"
-                    for _ in 0..<150 {
-                        try await Task.sleep(nanoseconds: 2_000_000_000)
-                        if let u = try await repo.cloud.poll(id) {
-                            repo.cloudUser = u
-                            repo.show("Привет, \(u.name)!")
-                            done()
-                            return
-                        }
-                    }
-                    status = "Время вышло — попробуй ещё раз"
-                } catch is CancellationError {
-                } catch {
-                    status = error.localizedDescription
+            Image("NyaoMark").resizable().scaledToFit().frame(width: 68, height: 68)
+            Text(link ? "Привязать Google" : "Войти в Nyao").font(Nyao.title(24))
+            if task == nil {
+                if !link {
+                    Button("Продолжить с Telegram") { begin(false) }.buttonStyle(.borderedProminent).foregroundStyle(Nyao.ink)
                 }
-            }
+                if available {
+                    Button("Продолжить с Google") { begin(true) }.buttonStyle(.bordered)
+                    if !link { Text("Для аккаунтов, уже связанных с Google").font(.footnote).foregroundStyle(.secondary) }
+                }
+            } else { ProgressView() }
+            if !status.isEmpty { Text(status).multilineTextAlignment(.center).foregroundStyle(.secondary) }
+            Button("Отмена") { task?.cancel(); done() }
+        }
+        .padding(24)
+        .presentationDetents([.medium, .large])
+        .task {
+            do { available = try await repo.cloud.hasGoogle() }
+            catch { status = "Не удалось проверить доступность Google" }
+            if link && !available { status = "Google сейчас недоступен" }
         }
         .onDisappear { task?.cancel() }
+    }
+
+    private func begin(_ google: Bool) {
+        task = Task {
+            defer { task = nil }
+            do {
+                let (id, url) = try await repo.cloud.startLogin(google: google, link: link)
+                try Task.checkCancellation()
+                openURL(url)
+                status = "Подтверди вход и вернись в Nyao"
+                for _ in 0..<300 {
+                    try await Task.sleep(nanoseconds: 2_000_000_000)
+                    if let u = try await repo.cloud.poll(id, google: google, link: link) {
+                        repo.cloudUser = u
+                        repo.show(link ? "Google привязан" : "Привет, \(u.name)!")
+                        done()
+                        return
+                    }
+                }
+                status = "Время вышло. Попробуй ещё раз."
+            } catch is CancellationError {} catch { status = error.localizedDescription }
+        }
     }
 }
