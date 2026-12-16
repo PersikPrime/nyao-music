@@ -18,6 +18,7 @@ val nyaoRed = nyaoChannel == "nightly"
 val nyaoVersionName = if (nyaoRed) "Red · $nyaoBuild" else (nyaoDisplay ?: "$nyaoName ($nyaoBuild)") + (nyaoChannel?.let { " $it" } ?: "")
 
 android {
+    sourceSets["main"].java.srcDir("../../shared/src/commonMain/kotlin")
     namespace = "org.nyao.music"
     compileSdk = 36
 

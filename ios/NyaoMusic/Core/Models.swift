@@ -127,6 +127,8 @@ struct PublicProfile {
     var statusTrack: Track?
     var minutes: Int
     var plays: Int
+    var duo: Bool = true
+    var topTracks: [(Track, Int)] = []
     var topArtists: [TopArtist]
 }
 

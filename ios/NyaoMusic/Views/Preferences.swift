@@ -139,55 +139,100 @@ struct StorageOptions: View {
 
 struct AccountOptions: View {
     @EnvironmentObject var repo: Repo
+    @Environment(\.dismiss) private var dismiss
     @State private var info: JSON = [:]
-    @State private var original: JSON = [:]
     @State private var nick = ""
-    @State private var bio = ""
-    @State private var visibility = "friends"
-    @State private var now = false
-    @State private var stats = false
-    @State private var likes = false
-    @State private var invisible = false
     @State private var link = false
+    @State private var expanded = false
     @State private var action: String?
     @State private var message = ""
-    @State private var busy = false
-    var body: some View {
-        Form {
-            if !message.isEmpty { Text(message).font(MonoType.body(size: 15, weight: .medium)) }
-            if original.isEmpty && busy { ProgressView() }
-            if !original.isEmpty {
-                Section("Профиль") {
-                    TextField("Ник", text: $nick).autocorrectionDisabled().textInputAutocapitalization(.never)
-                    TextField("О себе", text: $bio, axis: .vertical).lineLimit(2...5)
-                    Text("\(bio.count) / 160").font(MonoType.body(size: 12, weight: .regular)).foregroundStyle(.secondary)
-                }
-                Section("Приватность") {
-                    Picker("Кто видит профиль", selection: $visibility) {
-                        Text("Все").tag("all")
-                        Text("Друзья").tag("friends")
-                        Text("Никто").tag("nobody")
-                    }
-                    Toggle("Сейчас играет", isOn: $now)
-                    Toggle("Статистика", isOn: $stats)
-                    Toggle("Любимые треки", isOn: $likes)
-                    Toggle("Невидимка", isOn: $invisible)
-                    Button("Сохранить") { Task { await save() } }
-                        .disabled(busy || nick.isEmpty || bio.count > 160)
-                }
+    @State private var telegram = false
+    @State private var logout = false
+    private var devices: [JSON] {
+        info.objs("devices").sorted { $0.bool("current") && !$1.bool("current") }
+    }
+    private var header: some View {
+        VStack(spacing: 16) {
+            HStack(spacing: 14) {
+                Avatar(user: UserCard(id: "", nick: nick, name: repo.cloudUser?.name ?? "",
+                    picture: repo.cloudUser?.picture, shape: "circle", color: nil), size: 64)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(repo.cloudUser?.name ?? "").font(MonoType.body(size: 18, weight: .bold)).lineLimit(2)
+                    if let username = repo.cloudUser?.username { Text("@" + username).foregroundStyle(Nyao.muted) }
+                    Text("●  Синхронизация включена").font(MonoType.body(size: 12)).foregroundStyle(Color(hex: "#9EE4BA"))
+                }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let sign = info.obj("signIn") {
-                Section("Способы входа") {
-                    if sign.bool("google") {
-                        Button("Отвязать Google", role: .destructive) { action = "google" }
-                    } else { Button("Привязать Google") { link = true } }
-                }
+            NavigationLink {
+                if nick.isEmpty { EditProfile() } else { UserView(key: nick) }
+            } label: {
+                Label("Мой профиль", systemImage: "person").frame(maxWidth: .infinity, minHeight: 40)
+                    .overlay(Capsule().stroke(Color(hex: "#6E6E76")))
             }
-            sessions
-            if !busy { Button("Обновить данные") { Task { await refresh() } } }
         }
+        .padding(18)
+        .background {
+            Canvas { context, size in
+                let w = size.width / 900, h = size.height / 180
+                for index in 0..<25 {
+                    let i = CGFloat(index)
+                    var path = Path()
+                    path.move(to: CGPoint(x: 240*w, y: (125+2*i)*h))
+                    path.addCurve(to: CGPoint(x: 680*w, y: (90+1.6*i)*h), control1: CGPoint(x: 420*w, y: (-70+5*i)*h), control2: CGPoint(x: 540*w, y: (300-5*i)*h))
+                    path.addCurve(to: CGPoint(x: 990*w, y: (90+2*i)*h), control1: CGPoint(x: 820*w, y: (-120+8.2*i)*h), control2: CGPoint(x: 850*w, y: (-75+5*i)*h))
+                    let c = Color(hex: index < 8 ? "#FFD66C" : index < 17 ? "#D8B8FF" : "#FA7988")
+                    context.stroke(path, with: .color(c.opacity(index % 8 == 0 ? 0.5 : 0.15)), lineWidth: 1)
+                }
+            }.overlay(LinearGradient(colors: [Color(hex: "#222225"), Color(hex: "#222225").opacity(0.2)], startPoint: .leading, endPoint: .trailing))
+        }.background(Color(hex: "#222225")).clipShape(RoundedRectangle(cornerRadius: 26))
+    }
+
+    private func group<C: View>(_ title: String, @ViewBuilder rows: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(MonoType.body(size: 16, weight: .bold)).padding(.leading, 3)
+            VStack(spacing: 0) { rows() }.frame(maxWidth: .infinity)
+                .background(Nyao.surface2, in: RoundedRectangle(cornerRadius: 22))
+        }
+    }
+    private func row(_ title: String, _ detail: String, _ icon: String, _ tag: String? = nil, connected: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).frame(width: 40, height: 40)
+                .background(Color(hex: "#222225"), in: RoundedRectangle(cornerRadius: 13))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(MonoType.body(size: 16, weight: .bold)).lineLimit(2)
+                Text(detail).font(MonoType.body(size: 12)).foregroundStyle(connected ? Color(hex: "#9EE4BA") : Nyao.muted)
+            }
+            Spacer(minLength: 0)
+            if let tag { Text(tag).font(MonoType.body(size: 11, weight: .semibold)).padding(.horizontal, 8).padding(.vertical, 4).background(Color(hex: "#222225"), in: Capsule()).foregroundStyle(Nyao.accent) }
+            Image(systemName: "chevron.right").foregroundStyle(Nyao.muted)
+        }.padding(.horizontal, 14).padding(.vertical, 15).contentShape(Rectangle())
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                group("Способы входа") {
+                    Button { telegram = true } label: { row("Telegram", "✓ Подключён", "paperplane.fill", "Основной", connected: true) }
+                    if let sign = info.obj("signIn") {
+                        let linked = sign.bool("google")
+                        Button { if linked { action = "google" } else { link = true } } label: {
+                            row("Google", linked ? "✓ Подключён" : "Не подключён", "g.circle.fill", linked ? nil : "Привязать", connected: linked)
+                        }
+                    }
+                }
+                sessions
+                Text("Данные входа в музыкальные сервисы остаются на твоих устройствах.").font(MonoType.body(size: 12)).foregroundStyle(Nyao.muted)
+                Button { logout = true } label: { Label("Выйти из аккаунта", systemImage: "rectangle.portrait.and.arrow.right").foregroundStyle(Color(hex: "#FF999C")) }
+            }.font(MonoType.body(size: 14)).padding(16).padding(.bottom, 82)
+        }
+        .buttonStyle(.plain).background(Nyao.bg)
         .navigationTitle("Аккаунт Nyao")
-        .task { await refresh() }
+        .task { await reloadDevices() }
+        .alert("Telegram", isPresented: $telegram) {
+            Button("Закрыть") {}
+        } message: { Text("Основной способ входа в Nyao. Он останется доступен, даже если ты отвяжешь Google.") }
+        .confirmationDialog("Выйти из Nyao?", isPresented: $logout) {
+            Button("Выйти", role: .destructive) { Task { await repo.cloud.logout(); repo.cloudUser = nil; dismiss() } }
+        } message: { Text("Синхронизация на этом устройстве приостановится.") }
         .sheet(isPresented: $link, onDismiss: { Task { await reloadDevices() } }) {
             NyaoLoginView(link: true) { link = false }
         }
@@ -205,52 +250,40 @@ struct AccountOptions: View {
         }
     }
     private var sessions: some View {
-        Section("Устройства") {
-            ForEach(info.objs("devices"), id: \.selfID) { device in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(device.str("device") ?? "Устройство")
-                        Text(device.bool("current") ? "Этот сеанс" : device.str("platform") ?? "").font(MonoType.body(size: 12, weight: .regular)).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if !device.bool("current") {
-                        Button("Завершить", role: .destructive) { action = device.str("id") }
-                    }
-                }
+        group(info.isEmpty ? "Устройства и сеансы" : "Устройства и сеансы · \(devices.count)") {
+            if !message.isEmpty {
+                Button("Не удалось обновить. Повторить") { Task { await reloadDevices() } }.padding()
+            } else if info.isEmpty { ProgressView().padding() }
+            ForEach(Array(devices.prefix(expanded ? devices.count : 3)), id: \.selfID) { device in
+                let current = device.bool("current")
+                Button { action = device.str("id") } label: {
+                    row(device.str("device") ?? "Устройство", subtitle(device), device.str("platform") == "android" ? "smartphone" : "desktopcomputer")
+                }.disabled(current)
+            }
+            if devices.count > 3 {
+                Button(expanded ? "Свернуть ↑" : "Все устройства (\(devices.count)) ↓") { expanded.toggle() }.foregroundStyle(Nyao.accent).padding()
             }
         }
     }
+    private func subtitle(_ device: JSON) -> String {
+        let os = ["android":"Android", "win32":"Windows", "linux":"Linux", "darwin":"macOS"][device.str("platform") ?? ""] ?? ""
+        var ago = ""
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let stamp = device.str("lastSeen") ?? ""
+        if device.bool("current") { ago = "Это устройство" }
+        else if let date = iso.date(from: stamp) ?? ISO8601DateFormatter().date(from: stamp) {
+            let m = Int(-date.timeIntervalSinceNow / 60)
+            ago = m < 2 ? "сейчас" : m < 60 ? "\(m) мин назад" : m < 1440 ? "\(m/60) ч назад" : "\(m/1440) дн назад"
+        }
+        return [os, ago].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
     private func reloadDevices() async {
-        do { info = try await repo.cloud.account() } catch { message = error.localizedDescription }
-    }
-    private func refresh() async {
-        busy = true
-        defer { busy = false }
         message = ""
-        await reloadDevices()
         do {
-            let p = try await repo.cloud.details()
-            original = p
-            nick = p.str("nick") ?? ""
-            bio = p.str("bio") ?? ""
-            visibility = p.str("visibility") ?? "friends"
-            now = p.bool("showNow")
-            likes = p.bool("showLikes")
-            stats = p.bool("showStats")
-            invisible = p.bool("invisible")
-        } catch { message = error.localizedDescription }
-    }
-    private func save() async {
-        busy = true
-        defer { busy = false }
-        var changes: JSON = ["bio": bio, "visibility": visibility, "showNow": now, "showStats": stats, "showLikes": likes, "invisible": invisible]
-        if nick != original.str("nick") { changes["nick"] = nick }
-        do {
-            try await repo.cloud.updateProfile(changes)
-            original["nick"] = nick
-            message = "Изменения сохранены"
-            repo.show(message)
-        } catch { message = error.localizedDescription }
+            info = try await repo.cloud.account()
+            nick = try await repo.cloud.profile().nick
+        } catch { message = error.localizedDescription; repo.show(message) }
     }
 }
 

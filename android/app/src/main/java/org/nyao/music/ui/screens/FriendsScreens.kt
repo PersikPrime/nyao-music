@@ -941,23 +941,8 @@ fun EditProfileCard(model: AppModel) {
                 Text("Фото и имя — из Telegram", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
             }
         }
-        OutlinedTextField(
-            value = nick, onValueChange = { nick = it.take(24).filter { c -> c.isLetterOrDigit() || c == '_' || c == '.' } },
-            label = { Text("Ник") }, prefix = { Text("@") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            isError = nickError != null, supportingText = { Text(nickError ?: "Латиница, цифры, точка и _ · по нему тебя найдут") },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-            shape = RoundedCornerShape(18.dp),
-        )
-        OutlinedTextField(
-            value = bio, onValueChange = { bio = it.take(160) },
-            label = { Text("О себе") }, modifier = Modifier.fillMaxWidth(), maxLines = 3,
-            supportingText = { Text("${bio.length}/160") }, shape = RoundedCornerShape(18.dp),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { save(JSONObject().put("nick", nick).put("bio", bio), "Профиль сохранён") },
-                enabled = nickError == null && (nick != p.nick || bio != p.bio || !p.nickSet),
-            ) { Text("Сохранить") }
+        MonoFields(nick, bio, nickError, nickError == null && (nick != p.nick || bio != p.bio || !p.nickSet),
+            { nick = it }, { bio = it }, { save(JSONObject().put("nick", nick).put("bio", bio), "Профиль сохранён") }) {
             if (p.nickSet) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 androidx.compose.material3.OutlinedButton(onClick = {
@@ -973,41 +958,14 @@ fun EditProfileCard(model: AppModel) {
         }
     }
     ProfileLookCards(model, p) { changes, ok -> save(changes, ok) }
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("Кто видит профиль", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("all" to "Все", "friends" to "Друзья", "nobody" to "Никто").forEach { (id, label) ->
-                org.nyao.music.ui.components.PillChip(label, p.visibility == id, { save(JSONObject().put("visibility", id)) })
-            }
-        }
-        Text(
-            when (p.visibility) {
-                "all" -> "Профиль и статистику видят все, кто тебя найдёт. Что ты слушаешь сейчас — только друзья."
-                "nobody" -> "Тебя находят только по точному нику, профиль закрыт даже для друзей."
-                else -> "Профиль открыт только друзьям. Остальные видят ник и аватар."
-            },
-            style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted,
-        )
-        PrivacySwitch("Показывать, что слушаю сейчас", "Друзья видят трек в реальном времени", p.showNow) { save(JSONObject().put("showNow", it)) }
-        PrivacySwitch("Показывать статистику", "Минуты, любимые исполнители и треки за месяц", p.showStats) { save(JSONObject().put("showStats", it)) }
-        PrivacySwitch("Микс на двоих", "Друзья видят совпадение вкусов и могут включить общий микс из твоей истории", p.allowDuo) { save(JSONObject().put("allowDuo", it)) }
-        PrivacySwitch("Невидимка", "Пока включено, никто не видит, что ты слушаешь", p.invisible) { save(JSONObject().put("invisible", it), if (it) "Невидимка включена" else null) }
-    }
+    MonoPrivacy(p.visibility, p.showNow, p.showStats, p.allowDuo, p.invisible, NyaoColors.Muted,
+        chip = { id, label, selected ->
+            org.nyao.music.ui.components.PillChip(label, selected, { save(JSONObject().put("visibility", id)) })
+        }, toggle = { key, value ->
+            org.nyao.music.ui.Haptics.toggle(value)
+            save(JSONObject().put(key, value), if (key == "invisible" && value) "Невидимка включена" else null)
+        })
     BlockedList(model)
-}
-
-@Composable
-private fun PrivacySwitch(title: String, hint: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
-        }
-        Switch(checked = on, onCheckedChange = { org.nyao.music.ui.Haptics.toggle(it); onChange(it) })
-    }
 }
 
 @Composable

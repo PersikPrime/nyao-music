@@ -172,6 +172,13 @@ final class NyaoCloud {
             links: o.objs("links").compactMap { l in l.str("url").map { ProfileLink(kind: l.str("kind") ?? "site", url: $0) } },
             statusTrack: Self.parseTrack(o.obj("statusTrack")),
             minutes: st?.int("minutes") ?? 0, plays: st?.int("plays") ?? 0,
+            duo: o.bool("duo", true),
+            topTracks: (st?.objs("topTracks") ?? []).compactMap { item -> (Track, Int)? in
+                guard let id = item.str("trackId"), let colon = id.firstIndex(of: ":") else { return nil }
+                let track = Track(id: id, source: String(id[..<colon]), srcId: String(id[id.index(after: colon)...]),
+                    title: item.str("title") ?? "", artist: item.str("artist") ?? "", cover: item.str("cover"))
+                return (track, item.int("plays"))
+            },
             topArtists: (st?.objs("topArtists") ?? []).map { TopArtist(name: $0.str("name") ?? "", plays: $0.int("plays")) })
     }
 
@@ -203,6 +210,21 @@ final class NyaoCloud {
 extension NyaoCloud {
     func hasGoogle() async throws -> Bool { try await request("GET", "/auth/providers").bool("google") }
     func account() async throws -> JSON { try await request("GET", "/me") }
+    func tasteMatch(_ id: String) async throws -> JSON {
+        try await request("GET", "/friends/" + Self.q(id) + "/match")
+    }
+    func duoMix(_ id: String) async throws -> (String, [Track]) {
+        let o = try await request("GET", "/friends/" + Self.q(id) + "/mix")
+        return (o.str("title") ?? "", o.objs("tracks").compactMap { Self.parseTrack($0) })
+    }
+    func checkNick(_ nick: String) async throws -> String? {
+        let response = try await request("GET", "/nick/check?nick=\(Self.q(nick))")
+        return response.bool("ok") ? nil : (response.str("error") ?? "Ник не подходит")
+    }
+    func requestFriend(userID: String) async throws {
+        try await request("POST", "/friends/request", ["userId": userID])
+    }
+    func unblock(_ id: String) async throws { try await request("DELETE", "/blocks/" + Self.q(id)) }
     func details() async throws -> JSON { try await request("GET", "/profile") }
     func disconnectGoogle() async throws { try await request("DELETE", "/auth/google/link") }
     func removeSession(_ id: String) async throws {

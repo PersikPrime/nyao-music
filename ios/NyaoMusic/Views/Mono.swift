@@ -131,7 +131,7 @@ struct WaveHero: View {
                     }.padding(22)
                 }
             }
-        }.frame(height: home ? 398 : 362).onAppear { entered = true }
+        }.frame(height: home ? 440 : 362).onAppear { entered = true }
     }
     private func shortcut(_ icon: String) -> some View {
         Image(systemName: icon).foregroundStyle(.white).frame(width: 44, height: 44).background(.white.opacity(0.1), in: Circle())

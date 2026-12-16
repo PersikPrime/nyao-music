@@ -18,10 +18,16 @@ targets:
   NyaoMusic:
     type: application
     platform: iOS
+    preBuildScripts:
+      - name: Compile shared Mono UI
+        basedOnDependencyAnalysis: false
+        script: /bin/bash "$SRCROOT/mono.sh"
     sources:
       - path: NyaoMusic
     settings:
       base:
+        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(BUILT_PRODUCTS_DIR)"
+        OTHER_LDFLAGS: "$(inherited) -framework NyaoMono -lc++ -lsqlite3"
         PRODUCT_BUNDLE_IDENTIFIER: app.withnyao.music
         PRODUCT_NAME: Nyao Music
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -39,6 +45,7 @@ targets:
         UILaunchScreen:
           UIColorName: ""
         UIAppFonts: [onest.ttf, unbounded.ttf]
+        CADisableMinimumFrameDurationOnPhone: true
         UIBackgroundModes: [audio]
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

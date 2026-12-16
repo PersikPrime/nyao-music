@@ -13,7 +13,7 @@ struct HomeView: View {
                 WaveHero(home: true)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
                     NavigationLink(value: Route.liked) { QuickTile(name: "Мне нравится", icon: "heart.fill") }
-                    NavigationLink { WaveView() } label: { QuickTile(name: "Моя волна", icon: "waveform") }
+                    Button { if player.mode == .wave && player.current != nil { player.toggle() } else { player.startWave() } } label: { QuickTile(name: "Моя волна", icon: "waveform") }
                     ForEach(repo.playlists.prefix(4)) { p in
                         NavigationLink(value: Route.playlist(p)) { QuickTile(name: p.title, icon: "music.note.list", playlist: p) }
                     }

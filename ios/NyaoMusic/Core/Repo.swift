@@ -89,6 +89,7 @@ final class Repo: ObservableObject {
         default: break
         }
         accounts[source] = nil
+        if let data = try? JSONEncoder().encode(accounts) { UserDefaults.standard.set(data, forKey: "accountsCache") }
         liked.removeAll { $0.source == source }
         likedIds = Set(liked.map(\.id))
         playlists.removeAll { $0.source == source }

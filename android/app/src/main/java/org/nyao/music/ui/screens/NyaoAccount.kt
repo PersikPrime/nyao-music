@@ -372,22 +372,8 @@ fun NyaoSignInSheet(model: AppModel) {
     }
 
     ModalBottomSheet(onDismissRequest = model::closeCloudSignIn) {
-        Column(
-            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("Войти в Nyao", style = MaterialTheme.typography.headlineSmall)
-            Text("Google подойдёт, если он уже привязан к твоему аккаунту Nyao.", style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = {
-                model.closeCloudSignIn()
-                model.cloudLogin(context)
-            }, modifier = Modifier.fillMaxWidth()) { Text("Войти через Telegram") }
-            OutlinedButton(onClick = {
-                model.closeCloudSignIn()
-                model.cloudGoogle(context, false)
-            }, modifier = Modifier.fillMaxWidth(), enabled = googleAvailable) { Text("Войти через Google") }
-            if (providerHint.isNotEmpty()) Text(providerHint, style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = model::closeCloudSignIn, modifier = Modifier.align(Alignment.End)) { Text("Не сейчас") }
-        }
+        MonoSignIn(googleAvailable, providerHint,
+            { model.closeCloudSignIn(); model.cloudLogin(context) },
+            { model.closeCloudSignIn(); model.cloudGoogle(context, false) }, model::closeCloudSignIn)
     }
 }

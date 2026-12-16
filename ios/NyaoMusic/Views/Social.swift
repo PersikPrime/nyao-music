@@ -188,27 +188,19 @@ struct UserView: View {
             if let p {
                 let color = Color(hex: p.user.color ?? "#C6B8FF")
                 VStack(alignment: .leading, spacing: 16) {
-                    ZStack {
-                        if let b = p.banner, let u = URL(string: b) {
-                            AsyncImage(url: u) { $0.resizable().scaledToFill() } placeholder: { color.opacity(0.2) }
-                        } else {
-                            color.opacity(0.18)
-                            Circle().stroke(color.opacity(0.5), lineWidth: 1.5).frame(width: 260, height: 260).offset(x: 120, y: -40)
-                        }
-                    }
-                    .frame(height: 170).frame(maxWidth: .infinity).clipped()
+                    banner(p, color)
                     HStack(alignment: .bottom, spacing: 14) {
-                        Avatar(user: p.user, size: 104).padding(5).background(AvatarShape(kind: p.user.shape).fill(.black))
+                        Avatar(user: p.user, size: 110).padding(5).background(AvatarShape(kind: p.user.shape).fill(.black))
                         Spacer()
                     }
-                    .padding(.horizontal, 20).padding(.top, -70)
+                    .padding(.horizontal, 20).padding(.top, -72).padding(.bottom, -10)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(p.user.display).font(Nyao.title(26))
+                        Text(p.user.display).font(MonoType.display(26, 700))
                         Text("@\(p.user.nick)" + (p.isPrivate ? "" : " · \(p.friends) \(plural(p.friends, "друг", "друга", "друзей"))")).foregroundStyle(Nyao.muted)
-                        if !p.bio.isEmpty { Text(p.bio).padding(.top, 6).foregroundStyle(Color(hex: "#C9C9CE")) }
+                        if !p.isPrivate && !p.bio.isEmpty { Text(p.bio).padding(.top, 6).foregroundStyle(Color(hex: "#C9C9CE")) }
                     }
                     .padding(.horizontal, 20)
-                    if !p.links.isEmpty {
+                    if !p.isPrivate && !p.links.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack { ForEach(p.links, id: \.url) { l in
                                 Button { if let u = URL(string: l.url) { openURL(u) } } label: {
@@ -219,38 +211,20 @@ struct UserView: View {
                             .padding(.horizontal, 20)
                         }
                     }
-                    if let t = p.statusTrack { trackCard("ПРОФИЛЬНЫЙ ТРЕК", t, color) }
-                    if let n = p.now { trackCard(n.playing ? "СЕЙЧАС СЛУШАЕТ" : "СЛУШАЛ НЕДАВНО", n.track, color) }
-                    if !p.topArtists.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text("Чаще всего за месяц").font(MonoType.body(size: 17, weight: .bold))
-                                Spacer()
-                                Text(p.minutes >= 60 ? "\(p.minutes / 60) ч" : "\(p.minutes) мин").font(MonoType.body(size: 13)).foregroundStyle(Nyao.muted)
-                            }
-                            ForEach(p.topArtists.prefix(5), id: \.name) { a in
-                                HStack { Text(a.name).font(MonoType.body(size: 15, weight: .semibold)); Spacer(); Text("\(a.plays)").foregroundStyle(Nyao.muted) }
-                            }
-                        }
-                        .padding(.horizontal, 20)
+                    actions(p)
+                    if p.isPrivate {
+                        VStack(spacing: 6) {
+                            Image(systemName: "eye.slash")
+                            Text("Профиль скрыт").font(MonoType.body(size: 14, weight: .bold))
+                            Text(p.relation == "blocked" ? "Ты заблокировал этого пользователя" : "Его музыку видят только друзья").font(MonoType.body(size: 12)).foregroundStyle(Nyao.muted)
+                        }.padding(22).frame(maxWidth: .infinity).background(Nyao.surface2, in: RoundedRectangle(cornerRadius: 28)).padding(16)
+                    } else {
+                        if let t = p.statusTrack { trackCard("ПРОФИЛЬНЫЙ ТРЕК", t, color) }
+                        if let n = p.now { trackCard(n.playing ? "СЕЙЧАС СЛУШАЕТ" : "СЛУШАЛ НЕДАВНО", n.track, color) }
+                        ProfileStats(p: p, color: color).id(p.user.id + p.relation)
                     }
-                    if !p.badges.isEmpty {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84))], spacing: 12) {
-                            ForEach(p.badges) { b in
-                                VStack(spacing: 6) {
-                                    ZStack {
-                                        Circle().fill(b.tone == "accent" ? color : Color(hex: "#1E2A44"))
-                                        Text(b.mark).font(MonoType.body(size: b.mark.count >= 3 ? 16 : 22, weight: .heavy)).foregroundStyle(b.tone == "accent" ? Nyao.ink : Color(hex: "#9FC2FF"))
-                                    }
-                                    .frame(width: 60, height: 60)
-                                    Text(b.title).font(MonoType.body(size: 11)).foregroundStyle(Nyao.muted).multilineTextAlignment(.center).lineLimit(3)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                    }
-                    Spacer(minLength: 12)
-                }
+                    Spacer(minLength: 96)
+                }.containerRelativeFrame(.horizontal).font(MonoType.body(size: 14))
             } else if let error {
                 Text(error).foregroundStyle(Nyao.muted).padding(40)
             } else {
@@ -258,7 +232,66 @@ struct UserView: View {
             }
         }
         .ignoresSafeArea(edges: .top)
-        .task { do { p = try await repo.cloud.user(key) } catch { self.error = error.localizedDescription } }
+        .task { await reload() }
+        .background(Nyao.bg)
+    }
+
+    private func banner(_ p: PublicProfile, _ color: Color) -> some View {
+        Color(white: 0.03).overlay(color.opacity(0.16))
+            .frame(maxWidth: .infinity).frame(height: 200)
+            .overlay {
+                GeometryReader { geo in
+                    if let b = p.banner, let url = URL(string: b) {
+                        AsyncImage(url: url) { image in
+                            image.resizable().scaledToFill().frame(width: geo.size.width, height: 200).clipped()
+                        } placeholder: { Color.clear }.overlay(.black.opacity(0.18))
+                    } else {
+                        let shape = Polar(count: 9, depth: 0.07, rotation: 0)
+                        shape.stroke(color.opacity(0.45), lineWidth: 1.5).frame(width: 320, height: 320).offset(x: geo.size.width - 224, y: -112)
+                        shape.stroke(color.opacity(0.3), lineWidth: 1.2).frame(width: 192, height: 192).offset(x: geo.size.width - 176, y: -38.4)
+                    }
+                }
+            }.clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 32, bottomTrailingRadius: 32))
+    }
+    @State private var changing = false
+    @State private var own = false
+    private func reload() async {
+        do {
+            var id = key
+            if own { id = try await repo.cloud.profile().nick }
+            let result = try await repo.cloud.user(id)
+            own = result.relation == "self"
+            p = result
+            error = nil
+        } catch { self.error = error.localizedDescription; p = nil }
+    }
+    private func change(_ profile: PublicProfile) async {
+        changing = true
+        defer { changing = false }
+        let id = profile.user.id
+        do {
+            switch profile.relation {
+            case "incoming": try await repo.cloud.acceptFriend(id)
+            case "outgoing": try await repo.cloud.removeFriend(id)
+            case "blocked": try await repo.cloud.unblock(id)
+            case "none": try await repo.cloud.requestFriend(userID: id)
+            default: return
+            }
+            await reload()
+        } catch { repo.show(error.localizedDescription) }
+    }
+    @ViewBuilder private func actions(_ profile: PublicProfile) -> some View {
+        HStack(spacing: 8) {
+            if profile.relation == "self" {
+                NavigationLink("Изменить") { EditProfile() }.buttonStyle(.bordered)
+                if let url = URL(string: "https://music.withnyao.app/share/u/")?.appendingPathComponent(profile.user.nick) {
+                    ShareLink(item: url) { Label("Поделиться", systemImage: "qrcode") }.buttonStyle(.borderedProminent)
+                }
+            } else if let title = ["incoming":"Принять", "outgoing":"Отменить", "friends":"В друзьях", "blocked":"Разблокировать", "none":"Добавить"][profile.relation] {
+                Button(title) { Task { await change(profile) } }.buttonStyle(.bordered)
+                    .disabled(changing || profile.relation == "friends")
+            }
+        }.buttonBorderShape(.capsule).font(MonoType.body(size: 14, weight: .bold)).padding(.horizontal, 20)
     }
 
     private func trackCard(_ label: String, _ t: Track, _ color: Color) -> some View {
@@ -275,8 +308,9 @@ struct UserView: View {
             }
         }
         .padding(12)
-        .background(Nyao.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .padding(.horizontal, 20)
+        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(color.opacity(0.25)))
+        .padding(.horizontal, 16)
     }
 
     private func linkName(_ l: ProfileLink) -> String {

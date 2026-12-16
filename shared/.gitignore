@@ -1,0 +1,4 @@
+.gradle/
+.kotlin/
+build/
+src/commonMain/composeResources/font/

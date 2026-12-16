@@ -1,3 +1,4 @@
+import NyaoMono
 import SwiftUI
 import WebKit
 
@@ -99,7 +100,7 @@ struct LoginWeb: UIViewRepresentable {
             guard !done, let w = web else { return }
             if parent.source == Source.sc {
                 w.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
-                    if let c = cookies.first(where: { $0.name == "oauth_token" && $0.domain.contains("soundcloud") }), !c.value.isEmpty {
+                    if let c = cookies.first(where: { $0.name == "oauth_token" && ["soundcloud.com", ".soundcloud.com"].contains($0.domain.lowercased()) }), !c.value.isEmpty {
                         self?.finish(.sc(c.value.removingPercentEncoding ?? c.value))
                     }
                 }
@@ -146,33 +147,37 @@ struct NyaoLoginView: View {
     @State private var available = false
     @State private var task: Task<Void, Never>?
 
+    @AppStorage("monoTint") private var accent = "#CBB8FF"
+    @State private var hint = "Проверяем доступность Google…"
     var body: some View {
-        VStack(spacing: 18) {
-            Image("NyaoMark").resizable().scaledToFit().frame(width: 68, height: 68)
-            Text(link ? "Привязать Google" : "Войти в Nyao").font(Nyao.title(24))
-            if task == nil {
-                if !link {
-                    Button("Продолжить с Telegram") { begin(false) }.buttonStyle(.borderedProminent).foregroundStyle(Nyao.ink)
-                }
-                if available {
-                    Button("Продолжить с Google") { begin(true) }.buttonStyle(.bordered)
-                    if !link { Text("Для аккаунтов, уже связанных с Google").font(MonoType.body(size: 13, weight: .regular)).foregroundStyle(.secondary) }
-                }
-            } else { ProgressView() }
-            if !status.isEmpty { Text(status).multilineTextAlignment(.center).foregroundStyle(.secondary) }
-            Button("Отмена") { task?.cancel(); done() }
+        Group {
+            if !link && task == nil {
+                ComposeScreen {
+                    MonoHost().login(accent: accent, available: available, hint: status.isEmpty ? hint : status) { method in
+                        if method == "close" { done() } else { begin(method == "google") }
+                    }
+                }.id(hint + status)
+            } else {
+                VStack(spacing: 12) {
+                    if task != nil { ProgressView() }
+                    else { Button("Привязать Google") { begin(true) }.disabled(!available) }
+                    Text(status.isEmpty ? hint : status).font(MonoType.body(size: 14))
+                    Button("Отмена") { task?.cancel(); done() }
+                }.padding(24)
+            }
         }
-        .padding(24)
         .presentationDetents([.medium, .large])
         .task {
-            do { available = try await repo.cloud.hasGoogle() }
-            catch { status = "Не удалось проверить доступность Google" }
-            if link && !available { status = "Google сейчас недоступен" }
+            do {
+                available = try await repo.cloud.hasGoogle()
+                hint = available ? "" : "Вход через Google сейчас недоступен."
+            } catch { hint = "Не удалось проверить вход через Google. Попробуй открыть окно снова." }
         }
         .onDisappear { task?.cancel() }
     }
 
     private func begin(_ google: Bool) {
+        guard task == nil else { return }
         task = Task {
             defer { task = nil }
             do {

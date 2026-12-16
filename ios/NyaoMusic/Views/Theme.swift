@@ -116,7 +116,7 @@ struct AvatarShape: Shape {
         switch kind {
         case "circle": return Circle().path(in: rect)
         case "squircle": return RoundedRectangle(cornerRadius: rect.width * 0.26, style: .continuous).path(in: rect)
-        default: return Circle().path(in: rect)
+        default: return Polar(count: 9, depth: 0.07, rotation: 0).path(in: rect)
         }
     }
 }
