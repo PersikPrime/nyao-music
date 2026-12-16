@@ -7,11 +7,18 @@ struct NyaoMusicApp: App {
     @StateObject private var player = Player.shared
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        let bar = UINavigationBar.appearance()
+        bar.largeTitleTextAttributes = [.font: MonoType.face("Unbounded", 27, 800), .kern: -0.54]
+        bar.titleTextAttributes = [.font: MonoType.face("Onest", 18, 700)]
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(repo)
                 .environmentObject(player)
+                .font(MonoType.body(size: 16))
                 .preferredColorScheme(.dark)
                 .tint(Color(hex: tint))
                 .task {
@@ -55,8 +62,8 @@ struct RootView: View {
         .background(Nyao.bg)
         .overlay(alignment: .top) {
             if let t = repo.toast {
-                Text(t).font(.system(size: 14, weight: .medium)).padding(.horizontal, 16).padding(.vertical, 10)
-                    .glass(20).padding(.top, 8).padding(.horizontal, 16)
+                Text(t).font(MonoType.body(size: 14, weight: .medium)).padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Nyao.surface2, in: Capsule()).padding(.top, 8).padding(.horizontal, 16)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .onTapGesture { repo.toast = nil }
             }
@@ -85,15 +92,15 @@ struct PhoneLayout: View {
     var body: some View {
         TabView(selection: $tab) {
             NavigationStack { HomeView().routes() }.safeAreaInset(edge: .bottom, spacing: 0) { accessory }
-                .tabItem { Label("Главная", systemImage: "house") }.tag(Tab.home)
+                .tabItem { Image(systemName: "house").accessibilityLabel("Главная") }.tag(Tab.home)
             NavigationStack { WaveView() }.safeAreaInset(edge: .bottom, spacing: 0) { accessory }
-                .tabItem { Label("Волна", systemImage: "waveform") }.tag(Tab.wave)
+                .tabItem { Image(systemName: "waveform").accessibilityLabel("Волна") }.tag(Tab.wave)
             NavigationStack { LibraryView().routes() }.safeAreaInset(edge: .bottom, spacing: 0) { accessory }
-                .tabItem { Label("Медиатека", systemImage: "books.vertical") }.tag(Tab.library)
+                .tabItem { Image(systemName: "books.vertical").accessibilityLabel("Медиатека") }.tag(Tab.library)
             NavigationStack { FriendsView().routes() }.safeAreaInset(edge: .bottom, spacing: 0) { accessory }
-                .tabItem { Label("Друзья", systemImage: "person.2") }.tag(Tab.friends)
+                .tabItem { Image(systemName: "person.2").accessibilityLabel("Друзья") }.tag(Tab.friends)
             NavigationStack { SearchView().routes() }.safeAreaInset(edge: .bottom, spacing: 0) { accessory }
-                .tabItem { Label("Поиск", systemImage: "magnifyingglass") }.tag(Tab.search)
+                .tabItem { Image(systemName: "magnifyingglass").accessibilityLabel("Поиск") }.tag(Tab.search)
         }
         .sheet(isPresented: $nowPlaying) { NowPlayingView().presentationDragIndicator(.visible) }
     }
@@ -163,10 +170,10 @@ struct MiniPlayer: View {
             HStack(spacing: 10) {
                 CoverView(url: t.cover, key: t.id, radius: 12).frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(t.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    Text(t.title).font(MonoType.body(size: 14, weight: .semibold)).lineLimit(1)
                     HStack(spacing: 5) {
                         SourceBadge(source: t.source)
-                        Text(t.artist).font(.system(size: 12)).foregroundStyle(Nyao.muted).lineLimit(1)
+                        Text(t.artist).font(MonoType.body(size: 12)).foregroundStyle(Nyao.muted).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 4)

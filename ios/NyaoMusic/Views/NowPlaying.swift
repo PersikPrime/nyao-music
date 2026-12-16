@@ -56,7 +56,7 @@ struct NowPlayingView: View {
     private func background(_ t: Track) -> some View {
         ZStack {
             Color.black
-            if backdrop { CoverView(url: t.cover, key: t.id, radius: 0).blur(radius: 60).opacity(0.55).scaleEffect(1.4) }
+            if backdrop { CoverView(url: t.cover, key: t.id, radius: 0).blur(radius: 60).opacity(0.28).scaleEffect(1.4) }
             LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
@@ -64,16 +64,16 @@ struct NowPlayingView: View {
 
     private var header: some View {
         VStack(spacing: 2) {
-            Text(player.mode == .wave ? "ИЗ ВОЛНЫ" : player.mode == .radio ? "РАДИО" : "ИГРАЕТ").font(.system(size: 11, weight: .semibold)).tracking(1).foregroundStyle(.white.opacity(0.7))
-            Text(player.label.isEmpty ? "Nyao Music" : player.label).font(.system(size: 13, weight: .semibold))
+            Text(player.mode == .wave ? "ИЗ ВОЛНЫ" : player.mode == .radio ? "РАДИО" : "ИГРАЕТ").font(MonoType.body(size: 11, weight: .semibold)).tracking(1).foregroundStyle(.white.opacity(0.7))
+            Text(player.label.isEmpty ? "Nyao Music" : player.label).font(MonoType.body(size: 13, weight: .semibold))
         }
         .padding(.top, 22).padding(.bottom, 8)
     }
 
     private func coverPane(_ t: Track) -> some View {
         Color.clear.aspectRatio(1, contentMode: .fit)
-            .overlay { CoverView(url: t.cover, key: t.id, radius: rounded ? 28 : 6) }
-            .clipShape(RoundedRectangle(cornerRadius: rounded ? 28 : 6))
+            .overlay { CoverView(url: t.cover, key: t.id, radius: rounded ? 32 : 6) }
+            .clipShape(RoundedRectangle(cornerRadius: rounded ? 32 : 6))
             // двойной тап по обложке — лайк, с сердцем по центру
             .overlay {
                 Image(systemName: "heart.fill").font(.system(size: 90)).foregroundStyle(.white.opacity(0.92))
@@ -95,16 +95,24 @@ struct NowPlayingView: View {
     private func meta(_ t: Track) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(t.title).font(Nyao.title(compact ? 19 : 22)).lineLimit(2)
-                HStack(spacing: 6) { SourceBadge(source: t.source); Text(t.artist).font(.system(size: 15)).foregroundStyle(.white.opacity(0.75)).lineLimit(1) }
+                Text(t.title).font(Nyao.title(compact ? 20 : 26)).tracking(-0.5).lineLimit(2).minimumScaleFactor(0.75)
+                Text(t.artist + (t.album.isEmpty ? "" : " · " + t.album))
+                    .font(MonoType.body(size: 16, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 6) {
+                    SourceBadge(source: t.source)
+                    Text("из " + Source.name(t.source, genitive: true)).font(MonoType.body(size: 12))
+                }.padding(.leading, 6).padding(.trailing, 12).frame(height: 30)
+                    .background(.white.opacity(0.09), in: Capsule()).padding(.top, 6)
             }
-            Spacer()
+            Spacer(minLength: 0)
+            let liked = repo.likedIds.contains(t.id)
             Button { Task { await repo.toggleLike(t) } } label: {
-                Image(systemName: repo.likedIds.contains(t.id) ? "heart.fill" : "heart").font(.system(size: 20)).foregroundStyle(Color(hex: "#FF8FB1")).frame(width: 44, height: 44)
-            }
-            .glass(22)
-        }
-        .padding(.top, 12)
+                Image(systemName: liked ? "heart.fill" : "heart")
+                    .font(MonoType.body(size: 23)).foregroundStyle(liked ? Color.black : Color.white)
+                    .frame(width: 56, height: 56).background(liked ? Color.white : Color.white.opacity(0.1), in: Circle())
+                    .symbolEffect(.bounce, value: liked)
+            }.buttonStyle(MonoPress()).accessibilityLabel(liked ? "Убрать из любимого" : "Мне нравится")
+        }.padding(.top, 8)
     }
 
     private var progress: some View {
@@ -119,27 +127,30 @@ struct NowPlayingView: View {
                 Spacer()
                 Text("−" + formatTime(max(0, dur - (scrubbing ?? player.position))))
             }
-            .font(.system(size: 12).monospacedDigit()).foregroundStyle(.white.opacity(0.7))
+            .font(MonoType.body(size: 12).monospacedDigit()).foregroundStyle(.white.opacity(0.7))
         }
         .padding(.top, 14)
     }
 
     private var controls: some View {
-        HStack(spacing: compact ? 26 : 32) {
-            Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: compact ? 28 : 34)) }
+        HStack(spacing: compact ? 16 : 20) {
+            Button { player.previous() } label: { skip("backward.end.fill") }.accessibilityLabel("Предыдущий")
             Button { player.toggle() } label: {
                 ZStack {
-                    Circle().fill(Nyao.text).frame(width: compact ? 64 : 80, height: compact ? 64 : 80)
-                    if player.loading { ProgressView().tint(.black) } else {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: compact ? 26 : 32)).foregroundStyle(.black)
-                    }
-                }
-            }
-            Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: compact ? 28 : 34)) }
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 22).padding(.vertical, 6).glass(50)
-        .padding(.top, 8)
+                    Circle().fill(Color.white)
+                    if player.loading { ProgressView().tint(.black) }
+                    else { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(MonoType.body(size: compact ? 28 : 36)).foregroundStyle(.black)
+                        .contentTransition(.symbolEffect(.replace)) }
+                }.frame(width: compact ? 76 : 92, height: compact ? 76 : 92)
+            }.accessibilityLabel(player.isPlaying ? "Пауза" : "Играть")
+            Button { player.next() } label: { skip("forward.end.fill") }.accessibilityLabel("Следующий")
+        }.buttonStyle(MonoPress()).padding(.top, 8)
+    }
+
+    private func skip(_ icon: String) -> some View {
+        Image(systemName: icon).font(.system(size: 25)).foregroundStyle(.white)
+            .frame(width: 64, height: 64).background(.white.opacity(0.1), in: Circle())
     }
 
     private var tools: some View {
@@ -223,12 +234,12 @@ struct LyricsPane: View {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach(Array(l.lines.enumerated()), id: \.offset) { i, line in
                             render(line, selected: i == active)
-                                .font(.system(size: CGFloat(fontSize), weight: .bold))
+                                .font(MonoType.body(size: CGFloat(fontSize), weight: .bold))
                                 .foregroundStyle(!l.synced ? .white : i == active ? .white : .white.opacity(i < (active ?? -1) ? 0.3 : 0.4))
                                 .id(i)
                                 .onTapGesture { if let t = line.time { seek(t) } }
                         }
-                        Text(l.source).font(.system(size: 12)).foregroundStyle(.white.opacity(0.5)).padding(.top, 20)
+                        Text(l.source).font(MonoType.body(size: 12)).foregroundStyle(.white.opacity(0.5)).padding(.top, 20)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 40)

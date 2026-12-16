@@ -41,7 +41,7 @@ struct FriendsView: View {
                             ForEach(incoming) { u in
                                 HStack {
                                     Avatar(user: u, size: 40)
-                                    Text(u.display).font(.system(size: 15, weight: .semibold))
+                                    Text(u.display).font(MonoType.body(size: 15, weight: .semibold))
                                     Spacer()
                                     Button("Принять") { Task { try? await repo.cloud.acceptFriend(u.id); await load() } }.buttonStyle(.borderedProminent).foregroundStyle(Nyao.ink)
                                 }
@@ -54,8 +54,8 @@ struct FriendsView: View {
                                 HStack(spacing: 12) {
                                     Avatar(user: f.user, size: 44)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(f.user.display).font(.system(size: 15, weight: .semibold))
-                                        Text(status(f)).font(.system(size: 13)).foregroundStyle(f.online ? Color(hex: "#5BD69A") : Nyao.muted).lineLimit(1)
+                                        Text(f.user.display).font(MonoType.body(size: 15, weight: .semibold))
+                                        Text(status(f)).font(MonoType.body(size: 13)).foregroundStyle(f.online ? Color(hex: "#5BD69A") : Nyao.muted).lineLimit(1)
                                     }
                                 }
                             }
@@ -77,8 +77,8 @@ struct FriendsView: View {
                                 HStack(spacing: 10) {
                                     if let u = g.item.from { Avatar(user: u, size: 34) }
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(inboxText(g)).font(.system(size: 14))
-                                        if let t = g.item.track { Text("\(t.title) — \(t.artist)").font(.system(size: 12)).foregroundStyle(Nyao.muted).lineLimit(1) }
+                                        Text(inboxText(g)).font(MonoType.body(size: 14))
+                                        if let t = g.item.track { Text("\(t.title) — \(t.artist)").font(MonoType.body(size: 12)).foregroundStyle(Nyao.muted).lineLimit(1) }
                                     }
                                     Spacer()
                                     if let t = g.item.track { Button { player.play([t]) } label: { Image(systemName: "play.circle.fill").font(.system(size: 26)) } }
@@ -153,15 +153,15 @@ struct LiveCard: View {
     var body: some View {
         let color = Color(hex: friend.user.color ?? "#C6B8FF")
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) { Avatar(user: friend.user, size: 30); Text(friend.user.display).font(.system(size: 13, weight: .semibold)).lineLimit(1) }
+            HStack(spacing: 8) { Avatar(user: friend.user, size: 30); Text(friend.user.display).font(MonoType.body(size: 13, weight: .semibold)).lineLimit(1) }
             if let t = friend.now?.track {
                 CoverView(url: t.cover, key: t.id, radius: 18).frame(width: 144, height: 144)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(t.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text(t.artist).font(.system(size: 12)).foregroundStyle(Nyao.muted).lineLimit(1)
+                    Text(t.title).font(MonoType.body(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(t.artist).font(MonoType.body(size: 12)).foregroundStyle(Nyao.muted).lineLimit(1)
                 }
                 Button { player.play([t], label: "От \(friend.user.display)") } label: {
-                    Text("Включить себе").font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 34)
+                    Text("Включить себе").font(MonoType.body(size: 13, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 34)
                         .background(color, in: Capsule()).foregroundStyle(Nyao.ink)
                 }
                 .buttonStyle(.plain)
@@ -212,7 +212,7 @@ struct UserView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack { ForEach(p.links, id: \.url) { l in
                                 Button { if let u = URL(string: l.url) { openURL(u) } } label: {
-                                    Text(linkName(l)).font(.system(size: 13)).padding(.horizontal, 14).frame(height: 34).background(Nyao.surface, in: Capsule()).overlay(Capsule().stroke(Nyao.line))
+                                    Text(linkName(l)).font(MonoType.body(size: 13)).padding(.horizontal, 14).frame(height: 34).background(Nyao.surface, in: Capsule()).overlay(Capsule().stroke(Nyao.line))
                                 }
                                 .foregroundStyle(Nyao.text)
                             } }
@@ -224,12 +224,12 @@ struct UserView: View {
                     if !p.topArtists.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
-                                Text("Чаще всего за месяц").font(.system(size: 17, weight: .bold))
+                                Text("Чаще всего за месяц").font(MonoType.body(size: 17, weight: .bold))
                                 Spacer()
-                                Text(p.minutes >= 60 ? "\(p.minutes / 60) ч" : "\(p.minutes) мин").font(.system(size: 13)).foregroundStyle(Nyao.muted)
+                                Text(p.minutes >= 60 ? "\(p.minutes / 60) ч" : "\(p.minutes) мин").font(MonoType.body(size: 13)).foregroundStyle(Nyao.muted)
                             }
                             ForEach(p.topArtists.prefix(5), id: \.name) { a in
-                                HStack { Text(a.name).font(.system(size: 15, weight: .semibold)); Spacer(); Text("\(a.plays)").foregroundStyle(Nyao.muted) }
+                                HStack { Text(a.name).font(MonoType.body(size: 15, weight: .semibold)); Spacer(); Text("\(a.plays)").foregroundStyle(Nyao.muted) }
                             }
                         }
                         .padding(.horizontal, 20)
@@ -240,10 +240,10 @@ struct UserView: View {
                                 VStack(spacing: 6) {
                                     ZStack {
                                         Circle().fill(b.tone == "accent" ? color : Color(hex: "#1E2A44"))
-                                        Text(b.mark).font(.system(size: b.mark.count >= 3 ? 16 : 22, weight: .heavy, design: .rounded)).foregroundStyle(b.tone == "accent" ? Nyao.ink : Color(hex: "#9FC2FF"))
+                                        Text(b.mark).font(MonoType.body(size: b.mark.count >= 3 ? 16 : 22, weight: .heavy)).foregroundStyle(b.tone == "accent" ? Nyao.ink : Color(hex: "#9FC2FF"))
                                     }
                                     .frame(width: 60, height: 60)
-                                    Text(b.title).font(.system(size: 11)).foregroundStyle(Nyao.muted).multilineTextAlignment(.center).lineLimit(3)
+                                    Text(b.title).font(MonoType.body(size: 11)).foregroundStyle(Nyao.muted).multilineTextAlignment(.center).lineLimit(3)
                                 }
                             }
                         }
@@ -265,9 +265,9 @@ struct UserView: View {
         HStack(spacing: 14) {
             CoverView(url: t.cover, key: t.id, radius: 14).frame(width: 60, height: 60)
             VStack(alignment: .leading, spacing: 3) {
-                Text(label).font(.system(size: 11, weight: .semibold)).tracking(1).foregroundStyle(color)
-                Text(t.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                HStack(spacing: 5) { SourceBadge(source: t.source); Text(t.artist).font(.system(size: 13)).foregroundStyle(Nyao.muted).lineLimit(1) }
+                Text(label).font(MonoType.body(size: 11, weight: .semibold)).tracking(1).foregroundStyle(color)
+                Text(t.title).font(MonoType.body(size: 15, weight: .semibold)).lineLimit(1)
+                HStack(spacing: 5) { SourceBadge(source: t.source); Text(t.artist).font(MonoType.body(size: 13)).foregroundStyle(Nyao.muted).lineLimit(1) }
             }
             Spacer()
             Button { player.play([t]) } label: {
@@ -302,62 +302,119 @@ struct SettingsView: View {
         return "\(v) (\(b))"
     }
 
+    @State private var nick = ""
+    @State private var logout = false
+
+    private var profile: some View {
+        HStack(spacing: 16) {
+            ZStack {
+                Nyao.surface2
+                Image(systemName: "person.fill").font(.system(size: 30))
+                if let picture = repo.cloudUser?.picture, let url = URL(string: picture) {
+                    AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+                }
+            }.frame(width: 76, height: 76).clipShape(Polar(count: 9, depth: 0.06, rotation: 0))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(repo.cloudUser?.name ?? "Аккаунт Nyao").font(MonoType.body(size: 18, weight: .bold)).lineLimit(1)
+                Text(repo.cloudUser == nil ? "Войти в Nyao" : nick.isEmpty ? "Настроить профиль" : "@" + nick)
+                    .font(MonoType.body(size: 14)).foregroundStyle(Nyao.muted)
+                HStack(spacing: 6) {
+                    ForEach(Source.all.filter { repo.loggedIn($0) }, id: \.self) { source in SourceBadge(source: source) }
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").foregroundStyle(Nyao.muted)
+        }.padding(18).background(Nyao.surface, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+    }
+
     var body: some View {
-        List {
-            Section("Приложение") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
                 if repo.cloudUser != nil {
-                    NavigationLink { ConnectView() } label: { Label("Nyao Connect и комнаты", systemImage: "hifispeaker.2") }
-                }
-                NavigationLink { MusicOptions() } label: { Label("Воспроизведение", systemImage: "play.circle") }
-                NavigationLink { MonoOptions() } label: { Label("Оформление", systemImage: "circle.lefthalf.filled") }
-                NavigationLink { TextOptions() } label: { Label("Текст песни", systemImage: "quote.bubble") }
-                NavigationLink { LocalHistory() } label: { Label("История и статистика", systemImage: "chart.bar") }
-                NavigationLink { StorageOptions() } label: { Label("Данные и кэш", systemImage: "internaldrive") }
-            }
-            Section("Сервисы") {
-                ForEach(Source.all, id: \.self) { s in
-                    HStack {
-                        SourceBadge(source: s)
-                        VStack(alignment: .leading) {
-                            Text(Source.name(s))
-                            if let a = repo.accounts[s] { Text(a.name).font(.system(size: 12)).foregroundStyle(Nyao.muted) }
-                        }
-                        Spacer()
-                        if repo.loggedIn(s) {
-                            Button("Выйти", role: .destructive) { Task { await repo.logout(s) } }
-                        } else {
-                            Button("Войти") { login = s }
-                        }
-                    }
-                }
-            }
-            Section("Аккаунт Nyao") {
-                if let u = repo.cloudUser {
-                    NavigationLink { CloudOptions() } label: { Label("Синхронизация", systemImage: "arrow.triangle.2.circlepath") }
-                    NavigationLink { AccountOptions() } label: { Label(u.name, systemImage: "person.crop.circle") }
-                    HStack {
-                        Text("На этом устройстве").foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Выйти", role: .destructive) { Task { await repo.cloud.logout(); repo.cloudUser = nil } }
+                    NavigationLink { AccountOptions() } label: { profile }
+                    block("Аккаунт") {
+                        row("Синхронизация", "arrow.triangle.2.circlepath") { CloudOptions() }
+                        row("Nyao Connect и комнаты", "hifispeaker.2") { ConnectView() }
+                        row("История и статистика", "chart.bar") { LocalHistory() }
                     }
                 } else {
-                    Button("Войти в Nyao") { nyaoLogin = true }
+                    Button { nyaoLogin = true } label: { profile }
                 }
-                Text("История, друзья и «сейчас играет». Входы в музыкальные сервисы остаются на этом устройстве.").font(.system(size: 12)).foregroundStyle(Nyao.muted)
-            }
-            Section("О приложении") {
-                NavigationLink { ServiceOptions() } label: { Label("Статус сервисов", systemImage: "waveform.path.ecg") }
-                HStack {
-                    Text("Nyao Music")
-                    Spacer()
-                    Text(version).foregroundStyle(Nyao.muted)
+                block("Приложение") {
+                    row("Звук и воспроизведение", "slider.horizontal.3") { MusicOptions() }
+                    row("Текст песни", "quote.bubble") { TextOptions() }
+                    row("Данные и кэш", "internaldrive") { StorageOptions() }
+                    if repo.cloudUser == nil { row("История и статистика", "chart.bar") { LocalHistory() } }
                 }
-                Text("Неофициальный клиент: сервисы подключены через их внутренние API — после их обновлений что-то может сломаться. Ставится через SideStore, подпись продлевается раз в 7 дней.")
-                    .font(.system(size: 12)).foregroundStyle(Nyao.muted)
-            }
+                block("Оформление") {
+                    row("Тема и плеер", "circle.lefthalf.filled", "Mono") { MonoOptions() }
+                }
+                services
+                block("Другое") {
+                    row("Статус сервисов", "waveform.path.ecg") { ServiceOptions() }
+                    HStack { Label("Nyao Music", systemImage: "info.circle"); Spacer(); Text(version).foregroundStyle(Nyao.muted) }
+                        .padding(.horizontal, 18).frame(minHeight: 56)
+                    if repo.cloudUser != nil {
+                        Button(role: .destructive) { logout = true } label: {
+                            Label("Выйти из аккаунта Nyao", systemImage: "rectangle.portrait.and.arrow.right")
+                                .foregroundStyle(.red).padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                        }
+                    }
+                }
+                Text("Неофициальный клиент. Входы в музыкальные сервисы остаются на устройстве.")
+                    .font(MonoType.body(size: 12)).foregroundStyle(Nyao.muted).padding(.horizontal, 8)
+            }.font(MonoType.body(size: 16, weight: .medium)).foregroundStyle(Nyao.text)
+                .buttonStyle(MonoPress()).padding(16)
         }
+        .background(Nyao.bg)
         .navigationTitle("Настройки")
+        .task(id: repo.cloudUser) {
+            nick = repo.cloudUser?.username ?? ""
+            if repo.cloudUser != nil, let p = try? await repo.cloud.profile() { nick = p.nick }
+        }
+        .confirmationDialog("Выйти из Nyao на этом устройстве?", isPresented: $logout) {
+            Button("Выйти", role: .destructive) { Task { await repo.cloud.logout(); repo.cloudUser = nil } }
+        }
         .sheet(item: Binding(get: { login.map(LoginItem.init) }, set: { login = $0?.id })) { item in LoginView(source: item.id) { _ in login = nil } }
         .sheet(isPresented: $nyaoLogin) { NyaoLoginView { nyaoLogin = false } }
+    }
+
+    private var services: some View {
+        block("Сервисы") {
+            ForEach(Source.all, id: \.self) { source in
+                HStack(spacing: 12) {
+                    SourceBadge(source: source).frame(width: 32)
+                    VStack(alignment: .leading) {
+                        Text(Source.name(source))
+                        if let a = repo.accounts[source] { Text(a.name).font(MonoType.body(size: 12)).foregroundStyle(Nyao.muted) }
+                    }
+                    Spacer()
+                    if repo.loggedIn(source) {
+                        Menu {
+                            Button("Выйти", role: .destructive) { Task { await repo.logout(source) } }
+                        } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
+                    } else { Button("Войти") { login = source }.foregroundStyle(Nyao.accent) }
+                }.padding(.horizontal, 18).frame(minHeight: 60)
+            }
+        }
+    }
+
+    private func block<C: View>(_ title: String, @ViewBuilder content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(MonoType.body(size: 14, weight: .bold)).foregroundStyle(Nyao.muted).padding(.leading, 8)
+            VStack(spacing: 0) { content() }.background(Nyao.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        }
+    }
+
+    private func row<D: View>(_ name: String, _ symbol: String, _ value: String = "", @ViewBuilder destination: () -> D) -> some View {
+        NavigationLink(destination: destination()) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).frame(width: 26)
+                Text(name).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if !value.isEmpty { Text(value).foregroundStyle(Nyao.muted) }
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Nyao.muted)
+            }.padding(.horizontal, 18).frame(minHeight: 56).contentShape(Rectangle())
+        }
     }
 }

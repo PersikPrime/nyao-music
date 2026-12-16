@@ -66,7 +66,7 @@ struct TextOptions: View {
     var body: some View {
         Form {
             Section("Предпросмотр") {
-                Text("Музыка звучит").font(.system(size: CGFloat(size), weight: .bold))
+                Text("Музыка звучит").font(MonoType.body(size: CGFloat(size), weight: .bold))
                 Slider(value: $size, in: 18...38, step: 1)
                 LabeledContent("Размер", value: "\(Int(size)) пт")
             }
@@ -154,13 +154,13 @@ struct AccountOptions: View {
     @State private var busy = false
     var body: some View {
         Form {
-            if !message.isEmpty { Text(message).font(.callout) }
+            if !message.isEmpty { Text(message).font(MonoType.body(size: 15, weight: .medium)) }
             if original.isEmpty && busy { ProgressView() }
             if !original.isEmpty {
                 Section("Профиль") {
                     TextField("Ник", text: $nick).autocorrectionDisabled().textInputAutocapitalization(.never)
                     TextField("О себе", text: $bio, axis: .vertical).lineLimit(2...5)
-                    Text("\(bio.count) / 160").font(.caption).foregroundStyle(.secondary)
+                    Text("\(bio.count) / 160").font(MonoType.body(size: 12, weight: .regular)).foregroundStyle(.secondary)
                 }
                 Section("Приватность") {
                     Picker("Кто видит профиль", selection: $visibility) {
@@ -210,7 +210,7 @@ struct AccountOptions: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(device.str("device") ?? "Устройство")
-                        Text(device.bool("current") ? "Этот сеанс" : device.str("platform") ?? "").font(.caption).foregroundStyle(.secondary)
+                        Text(device.bool("current") ? "Этот сеанс" : device.str("platform") ?? "").font(MonoType.body(size: 12, weight: .regular)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if !device.bool("current") {

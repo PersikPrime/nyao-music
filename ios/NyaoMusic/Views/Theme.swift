@@ -13,14 +13,14 @@ extension Color {
 enum Nyao {
     static let accent = Color(hex: "#C6B8FF")
     static let ink = Color(hex: "#120D26")
-    static let bg = Color.black
-    static let surface = Color(hex: "#101011")
+    static let bg = Color(hex: "#0B0B0C")
+    static let surface = Color(hex: "#141416")
     static let surface2 = Color(hex: "#1A1A1C")
-    static let line = Color(hex: "#29292C")
+    static let line = Color(hex: "#2E2E32")
     static let muted = Color(hex: "#9A9AA2")
     static let text = Color(hex: "#F2F2F3")
 
-    static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .default) }
+    static func title(_ size: CGFloat) -> Font { MonoType.display(size, size >= 30 ? 800 : 700) }
 }
 
 /// Шаблонная обложка «диск на цвете» — как на ПК и Android (тот же цвет для того же трека)
@@ -104,7 +104,7 @@ struct SourceBadge: View {
             default: return ("#FF0033", "#FFFFFF", "YT")
             }
         }()
-        Text(t).font(.system(size: 9, weight: .heavy)).foregroundStyle(Color(hex: fg))
+        Text(t).font(MonoType.body(size: 9, weight: .heavy)).foregroundStyle(Color(hex: fg))
             .padding(.horizontal, 4).padding(.vertical, 1)
             .background(Color(hex: bg), in: RoundedRectangle(cornerRadius: 3))
     }
@@ -142,7 +142,7 @@ struct Avatar: View {
 
     private var letter: some View {
         Text(String((user.display.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).first ?? "N")).uppercased())
-            .font(.system(size: size * 0.4, weight: .heavy, design: .default)).foregroundStyle(Nyao.ink)
+            .font(MonoType.body(size: size * 0.4, weight: .heavy)).foregroundStyle(Nyao.ink)
     }
 }
 
@@ -181,11 +181,11 @@ struct TrackRow: View {
         HStack(spacing: 12) {
             CoverView(url: track.cover, key: track.id, radius: 10).frame(width: 48, height: 48)
             VStack(alignment: .leading, spacing: 3) {
-                Text(track.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Text(track.title).font(MonoType.body(size: 15, weight: .semibold)).lineLimit(1)
                     .foregroundStyle(active ? Nyao.accent : (track.available ? Nyao.text : Nyao.muted))
                 HStack(spacing: 6) {
                     SourceBadge(source: track.source)
-                    Text(track.artist).font(.system(size: 13)).foregroundStyle(Nyao.muted).lineLimit(1)
+                    Text(track.artist).font(MonoType.body(size: 13)).foregroundStyle(Nyao.muted).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
@@ -193,7 +193,7 @@ struct TrackRow: View {
                 Image(systemName: "heart.fill").font(.system(size: 13)).foregroundStyle(Color(hex: "#FF8FB1"))
             }
             if track.duration > 0 {
-                Text(formatTime(Double(track.duration))).font(.system(size: 12).monospacedDigit()).foregroundStyle(Nyao.muted)
+                Text(formatTime(Double(track.duration))).font(MonoType.body(size: 12).monospacedDigit()).foregroundStyle(Nyao.muted)
             }
         }
         .contentShape(Rectangle())

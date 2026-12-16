@@ -156,7 +156,7 @@ struct NyaoLoginView: View {
                 }
                 if available {
                     Button("Продолжить с Google") { begin(true) }.buttonStyle(.bordered)
-                    if !link { Text("Для аккаунтов, уже связанных с Google").font(.footnote).foregroundStyle(.secondary) }
+                    if !link { Text("Для аккаунтов, уже связанных с Google").font(MonoType.body(size: 13, weight: .regular)).foregroundStyle(.secondary) }
                 }
             } else { ProgressView() }
             if !status.isEmpty { Text(status).multilineTextAlignment(.center).foregroundStyle(.secondary) }

@@ -108,9 +108,9 @@ struct ConnectView: View {
     }
     private func deviceRow(_ d: JSON) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(d.str("device") ?? "Устройство").font(.headline)
+            Text(d.str("device") ?? "Устройство").font(MonoType.body(size: 16, weight: .bold))
             if let t = NyaoCloud.parseTrack(d.obj("track")) {
-                Text(t.title + " · " + t.artist).font(.subheadline).foregroundStyle(.secondary)
+                Text(t.title + " · " + t.artist).font(MonoType.body(size: 14, weight: .medium)).foregroundStyle(.secondary)
             }
             if d.bool("online"), let id = d.str("deviceId") {
                 HStack(spacing: 24) {
@@ -125,7 +125,7 @@ struct ConnectView: View {
                         }
                     }
                 }.buttonStyle(.borderless)
-            } else { Text("Не в сети").font(.caption) }
+            } else { Text("Не в сети").font(MonoType.body(size: 12, weight: .regular)) }
         }.padding(.vertical, 6)
     }
     private func change(_ action: String, _ id: String) {

@@ -10,11 +10,24 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                WaveHero()
+                WaveHero(home: true)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
+                    NavigationLink(value: Route.liked) { QuickTile(name: "Мне нравится", icon: "heart.fill") }
+                    NavigationLink { WaveView() } label: { QuickTile(name: "Моя волна", icon: "waveform") }
+                    ForEach(repo.playlists.prefix(4)) { p in
+                        NavigationLink(value: Route.playlist(p)) { QuickTile(name: p.title, icon: "music.note.list", playlist: p) }
+                    }
+                }
+                .buttonStyle(MonoPress()).padding(.horizontal, 16).padding(.top, -16)
+                if !repo.anyService && hsize != .regular {
+                    NavigationLink(value: Route.settings) {
+                        Label("Подключить музыкальные сервисы", systemImage: "plus.circle.fill")
+                    }.padding(.horizontal, 20)
+                }
                 if repo.recent.isEmpty && repo.libraryLoading {
-                    HomeSection(title: "Продолжить слушать") { ShelfSkeleton() }
+                    HomeSection(title: "Недавно слушал") { ShelfSkeleton() }
                 } else if !repo.recent.isEmpty {
-                    HomeSection(title: "Продолжить слушать") {
+                    HomeSection(title: "Недавно слушал") {
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(alignment: .top, spacing: 12) {
                                 ForEach(Array(repo.recent.enumerated()), id: \.element.id) { i, t in
@@ -25,14 +38,21 @@ struct HomeView: View {
                         }
                     }
                 }
-                HomeSection(title: "Миксы") {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 10)], spacing: 10) {
-                        MixTile(title: "Мне нравится", key: "liked") { player.play(repo.liked.shuffled(), label: "Мне нравится") }
-                        ForEach(Source.all.filter { repo.loggedIn($0) }, id: \.self) { s in
-                            MixTile(title: "Только \(Source.name(s))", key: s) { player.play(repo.liked.filter { $0.source == s }.shuffled(), label: Source.name(s)) }
+                if !repo.liked.isEmpty {
+                    HomeSection(title: "Миксы") {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                Button { player.play(repo.liked.shuffled(), label: "Мне нравится") } label: {
+                                    QuickTile(name: "Вперемешку", icon: "shuffle").frame(width: 174)
+                                }
+                                ForEach(Source.all.filter { repo.loggedIn($0) }, id: \.self) { source in
+                                    Button { player.play(repo.liked.filter { $0.source == source }.shuffled(), label: Source.name(source)) } label: {
+                                        QuickTile(name: Source.name(source), icon: "music.note").frame(width: 174)
+                                    }
+                                }
+                            }.buttonStyle(MonoPress()).padding(.horizontal, 16)
                         }
                     }
-                    .padding(.horizontal, 16)
                 }
                 if repo.playlists.isEmpty && repo.libraryLoading && repo.anyService {
                     HomeSection(title: "Плейлисты") { ShelfSkeleton() }
@@ -50,20 +70,10 @@ struct HomeView: View {
                 }
                 Spacer(minLength: 12)
             }
-            .padding(.top, 8)
         }
+        .background(Nyao.bg)
         .refreshable { await repo.loadLibrary() }
-        .navigationTitle(greeting)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                if hsize != .regular { NavigationLink(value: Route.settings) { Image(systemName: "gearshape") } }
-            }
-        }
-    }
-
-    private var greeting: String {
-        let h = Calendar.current.component(.hour, from: Date())
-        switch h { case 5..<12: return "Доброе утро"; case 12..<18: return "Добрый день"; case 18..<23: return "Добрый вечер"; default: return "Доброй ночи" }
+        .toolbar(.hidden, for: .navigationBar)
     }
 }
 
@@ -72,58 +82,9 @@ struct HomeSection<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 19, weight: .bold)).padding(.horizontal, 20)
+            Text(title).font(MonoType.body(size: 18, weight: .bold)).padding(.horizontal, 20)
             content
         }
-    }
-}
-
-struct WaveHero: View {
-    @EnvironmentObject var player: Player
-    @EnvironmentObject var repo: Repo
-
-    var body: some View {
-        Button { player.startWave() } label: {
-            ZStack(alignment: .bottomLeading) {
-                RadialGradient(colors: [Color(hex: "#323237"), Color(hex: "#1A1A1C"), Color(hex: "#0D0D0E")], center: .init(x: 0.2, y: 0.1), startRadius: 0, endRadius: 420)
-                WaveLines().stroke(Nyao.accent, lineWidth: 3).frame(height: 110).offset(y: -40).opacity(0.9)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("МОЯ ВОЛНА · " + Source.all.filter { repo.loggedIn($0) }.map { $0 == Source.ya ? "Я" : $0.uppercased() }.joined(separator: " + "))
-                        .font(.system(size: 12, weight: .semibold)).tracking(1).foregroundStyle(Nyao.accent)
-                    Spacer()
-                    HStack(alignment: .bottom) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Под настроение").font(Nyao.title(26)).foregroundStyle(.white)
-                            Text(player.mode == .wave ? "Играет сейчас" : "Знакомое и новое вперемешку").font(.system(size: 13)).foregroundStyle(Color(hex: "#C9C9CE"))
-                        }
-                        Spacer()
-                        ZStack {
-                            Circle().fill(Nyao.text).frame(width: 58, height: 58)
-                            if player.loading && player.mode != .wave { ProgressView().tint(.black) } else {
-                                Image(systemName: "play.fill").font(.system(size: 22)).foregroundStyle(.black)
-                            }
-                        }
-                    }
-                }
-                .padding(20)
-            }
-            .frame(height: 208)
-            .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-            .padding(.horizontal, 16)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-struct WaveLines: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        for i in 0...Int(r.width) {
-            let x = Double(i)
-            let y = r.midY + sin(x / r.width * .pi * 4) * r.height * 0.32
-            i == 0 ? p.move(to: CGPoint(x: x, y: y)) : p.addLine(to: CGPoint(x: x, y: y))
-        }
-        return p
     }
 }
 
@@ -132,8 +93,8 @@ struct TrackTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             CoverView(url: track.cover, key: track.id, radius: 22).frame(width: 132, height: 132)
-            Text(track.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).foregroundStyle(Nyao.text)
-            HStack(spacing: 5) { SourceBadge(source: track.source); Text(track.artist).font(.system(size: 12)).foregroundStyle(Nyao.muted).lineLimit(1) }
+            Text(track.title).font(MonoType.body(size: 13, weight: .semibold)).lineLimit(1).foregroundStyle(Nyao.text)
+            HStack(spacing: 5) { SourceBadge(source: track.source); Text(track.artist).font(MonoType.body(size: 12)).foregroundStyle(Nyao.muted).lineLimit(1) }
         }
         .frame(width: 132)
     }
@@ -144,29 +105,10 @@ struct PlaylistTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             CoverView(url: playlist.cover, key: playlist.id, radius: 22).frame(width: 132, height: 132)
-            Text(playlist.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).foregroundStyle(Nyao.text)
-            HStack(spacing: 5) { SourceBadge(source: playlist.source); Text(playlist.count > 0 ? "\(playlist.count) \(plural(playlist.count, "трек", "трека", "треков"))" : Source.name(playlist.source)).font(.system(size: 12)).foregroundStyle(Nyao.muted).lineLimit(1) }
+            Text(playlist.title).font(MonoType.body(size: 13, weight: .semibold)).lineLimit(1).foregroundStyle(Nyao.text)
+            HStack(spacing: 5) { SourceBadge(source: playlist.source); Text(playlist.count > 0 ? "\(playlist.count) \(plural(playlist.count, "трек", "трека", "треков"))" : Source.name(playlist.source)).font(MonoType.body(size: 12)).foregroundStyle(Nyao.muted).lineLimit(1) }
         }
         .frame(width: 132)
-    }
-}
-
-struct MixTile: View {
-    let title: String
-    let key: String
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                TemplateCoverView(key: key).frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(2).foregroundStyle(Nyao.text)
-                Spacer(minLength: 0)
-            }
-            .padding(10).frame(height: 64)
-            .background(Nyao.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Nyao.line))
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -241,8 +183,8 @@ struct LibraryView: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(hex: "#2A0E18")).frame(width: 48, height: 48)
                             .overlay(Image(systemName: "heart.fill").foregroundStyle(Color(hex: "#FF8FB1")))
                         VStack(alignment: .leading) {
-                            Text("Мне нравится").font(.system(size: 16, weight: .semibold))
-                            Text("\(repo.liked.count) \(plural(repo.liked.count, "трек", "трека", "треков"))").font(.system(size: 13)).foregroundStyle(Nyao.muted)
+                            Text("Мне нравится").font(MonoType.body(size: 16, weight: .semibold))
+                            Text("\(repo.liked.count) \(plural(repo.liked.count, "трек", "трека", "треков"))").font(MonoType.body(size: 13)).foregroundStyle(Nyao.muted)
                         }
                     }
                 }
@@ -254,8 +196,8 @@ struct LibraryView: View {
                             HStack(spacing: 12) {
                                 CoverView(url: p.cover, key: p.id, radius: 10).frame(width: 48, height: 48)
                                 VStack(alignment: .leading) {
-                                    Text(p.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                                    if p.count > 0 { Text("\(p.count) \(plural(p.count, "трек", "трека", "треков"))").font(.system(size: 13)).foregroundStyle(Nyao.muted) }
+                                    Text(p.title).font(MonoType.body(size: 15, weight: .semibold)).lineLimit(1)
+                                    if p.count > 0 { Text("\(p.count) \(plural(p.count, "трек", "трека", "треков"))").font(MonoType.body(size: 13)).foregroundStyle(Nyao.muted) }
                                 }
                             }
                         }
@@ -345,7 +287,7 @@ struct PlaylistView: View {
                 CoverView(url: playlist.cover, key: playlist.id, radius: 18).frame(width: 110, height: 110)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(playlist.title).font(Nyao.title(20)).lineLimit(3)
-                    HStack(spacing: 6) { SourceBadge(source: playlist.source); Text("\(tracks.count) \(plural(tracks.count, "трек", "трека", "треков"))").foregroundStyle(Nyao.muted).font(.system(size: 13)) }
+                    HStack(spacing: 6) { SourceBadge(source: playlist.source); Text("\(tracks.count) \(plural(tracks.count, "трек", "трека", "треков"))").foregroundStyle(Nyao.muted).font(MonoType.body(size: 13)) }
                     Button { player.play(matches, label: playlist.title) } label: { Label("Слушать", systemImage: "play.fill") }
                         .buttonStyle(.borderedProminent).foregroundStyle(Nyao.ink).disabled(matches.isEmpty)
                 }

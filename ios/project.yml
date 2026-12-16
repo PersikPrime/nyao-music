@@ -38,6 +38,7 @@ targets:
         LSRequiresIPhoneOS: true
         UILaunchScreen:
           UIColorName: ""
+        UIAppFonts: [onest.ttf, unbounded.ttf]
         UIBackgroundModes: [audio]
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
