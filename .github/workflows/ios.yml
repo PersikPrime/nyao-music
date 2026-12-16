@@ -25,7 +25,10 @@ jobs:
           xcodebuild -version
       - name: Проект
         run: |
-          brew install xcodegen
+          curl -fsSL --retry 3 --max-time 90 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/xcodegen/bin:$PATH"
           # канал nightly — Nyao Music Red: своё имя на экране «Домой» и красные волны на иконке
           if [ "$(jq -r '.channel // empty' version.json)" = "nightly" ]; then
             cp build/red/ios-icon-1024.png ios/NyaoMusic/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png
