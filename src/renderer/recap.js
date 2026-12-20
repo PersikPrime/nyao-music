@@ -1,5 +1,5 @@
 // «Отпечаток» — итоги Nyao 2026 (концепция, система и раскадровка: docs/rewind-2026.md).
-// Пока открываются только из раздела «Разработчик»; запуск для всех — через nAutomator.
+// На главной по флагу recap_2026, у разработчиков также без флага.
 //
 // Устройство: у каждой сцены свой таймлайн с детерминированной перемоткой (seek). Один rAF ведёт время сцены,
 // двигает генеративный «отпечаток» на canvas между позами сцен и раскрывает фон следующей сцены кругом из его
@@ -930,7 +930,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
     document.addEventListener('keydown', onKey, true);
     let d;
     try {
-      [d] = await Promise.all([api.stats('year'), document.fonts ? Promise.all([document.fonts.load('700 100px Unbounded'), document.fonts.load('600 16px Onest')]).catch(() => {}) : null]);
+      [d] = await Promise.all([api.stats('year', 2026), document.fonts ? Promise.all([document.fonts.load('700 100px Unbounded'), document.fonts.load('600 16px Onest')]).catch(() => {}) : null]);
     } catch (e) {
       if (root) loading.textContent = `Не получилось собрать итоги: ${e.message || e}`;
       return;

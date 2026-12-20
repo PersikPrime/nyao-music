@@ -1633,6 +1633,7 @@ async function cloudLogin(provider) {
     const user = await api.cloud.login(provider);
     state.cloud.loggedIn = true;
     state.cloud.user = user;
+    pullFlags(true);
     await loadStatus();
     toast(`Привет, ${user.name}! Синхронизация включена`);
     loadOthers();
@@ -2271,7 +2272,17 @@ function injectWhitelist(box) {
   </div>`);
 }
 
+function updateRecapCard() {
+  const box = state.route === 'home' && $('.scroll', view);
+  if (!box) return;
+  const card = $('.recap-entry', box);
+  if (state.flags?.recap_2026 !== true) { card?.remove(); return; }
+  if (!card) box.insertAdjacentHTML('afterbegin', `<button class="recap-entry" data-action="recap-open">
+    <strong>Итоги Nyao 2026</strong><span>Твой отпечаток года →</span></button>`);
+}
+
 function injectOutage() {
+  updateRecapCard();
   const box = $('.scroll', view);
   if (!box) return;
   injectWhitelist(box);
@@ -3734,6 +3745,7 @@ async function handleAction(el, e) {
       maintenanceCheck++; maintenanceAccess = false; maintenanceBypass = false;
       applyStatus(svcStatus, false);
       await api.cloud.logout();
+      pullFlags(true);
       state.cloud = { loggedIn: false, user: null, logging: false, devices: null, others: [] };
       toast('Вышел из аккаунта Nyao');
       renderSettings();
@@ -3788,6 +3800,11 @@ async function handleAction(el, e) {
       RENDER[state.route]();
       break;
     }
+    case 'recap-open':
+      if (state.flags?.recap_2026 !== true) return;
+      if (!state.cloud.loggedIn) { openCloudSignIn(); return; }
+      recap.open();
+      return;
     case 'dev-recap':
       recap.open();
       break;
@@ -5036,15 +5053,22 @@ function openMixBuilder() {
 }
 
 // ---------- Старт ----------
+let flagsRequest = 0;
+async function pullFlags(force) {
+  if (!api.flags) return;
+  const request = ++flagsRequest;
+  const f = await api.flags.get(force).catch(() => ({}));
+  if (request !== flagsRequest) return;
+  const was = ui2.on();
+  state.flags = f && typeof f === 'object' ? f : {};
+  if (ui2.on() !== was) { ui2.apply(); if (state.route) go(state.route, state.params || {}, false); }
+  updateRecapCard();
+}
+
 (async function init() {
   state.settings = await api.settings.get();
   ui2.apply();
   // флаги функций из Автоматора: пришли позже — перерисуем, если поменялся вид
-  const pullFlags = (force) => api.flags && api.flags.get(force).then((f) => {
-    const was = ui2.on();
-    state.flags = f && typeof f === 'object' ? f : {};
-    if (ui2.on() !== was) { ui2.apply(); if (state.route) go(state.route, state.params || {}, false); }
-  }).catch(() => {});
   pullFlags(false);
   setInterval(() => pullFlags(false), 30 * 60_000);
   refreshAccent();

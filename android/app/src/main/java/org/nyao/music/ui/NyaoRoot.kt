@@ -167,6 +167,25 @@ private fun isProfileArea(r: Route, s: org.nyao.music.data.Settings): Boolean {
 fun NyaoRoot() {
     val scope = rememberCoroutineScope()
     val model = remember { AppModel(scope) }
+    val recapUser by Repo.cloud.user.collectAsState()
+    LaunchedEffect(recapUser) {
+        model.recapEnabled = false
+        model.recapOpen = false
+        while (true) {
+            try {
+                model.recapEnabled = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Repo.cloud.recapEnabled() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                delay(5 * 60_000L)
+                continue
+            }
+            delay(30 * 60_000L)
+        }
+    }
+    if (model.recapOpen && recapUser != null) {
+        org.nyao.music.ui.screens.RecapDialog { model.recapOpen = false }
+    }
     val rootView = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(rootView) { Haptics.attach(rootView) }
     val settings by Repo.prefs.settings.collectAsState()

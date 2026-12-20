@@ -1674,3 +1674,12 @@ dialog.na-dialog::backdrop { background:#0009; backdrop-filter:blur(4px); }
   .social-lab .fr2-row .fr-name { flex-basis:40% }
   .lab-tabs { font-size:13px; gap:12px }
 }
+
+.recap-entry {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  width:100%; gap:8px; padding:16px 20px; margin-bottom:16px; border-radius:20px;
+  background:#b5a3ff; color:#16121d; text-align:left; cursor:pointer;
+}
+.recap-entry strong { font:700 16px Unbounded,sans-serif; }
+.recap-entry span { font:600 14px Onest,sans-serif; }
+.recap-entry:hover { background:#c6b8ff; }

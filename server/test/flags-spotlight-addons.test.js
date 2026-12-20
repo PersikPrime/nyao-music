@@ -89,3 +89,31 @@ test('флаги, Spotlight, дополнения: Автоматор → при
     server.close();
   }
 });
+
+test('Отпечаток 2026: запуск для всех и отключение без влияния на другие флаги', async () => {
+  const { server, call, login } = await setupAdmin({ admins: '777:owner,555:viewer' });
+  try {
+    const owner = await login(777);
+    const viewer = await login(555);
+    const user = await login(888);
+    const body = { enabled: true, audience: 'all', percent: 100, userIds: [], channels: [], platforms: ['desktop', 'android'] };
+    const put = (token, enabled) => call('PUT', '/admin/flags/recap_2026', { token, body: { ...body, enabled } });
+    const flags = async (platform, channel, token) => (await call('GET', '/flags?platform=' + platform + '&channel=' + channel, { token })).json.flags;
+    const catalog = await call('GET', '/admin/flags', { token: owner.token });
+    assert.ok(catalog.json.known.some(f => f.key === 'recap_2026'));
+    assert.equal((await put(viewer.token, true)).status, 403);
+    assert.deepEqual(await flags('android', 'stable', user.token), {});
+    assert.equal((await put(owner.token, true)).status, 200);
+    for (const channel of ['stable', 'dev', 'nightly']) {
+      for (const platform of ['android', 'win32', 'darwin', 'linux']) {
+        assert.equal((await flags(platform, channel, user.token)).recap_2026, true);
+      }
+    }
+    assert.equal((await flags('android', 'stable')).recap_2026, true);
+    assert.deepEqual(await flags('ios', 'stable', user.token), {});
+    await call('PUT', '/admin/flags/ui2', { token: owner.token, body });
+    assert.equal((await put(owner.token, false)).status, 200);
+    assert.deepEqual(await flags('win32', 'stable', user.token), { ui2: true });
+    assert.deepEqual(await flags('android', 'nightly'), { ui2: true });
+  } finally { server.close(); }
+});

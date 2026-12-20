@@ -66,11 +66,11 @@ import org.json.JSONObject
 import org.nyao.music.data.Repo
 import org.nyao.music.ui.theme.Onest
 import org.nyao.music.ui.theme.Unbounded
-import java.util.Calendar
+import androidx.compose.foundation.clickable
+import org.nyao.music.ui.AppModel
 
 /*
- * «Итоги Nyao», вариант B — сторис по истории за сезон (с 8 октября). Пока только из раздела «Разработчик»,
- * для всех включим через nAutomator. Движение — часть смысла: анимации на Animatable и бесконечных переходах,
+ * «Итоги Nyao», вариант B — сторис по истории за сезон (с 8 октября). На главной по флагу recap_2026 и в разделе «Разработчик». Движение — часть смысла: анимации на Animatable и бесконечных переходах,
  * системные настройки анимаций их не выключают.
  */
 
@@ -116,11 +116,29 @@ fun recapSlides(d: JSONObject?): List<String> {
 }
 
 @Composable
+fun RecapBanner(model: AppModel) {
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp)).background(Lav)
+            .clickable {
+                if (Repo.cloud.loggedIn) model.recapOpen = true else model.openCloudSignIn()
+            }.padding(horizontal = 20.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Итоги Nyao 2026", fontFamily = Unbounded, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
+            Text("Твой отпечаток года", fontFamily = Onest, fontSize = 14.sp, color = Ink)
+        }
+        Text("→", fontSize = 24.sp, color = Ink)
+    }
+}
+
+@Composable
 fun RecapDialog(onClose: () -> Unit) {
     var data by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        runCatching { withContext(Dispatchers.IO) { Repo.cloud.stats("year") } }
+        runCatching { withContext(Dispatchers.IO) { Repo.cloud.stats("year", 2026) } }
             .onSuccess { data = it }
             .onFailure { error = it.message ?: "Не получилось собрать итоги" }
     }
@@ -294,7 +312,7 @@ private fun EmptySlide() = Slide(Lav, Ink) {
 @Composable
 private fun IntroSlide() = Slide(Lav, Ink) {
     Kicker("Nyao Music", Ink, Modifier.enter(0))
-    Big("ИТО\nГИ\n${Calendar.getInstance().get(Calendar.YEAR)}", Ink, 80.sp, Modifier.padding(top = 16.dp).enter(80))
+    Big("ИТО\nГИ\n2026", Ink, 80.sp, Modifier.padding(top = 16.dp).enter(80))
     Box(Modifier.weight(1f).fillMaxWidth()) { Waves(Modifier.align(Alignment.Center).fillMaxWidth().height(200.dp)) }
     Body("Первый сезон Nyao — с 8 октября.\nПосмотрим, что ты успел.", Ink, Modifier.enter(600))
 }
@@ -508,7 +526,7 @@ private fun ShareSlide(d: JSONObject, onAgain: () -> Unit, onClose: () -> Unit) 
     val t = d.optJSONArray("topTracks")?.optJSONObject(0)
     val type = listenerType(if (d.has("topHour") && !d.isNull("topHour")) d.optInt("topHour") else null)
     val who = Repo.cloud.user.value?.let { u -> u.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: u.name } ?: "Ты"
-    val year = Calendar.getInstance().get(Calendar.YEAR)
+    val year = 2026
     Column(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(30.dp))) {
         Band(Lav, 50) {
             BandLabel("$who · Итоги Nyao $year")
