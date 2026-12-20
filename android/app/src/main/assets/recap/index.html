@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src https: data:; connect-src 'self'; base-uri 'none'">
+<link rel="stylesheet" href="recap.css">
+<style>
+@font-face{font-family:Unbounded;src:url(unbounded.ttf);font-weight:100 900}
+@font-face{font-family:Onest;src:url(onest.ttf);font-weight:100 900}
+html,body{margin:0;overflow:hidden;background:#16121d;touch-action:none;-webkit-tap-highlight-color:transparent}
+.rw{transform-origin:top left;touch-action:none}
+.rw-ui{top:0;gap:4px}
+.rw-seg{height:44px;align-items:center}
+.rw-x{margin:0 -10px 0 0;width:44px;height:44px}
+.rw-segs{gap:3px!important}
+.rw-loading{text-align:center;padding:32px;line-height:1.55;letter-spacing:.06em}
+.rw-btns{flex-wrap:nowrap;gap:8px}
+.rw-btns .rw-btn{height:46px;font-size:14px;padding:0 6px;flex:auto;white-space:nowrap}
+.rw-btns [data-rw=close]{display:none}
+.rw[data-scene=final] .rw-stamp>div{max-width:72px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rw-row{gap:.5em}
+.rw-row small{padding-left:.2em}
+.rw-brand,.rw-help{font-size:11px;letter-spacing:.06em}
+.rw-help{left:var(--pad);text-align:center}
+.rw-strip>i{min-width:88px}
+.rw-strip>small{left:auto!important;right:4px;padding:2px 6px;background:var(--paper);color:var(--ink)!important}
+.rw[data-scene=final] .rw-scene>.rw-a>div:has(>.rw-k){padding:6px 0!important;box-sizing:border-box;height:53px}
+.rw[data-scene=final] .rw-scene>.rw-a>div>.rw-k+div{-webkit-line-clamp:1!important;line-height:1.25!important}
+.rw[data-scene=tracks] .rw-scene>.rw-t,.rw[data-scene=first] .rw-scene>.rw-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw[data-scene=sources] .rw-scene>.rw-a>div>.rw-t{font-size:13px;line-height:1.2}
+.rw[data-scene=sources] .rw-scene>.rw-a:has(.rw-num)>div{flex:1}
+.rw[data-scene=intro] .rw-k{letter-spacing:.08em;font-size:11px}
+.rw[data-scene=intro] .rw-t{font-size:14px;line-height:1.35}
+.rw[data-scene=tracks] .rw-scene>.rw-t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.rw[data-scene=final] .rw-stamp{grid-template-columns:100%}
+.rw[data-scene=final] .rw-stamp>div{justify-self:center}
+.rw[data-scene=artist] .rw-stamp>div{white-space:nowrap}
+.rw[data-scene=intro] .rw-brand{display:none}
+.rw[data-scene=sources] .rw-fp{opacity:.42}
+.rw[data-scene=first] .rw-stamp{background:var(--ink)}
+.rw:not([data-scene=intro]) .rw-help{visibility:hidden}
+.rw[data-scene=final] .rw-ui::before{bottom:0}
+.rw[data-scene=final] .rw-btn{min-height:var(--touch)}
+.rw-seg,.rw-x{height:var(--touch)}
+.rw-x{width:var(--touch)}
+</style>
+<body><script type="module" src="mobile.js"></script></body>
+</html>

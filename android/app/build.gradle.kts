@@ -126,3 +126,11 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
 }
+
+// У «Отпечатка» один движок для Electron и Android. В APK попадают только эти два файла.
+val recapAssets = tasks.register<Sync>("syncRecapAssets") {
+    from(rootProject.file("../src/renderer")) { include("recap.js", "recap.css") }
+    into(layout.buildDirectory.dir("generated/recapAssets/recap"))
+}
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/recapAssets"))
+tasks.named("preBuild").configure { dependsOn(recapAssets) }
