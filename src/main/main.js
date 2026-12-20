@@ -600,12 +600,17 @@ function startSpotlightSync() {
 // ---------- Флаги функций из Автоматора ----------
 // Включают пробные функции части пользователей без релиза. Если сервер молчит — последние известные флаги.
 let remoteFlags = { at: 0, flags: {} };
+let flagsRequest = 0;
 async function fetchFlags(force = false) {
   if (!force && Date.now() - remoteFlags.at < 15 * 60_000) return remoteFlags.flags;
+  const request = ++flagsRequest;
   try {
     const r = await cloud.request('GET', `/flags?${new URLSearchParams({ channel: readVersion().channel || 'stable', platform: process.platform })}`);
+    if (request !== flagsRequest) return remoteFlags.flags;
     remoteFlags = { at: Date.now(), flags: r && r.flags && typeof r.flags === 'object' ? r.flags : {} };
   } catch {
+    if (request !== flagsRequest) return remoteFlags.flags;
+    if (force) remoteFlags.flags = {};
     remoteFlags.at = Date.now() - 10 * 60_000; // повторим через 5 минут
   }
   return remoteFlags.flags;

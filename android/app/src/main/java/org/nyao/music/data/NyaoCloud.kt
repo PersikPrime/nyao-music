@@ -530,9 +530,15 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
         request("POST", "/rooms/$code/react", JSONObject().put("emoji", emoji))
     }
 
-    suspend fun stats(period: String): JSONObject {
+    suspend fun recapEnabled(): Boolean {
+        val channel = org.nyao.music.BuildConfig.CHANNEL
+        return request("GET", "/flags?channel=$channel&platform=android")
+            .optJSONObject("flags")?.opt("recap_2026") == true
+    }
+
+    suspend fun stats(period: String, year: Int? = null): JSONObject {
         val tz = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
-        return request("GET", "/stats?period=$period&tz=$tz")
+        return request("GET", "/stats?period=$period&tz=$tz" + (year?.let { "&year=$it" } ?: ""))
     }
 
     // ---------- Мини-соцсеть: профиль, друзья, приглашения, входящие ----------

@@ -154,6 +154,7 @@ fun PlayerHome(model: AppModel, name: String?) {
                 ) { Icon(NyaoIcons.Search, "Поиск", tint = NyaoColors.Text) }
             }
         }
+        if (model.recapEnabled) item(key = "recap-2026") { RecapBanner(model) }
         item(key = "outage") { OutageBanner(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) }
         item(key = "whitelist") { WhitelistBanner(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) }
         model.others.firstOrNull()?.let { r ->

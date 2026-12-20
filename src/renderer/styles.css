@@ -1621,3 +1621,65 @@ dialog.na-dialog::backdrop { background:#0009; backdrop-filter:blur(4px); }
   .na-hero .btn { width:100%; justify-content:center; }
   .na-hero > svg { opacity:.45; }
 }
+
+/* Nightly: друзья и редактор профиля */
+.social-lab, .lab-editor { container-type:inline-size }
+.social-lab [hidden], .lab-editor [hidden] { display:none !important }
+.social-lab .fr2-list { gap:10px }
+.social-lab .fr2-live { grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)) }
+.social-lab .fr2-livecard {
+  align-items:center; padding:18px; gap:18px;
+  background:linear-gradient(120deg,color-mix(in srgb,var(--fc) 24%,var(--s1)),var(--s1));
+}
+.social-lab .fr2-live-acts { justify-content:flex-start; flex-wrap:wrap; margin-top:8px }
+.social-lab .fr2-live-acts .muted { width:100% }
+.social-lab .fr2-live-acts .btn { font-size:12px; padding:7px 12px; min-height:32px }
+.social-lab .fr2-live-acts .btn:first-of-type { background:var(--text); color:var(--bg) }
+.social-lab .fr2-live-meta .t { font-size:19px; margin-top:5px }
+.social-lab .fr2-live-who span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.social-lab .fr2-row { border-bottom:1px solid var(--line2); border-radius:12px; padding:12px }
+.social-lab .fr2-row-status { text-align:right }
+.social-lab .fr2-row-status:not(.muted) { color:var(--accent) }
+.social-lab .fr2-side .card { border-radius:20px }
+.social-lab .fr-inbox .t { white-space:normal; overflow-wrap:anywhere }
+.lab-layout { display:grid; grid-template-columns:minmax(0, .85fr) minmax(0, 1.25fr); gap:22px; align-items:start }
+.lab-editor .pf-preview { position:sticky; top:0; border-radius:22px; background:var(--s1); padding-bottom:20px; overflow:hidden }
+.lab-editor .pf-banner { border-radius:0; height:155px }
+.lab-editor .pf-preview-row { margin:-48px 18px 0; align-items:flex-start; overflow-wrap:anywhere }
+.lab-editor .pf-preview-row div { padding:56px 0 0; min-width:0 }
+.lab-editor .pf-preview-row svg { flex:none }
+.lab-editor .lab-banner { position:absolute; top:12px; right:12px; color:white; background:#090910aa; font-size:12px }
+.lab-bio,.lab-links { margin:16px 20px 0; overflow-wrap:anywhere; white-space:pre-wrap; font-size:14px; line-height:1.55 }
+.lab-links { color:var(--fc); font-size:13px }
+.lab-editor .pf-preview .pf-track { margin:18px 14px 0; padding:10px; gap:9px; border-radius:16px }
+.lab-editor .pf-preview .pf-play { width:34px; height:34px }
+.lab-pane > .card { padding:8px 0; border:0; border-radius:0; min-width:0 }
+.lab-tabs { display:flex; gap:18px; border-bottom:1px solid var(--line2); overflow:auto }
+.lab-tabs button { background:none; border:none; color:var(--muted); font:inherit; font-weight:600; padding:6px 0 14px; cursor:pointer }
+.lab-tabs button[aria-pressed=true] { color:var(--accent); box-shadow:inset 0 -2px var(--accent) }
+.lab-pane .pf-shape { flex:1 1 98px; width:auto }
+.lab-pane .pf-swatches { flex-wrap:wrap }
+.lab-pane .fr-switch { padding:10px 0; border-top:1px solid var(--line2) }
+.lab-pane .fr-switch input { appearance:none; border-radius:20px; padding:3px; background:var(--line2); cursor:pointer; flex:none }
+.lab-pane .fr-switch input::before { content:''; display:block; width:16px; height:16px; background:var(--text); border-radius:50% }
+.lab-pane .fr-switch input:checked { background:var(--accent) }
+.lab-pane .fr-switch input:checked::before { transform:translateX(18px); background:var(--bg) }
+@container (max-width: 820px) {
+  .lab-layout { grid-template-columns:minmax(0,1fr) }
+  .lab-editor .pf-preview { position:relative }
+}
+@container (max-width: 520px) {
+  .social-lab .fr2-head { flex-wrap:wrap }
+  .social-lab .fr2-live-cover .cover { width:68px; height:68px }
+  .social-lab .fr2-row .fr-name { flex-basis:40% }
+  .lab-tabs { font-size:13px; gap:12px }
+}
+
+.recap-entry {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  width:100%; gap:8px; padding:16px 20px; margin-bottom:16px; border-radius:20px;
+  background:#b5a3ff; color:#16121d; text-align:left; cursor:pointer;
+}
+.recap-entry strong { font:700 16px Unbounded,sans-serif; }
+.recap-entry span { font:600 14px Onest,sans-serif; }
+.recap-entry:hover { background:#c6b8ff; }

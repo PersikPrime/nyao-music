@@ -1,5 +1,5 @@
 // «Отпечаток» — итоги Nyao 2026 (концепция, система и раскадровка: docs/rewind-2026.md).
-// Пока открываются только из раздела «Разработчик»; запуск для всех — через nAutomator.
+// На главной по флагу recap_2026, у разработчиков также без флага.
 //
 // Устройство: у каждой сцены свой таймлайн с детерминированной перемоткой (seek). Один rAF ведёт время сцены,
 // двигает генеративный «отпечаток» на canvas между позами сцен и раскрывает фон следующей сцены кругом из его
@@ -286,7 +286,7 @@ function at(e, x, y, w, h) { e.style.left = `${Math.round(x)}px`; e.style.top = 
 const cookie = (k = 1) => 'polygon(' + Array.from({ length: 64 }, (_, i) => { const a = (i / 64) * Math.PI * 2; const r = 50 * k * (0.94 + 0.06 * Math.cos(8 * a)); return `${(50 + r * Math.cos(a)).toFixed(2)}% ${(50 + r * Math.sin(a)).toFixed(2)}%`; }).join(',') + ')';
 const COOKIE = cookie(1);
 
-export function createRecap({ api, esc, num, plural, nick, analyser }) {
+export function createRecap({ api, esc, num, plural, nick, analyser, mobile = false }) {
   const pl = (n, a, b, c) => plural(Math.round(n), a, b, c);
   let root = null, canvas = null, g = null, grain = null, ui = null;
   let data = null, print = null, scenes = [], idx = 0, t = 0, playing = true, raf = 0, last = 0;
@@ -296,7 +296,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
   const reduce = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pad = () => Math.round(Math.max(20, Math.min(64, Math.min(W, H) * 0.042)));
   const topY = () => Math.max(pad() * 1.6, 54);
-  const isTall = () => W / H < 0.95;
+  const isTall = () => W / H < (mobile ? 1.24 : 0.95);
   const initial = (s) => (String(s || '?').trim()[0] || '?').toUpperCase();
 
   // ---------- строительные блоки сцен ----------
@@ -363,7 +363,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         const k = at(kicker(sc, 'Nyao Music'), P, topY());
         const k2 = at(kicker(sc, 'Сезон 2026 · с 8 октября'), 0, topY());
         k2.style.left = 'auto'; k2.style.right = `${P}px`;
-        const fit = fitLines('ТВОЙ ОТПЕЧАТОК', W - P * 2, tall ? H * 0.26 : H * 0.34, { max: tall ? 120 : 210, maxLines: 2 });
+        const fit = fitLines('ТВОЙ ОТПЕЧАТОК', W - P * 2, tall ? H * (mobile ? 0.19 : 0.26) : H * 0.34, { max: tall ? 120 : 210, maxLines: 2 });
         const title = reg(sc, fit.size, fit.lines);
         const subY = H - P * 1.8 - 70;
         at(title.box, P - fit.size * 0.03, subY - 24 - fit.lines.length * fit.size * 0.94);
@@ -376,7 +376,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
       },
       pose(tt) {
         const tall = isTall();
-        return { ...still, x: W * (tall ? 0.5 : 0.7), y: H * (tall ? 0.36 : 0.43), R: Math.min(W, H) * (tall ? 0.32 : 0.29),
+        return { ...still, x: W * (tall ? 0.5 : 0.7), y: H * (tall ? 0.36 : 0.43), R: Math.min(W, mobile && tall ? H * 0.54 : H) * (tall ? 0.32 : 0.29),
           line: seg(tt, 0.2, 1.1), lineAmp: E.inOutCubic(seg(tt, 0.6, 1.0)), lineFade: 1 - seg(tt, 1.8, 0.8),
           form: E.outQuart(seg(tt, 1.5, 2.3)), rot: tt * 0.04 };
       }
@@ -388,7 +388,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         const top = topY();
         const k = at(kicker(sc, 'Ты слушал музыку'), P, top);
         const digits = num(data.minutes).length;
-        const size = Math.floor(Math.min((tall ? W - P * 2 : W * 0.56) / (digits * 0.72), tall ? H * 0.18 : H * 0.3));
+        const size = Math.floor(Math.min((tall ? W - P * 2 : W * 0.56) / (digits * 0.72), tall ? H * (mobile ? 0.14 : 0.18) : H * 0.3));
         const od = odometer(sc, data.minutes, size);
         const ny = top + 40 + (tall ? 0 : H * 0.04);
         at(od.box, P - size * 0.05, ny);
@@ -428,7 +428,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
       pose(tt) {
         const P = pad();
         // отпечаток уходит в угол и работает как штамп-марка; на телефоне — крупным оттиском в середине листа
-        if (isTall()) { const R = W * 0.4; return { ...still, x: W - R * 0.5, y: H * 0.5, R, rot: tt * 0.08, alpha: 0.9 }; }
+        if (isTall()) { const R = mobile ? H * 0.123 : W * 0.4; return { ...still, x: W - R * 0.5, y: H * (mobile ? 0.565 : 0.5), R, rot: tt * 0.08, alpha: 0.9 }; }
         const R = Math.min(W * 0.2, H * 0.3);
         return { ...still, x: W - P - R * 1.05, y: topY() + 40 + R * 0.95, R, rot: tt * 0.08, alpha: 0.9 };
       }
@@ -449,7 +449,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         const k = at(kicker(sc, 'С этого всё началось'), tx, ty);
         const date = new Date(f.at);
         const ssize = tall ? Math.min(118, W * 0.3) : Math.min(176, tw * 0.36);
-        const stamp = at(el('div', 'rw-a rw-stamp', sc, `<span style="font-family:Unbounded,sans-serif;font-size:${Math.round(ssize * 0.15)}px;line-height:1.02;letter-spacing:-.02em"><span style="font-size:2em;display:block;margin-bottom:.12em">${date.getDate()}</span>${esc(MONTHS_GEN[date.getMonth()])}</span>`), tall ? W - P - ssize : cx + side - ssize * 0.5, tall ? cy + side - ssize * 0.55 : cy - ssize * 0.42, ssize, ssize);
+        const stamp = at(el('div', 'rw-a rw-stamp', sc, `<span style="font-family:Unbounded,sans-serif;font-size:${Math.round(ssize * 0.15)}px;line-height:1.02;letter-spacing:-.02em"><span style="font-size:2em;display:block;margin-bottom:.12em">${date.getDate()}</span>${esc(MONTHS_GEN[date.getMonth()])}</span>`), tall ? (mobile ? cx + side - ssize : W - P - ssize) : cx + side - ssize * 0.5, tall ? cy + side - ssize * (mobile ? 0.96 : 0.55) : cy - ssize * 0.42, ssize, ssize);
         stamp.style.color = C.pink;
         const fit = fitLines(f.title, tw, tall ? H * 0.15 : side * 0.46, { max: tall ? 64 : 124, maxLines: 3 });
         const title = reg(sc, fit.size, fit.lines);
@@ -486,7 +486,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         this._c = { x: ccx + cs / 2, y: ccy + cs / 2, r: cs };
         const nameW = tall ? W - P * 2 : ccx + cs / 2 - cs * 0.74 - P - 16;
         const rest0 = data.topArtists.slice(1, 5).length;
-        const zoneTop = top + 40, zoneBottom = tall ? ccy - 24 : H - P * 1.8 - rest0 * 38 - 30;
+        const zoneTop = top + 40, zoneBottom = tall ? ccy - (mobile ? rest0 * 32 + 58 : 24) : H - P * 1.8 - rest0 * 38 - 30;
         const fit = fitLines(a.name.toUpperCase(), nameW, Math.min(zoneBottom - zoneTop, tall ? H * 0.3 : H * 0.5), { max: tall ? 130 : 260, maxLines: 3 });
         const name = reg(sc, fit.size, fit.lines);
         const nameH = fit.lines.length * fit.size * 0.94;
@@ -496,7 +496,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
 
         const m = a.minutes;
         const ss = Math.min(150, cs * 0.42);
-        const stamp = at(el('div', 'rw-a rw-stamp', sc, `<div style="line-height:1.1"><div style="font-size:${Math.round(ss * 0.22)}px;font-family:Unbounded,sans-serif">${num(m)}</div><div style="font-size:${Math.round(ss * 0.1)}px">${pl(m, 'минута', 'минуты', 'минут')}<br>вместе</div></div>`), ccx + cs * 0.66 - ss / 2, ccy - ss * 0.3, ss, ss);
+        const stamp = at(el('div', 'rw-a rw-stamp', sc, `<div style="line-height:1.1"><div style="font-size:${Math.round(ss * (mobile ? Math.min(.22, 1.1 / num(m).length) : .22))}px;font-family:Unbounded,sans-serif">${num(m)}</div><div style="font-size:${Math.round(ss * 0.1)}px">${pl(m, 'минута', 'минуты', 'минут')}<br>вместе</div></div>`), ccx + cs * 0.66 - ss / 2, ccy - ss * 0.3, ss, ss);
         stamp.style.background = C.paper; stamp.style.zIndex = 3;
         const rest = data.topArtists.slice(1, 5);
         const listY = tall ? zoneTop + nameH + 24 : H - P * 1.8 - rest.length * 38;
@@ -541,7 +541,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         });
         const tw = tall ? W - P * 2 : W - P * 2 - cs * 1.55;
         const listTop = H - P * 1.8 - (list.length - 1) * 38;
-        const fit = fitLines(tp.title, tw, tall ? H * 0.24 : H * 0.36, { max: tall ? 96 : 170, maxLines: 4 });
+        const fit = fitLines(tp.title, tw, tall ? (mobile ? listTop - py - cs * 1.22 - 72 : H * 0.24) : H * 0.36, { max: tall ? 96 : 170, maxLines: 4 });
         const tH = fit.lines.length * fit.size * 0.94 + 50;
         const ty = tall ? py + cs * 1.22 : Math.max(top + 40, top + 40 + (listTop - 40 - top - 40 - tH) * 0.42);
         const title = reg(sc, fit.size, fit.lines);
@@ -599,7 +599,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
       },
       pose(tt) {
         const tall = isTall(), m = Math.min(W, H);
-        return { ...still, x: tall ? W * 0.5 : W * 0.73, y: tall ? H * 0.34 : H * 0.53, R: m * (tall ? 0.29 : 0.31), spokes: seg(tt, 0.6, 2.2), peakPulse: seg(tt, 3, 1) };
+        return { ...still, x: tall ? W * 0.5 : W * 0.73, y: tall ? H * 0.34 : H * 0.53, R: (mobile && tall ? Math.min(m, H * .56) : m) * (tall ? 0.29 : 0.31), spokes: seg(tt, 0.6, 2.2), peakPulse: seg(tt, 3, 1) };
       }
     },
     sources: {
@@ -659,7 +659,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
         // число — главный набор постера, почти во всю колонку
         const osz = Math.floor(Math.min((cw + P * 0.4) / (num(data.minutes).length * 0.72), tall ? H * 0.11 : H * 0.24));
         const rowsData = [['Исполнитель сезона', a && a.name], ['Трек сезона', tr && `${tr.title} — ${tr.artist}`], ['Ты', type && type.title], ['Самая длинная серия', `${num(data.longestStreak)} ${pl(data.longestStreak, 'день', 'дня', 'дней')} подряд`]].filter(([, v]) => v);
-        const rowH = tall ? 54 : Math.min(74, H * 0.08);
+        const rowH = mobile || tall ? 54 : Math.min(74, H * 0.08);
         const colH = osz * 1.04 + 30 + rowsData.length * rowH;
         const y0 = tall ? H - P * 1.8 - 56 - colH - 16 : Math.max(topY() + 40, (H - 56 - P * 1.8 - colH) * 0.5 + 10);
         const od = odometer(sc, data.minutes, osz);
@@ -699,7 +699,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
       pose(tt) {
         const tall = isTall(), m = Math.min(W, H);
         // оттиск больше листа: режется краем, как настоящий постер
-        const R0 = tall ? W * 0.46 : m * 0.52;
+        const R0 = tall ? (mobile ? Math.min(W * .4, (H * .78 - 390) * .49) : W * 0.46) : m * 0.52;
         const x = tall ? W * 0.42 : R0 * 0.56, y = tall ? topY() + R0 * 0.72 : H * 0.54;
         // кульминация: прежний оттиск снимается к центру, новый печатается кольцо за кольцом сразу в цвете,
         // затем удар пресса — лёгкий дожим, розовая форма совмещается, по краю разлетаются брызги краски
@@ -883,22 +883,26 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
     held = true;
   }
   function onMove(e) {
-    if (root && W) { par.tx = clamp((e.clientX / W) * 2 - 1, -1, 1); par.ty = clamp((e.clientY / H) * 2 - 1, -1, 1); }
+    if (!root || !W) return;
+    const rect = root.getBoundingClientRect();
+    par.tx = clamp((e.clientX / rect.width) * 2 - 1, -1, 1);
+    par.ty = clamp((e.clientY / rect.height) * 2 - 1, -1, 1);
     if (!down) return;
     const dx = e.clientX - down.x;
     if (!scrub && Math.abs(dx) > 10) scrub = true;
     // перемотка сцены жестом: таймлайн детерминирован, поэтому кадр всегда честный
     if (scrub) {
       const span = Math.max(cur.tl.dur > 20 ? cur.read : cur.tl.dur, cur.read) + 1;
-      t = clamp(down.t0 + (dx / W) * span * 1.4, 0, span);
+      t = clamp(down.t0 + (dx / rect.width) * span * 1.4, 0, span);
       frameOnce();
     }
   }
+  function onCancel() { held = false; scrub = false; down = null; kick(); }
   function onUp(e) {
     if (!down) return;
     const wasScrub = scrub, long = performance.now() - down.at > 320;
     held = false; scrub = false; down = null;
-    if (!wasScrub && !long && !e.target.closest('button')) go(e.clientX < W / 3 ? idx - 1 : idx + 1);
+    if (!wasScrub && !long && !e.target.closest('button')) go(e.clientX < root.getBoundingClientRect().width / 3 ? idx - 1 : idx + 1);
     kick();
   }
   function onClick(e) {
@@ -926,11 +930,12 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
     root.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
     root.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey, true);
     let d;
     try {
-      [d] = await Promise.all([api.stats('year'), document.fonts ? Promise.all([document.fonts.load('700 100px Unbounded'), document.fonts.load('600 16px Onest')]).catch(() => {}) : null]);
+      [d] = await Promise.all([api.stats('year', 2026), document.fonts ? Promise.all([document.fonts.load('700 100px Unbounded'), document.fonts.load('600 16px Onest')]).catch(() => {}) : null]);
     } catch (e) {
       if (root) loading.textContent = `Не получилось собрать итоги: ${e.message || e}`;
       return;
@@ -957,6 +962,7 @@ export function createRecap({ api, esc, num, plural, nick, analyser }) {
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onCancel);
     const node = root;
     root = null; cur = null; prevPose = null; bgLayers = []; tap = null; scenes = []; data = null; print = null; down = null; held = false; scrub = false; level = 0;
     node.classList.remove('open');

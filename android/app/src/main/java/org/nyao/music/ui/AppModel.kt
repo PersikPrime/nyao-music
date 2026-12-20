@@ -48,6 +48,8 @@ class AppModel(private val scope: CoroutineScope) {
     /** Шторка Nyao Connect и перенос плейлиста */
     var connectOpen by mutableStateOf(false)
     /** Спотлайт-поиск: открывается свайпом вниз от верха списка */
+    var recapEnabled by mutableStateOf(false)
+    var recapOpen by mutableStateOf(false)
     var spotlightOpen by mutableStateOf(false)
     var transferFor by mutableStateOf<Pair<Playlist, List<Track>>?>(null)
 
