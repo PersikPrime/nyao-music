@@ -54,8 +54,9 @@ fun ConnectedGroup(
     modifier: Modifier = Modifier,
     height: Dp = 52.dp,
     position: (() -> Float)? = null,
+    expressive: Boolean = !Look.current.mono,
 ) {
-    val mono = Look.current.mono
+    val mono = !expressive
     val fallback by animateFloatAsState(if (position == null) selected.toFloat() else 0f, tween(220), label = "selection")
     val scroll = rememberScrollState()
     val density = LocalDensity.current
