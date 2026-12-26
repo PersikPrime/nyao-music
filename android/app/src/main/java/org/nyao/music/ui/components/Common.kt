@@ -180,9 +180,10 @@ fun TrackRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box {
-            Cover(track.cover, Modifier.size(coverSize), RoundedCornerShape(14.dp))
+            val art = org.nyao.music.ui.theme.coverShape(14.dp)
+            Cover(track.cover, Modifier.size(coverSize), art)
             if (current) {
-                Box(Modifier.size(coverSize).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(coverSize).clip(art).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                     Icon(NyaoIcons.Equalizer, null, tint = NyaoColors.Lavender)
                 }
             }

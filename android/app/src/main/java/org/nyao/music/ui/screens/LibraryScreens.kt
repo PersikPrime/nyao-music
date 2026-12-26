@@ -15,6 +15,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -37,6 +39,8 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -50,7 +54,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -59,14 +62,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import org.nyao.music.ui.components.bouncy
-import org.nyao.music.ui.components.appear
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.nyao.music.data.Net
 import org.nyao.music.data.Playlist
 import org.nyao.music.data.Repo
@@ -79,24 +83,17 @@ import org.nyao.music.data.alternate
 import org.nyao.music.playback.PlayerConnection
 import org.nyao.music.ui.AppModel
 import org.nyao.music.ui.Route
-import org.nyao.music.ui.components.ConnectedGroup
+import org.nyao.music.ui.theme.Look
+import org.nyao.music.ui.theme.coverShape
+import org.nyao.music.ui.theme.smallButtonShape
 import org.nyao.music.ui.components.Cover
 import org.nyao.music.ui.components.Hint
 import org.nyao.music.ui.components.Loading
 import org.nyao.music.ui.components.PillChip
-import org.nyao.music.ui.components.PolarShape
 import org.nyao.music.ui.components.SourceTag
 import org.nyao.music.ui.components.TrackRow
 import org.nyao.music.ui.components.groupShape
 import org.nyao.music.ui.theme.NyaoColors
-
-/** Формы обложек в сетке плейлистов чередуются — как «печенья» в макетах */
-private val TILE_SHAPES: List<Shape> = listOf(
-    RoundedCornerShape(30.dp),
-    PolarShape(10, 0.04f),
-    PolarShape(squircle = 1f),
-    RoundedCornerShape(topStart = 60.dp, topEnd = 60.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
-)
 
 /** Сгруппированный список треков внутри LazyColumn */
 private fun LazyListScope.trackGroup(model: AppModel, tracks: List<Track>, label: String, currentId: String?, liked: Set<String>, onPlay: ((Int) -> Unit)? = null) {
@@ -111,7 +108,7 @@ private fun LazyListScope.trackGroup(model: AppModel, tracks: List<Track>, label
             onArtist = { model.openArtist(t) },
             onAlbum = model.albumOf(t)?.let { al -> { model.go(Route.PlaylistPage(al)) } },
             shape = groupShape(i, tracks.size),
-            modifier = Modifier.appear(if (i < 12) i else 0).padding(bottom = 3.dp),
+            modifier = Modifier.padding(bottom = 3.dp),
         )
     }
 }
@@ -174,29 +171,51 @@ private fun CircleButton(onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(Modifier.size(44.dp).bouncy().clip(CircleShape).background(NyaoColors.S2).clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
 }
 
-/** Пара кнопок «Слушать / Вперемешку» в стиле группы кнопок */
+/** Keep the shuffle action accessible on narrow panes and with large fonts. */
 @Composable
 private fun PlayButtons(tracks: List<Track>, label: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            Modifier.weight(1.4f).height(52.dp).bouncy().clip(RoundedCornerShape(26.dp, 10.dp, 10.dp, 26.dp)).background(NyaoColors.Lavender)
-                .clickable(enabled = tracks.isNotEmpty()) { PlayerConnection.playList(tracks, 0, label) },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(NyaoIcons.PlayArrow, null, tint = NyaoColors.OnLavender)
-            Spacer(Modifier.size(6.dp))
-            Text("Слушать", style = MaterialTheme.typography.labelLarge, color = NyaoColors.OnLavender)
-        }
-        Row(
-            Modifier.weight(1f).height(52.dp).bouncy().clip(RoundedCornerShape(10.dp, 26.dp, 26.dp, 10.dp)).background(NyaoColors.Tonal)
-                .clickable(enabled = tracks.isNotEmpty()) { PlayerConnection.playList(tracks.shuffled(), 0, label) },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(NyaoIcons.Shuffle, null, tint = NyaoColors.Text)
-            Spacer(Modifier.size(6.dp))
-            Text("Вперемешку", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    val mono = Look.current.mono
+    val style = MaterialTheme.typography.labelLarge
+    val measure = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val primary = if (mono) NyaoColors.Primary else NyaoColors.Lavender
+    val ink = if (mono) NyaoColors.OnPrimary else NyaoColors.OnLavender
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val shuffleLabel = "Вперемешку"
+        val shuffleWidth = with(density) { measure.measure(shuffleLabel, style).size.width.toDp() + 46.dp }
+        val playWidth = with(density) { measure.measure("Слушать", style).size.width.toDp() + 46.dp }
+        val gap = if (mono) 10.dp else 4.dp
+        val compact = shuffleWidth + playWidth + gap > maxWidth
+        val height = with(density) { maxOf(52.dp, style.lineHeight.toDp() + 16.dp) }
+        val secondaryWidth = if (compact) height else maxOf(shuffleWidth, (maxWidth - gap) / 2)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Row(
+                Modifier.weight(1f).height(height).bouncy()
+                    .clip(if (mono) CircleShape else RoundedCornerShape(26.dp, 10.dp, 10.dp, 26.dp))
+                    .background(primary).clickable(enabled = tracks.isNotEmpty()) { PlayerConnection.playList(tracks, 0, label) },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(NyaoIcons.PlayArrow, null, tint = ink)
+                Spacer(Modifier.size(6.dp))
+                Text("Слушать", style = style, color = ink, maxLines = 1)
+            }
+            Row(
+                Modifier.width(secondaryWidth)
+                    .height(height).bouncy()
+                    .clip(if (mono) CircleShape else RoundedCornerShape(10.dp, 26.dp, 26.dp, 10.dp))
+                    .background(NyaoColors.Tonal).clickable(enabled = tracks.isNotEmpty()) {
+                        PlayerConnection.playList(tracks.shuffled(), 0, label)
+                    },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(NyaoIcons.Shuffle, if (compact) shuffleLabel else null, tint = NyaoColors.Text)
+                if (!compact) {
+                    Spacer(Modifier.size(6.dp))
+                    Text(shuffleLabel, style = style, maxLines = 1)
+                }
+            }
         }
     }
 }
@@ -205,158 +224,162 @@ private fun PlayButtons(tracks: List<Track>, label: String, modifier: Modifier =
 
 @Composable
 fun LibraryScreen(model: AppModel, wide: Boolean) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    var likedQuery by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf("all") }
-    LaunchedEffect(tab) { if (tab == 0) model.loadLiked() else if (tab == 1) model.loadPlaylists() else runCatching { Repo.importYaArtists() } }
-    val current by PlayerConnection.current.collectAsState()
-    val likedIds by Repo.liked.collectAsState()
-    // без интернета медиатека как в Spotify: в «Мне нравится» остаются только скачанные треки,
-    // в «Плейлистах» — «Скачанное» и плейлисты, скачанные целиком
-    val online by Net.online.collectAsState()
-    val off by Offline.state.collectAsState()
-
-    val mono = org.nyao.music.ui.theme.Look.current.mono
-    val header: @Composable () -> Unit = {
-        Column {
-            if (mono) {
-                // Mono: крупный заголовок, как в макете
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Медиатека", style = MaterialTheme.typography.displaySmall, modifier = Modifier.weight(1f))
-                    CircleButton({ model.go(Route.Search) }) { Icon(NyaoIcons.Search, "Поиск", tint = NyaoColors.Text) }
-                }
-            } else ScreenHeader("Медиатека", action = { CircleButton({ model.go(Route.Search) }) { Icon(NyaoIcons.Search, "Поиск", tint = NyaoColors.Text) } })
-            ConnectedGroup(listOf("Мне нравится", "Плейлисты", "Исполнители"), tab, { tab = it }, Modifier.padding(horizontal = 16.dp), height = 48.dp)
-            Spacer(Modifier.height(14.dp))
+    LibraryPager(model.library, search = {
+        CircleButton({ model.go(Route.Search) }) { Icon(NyaoIcons.Search, "Поиск", tint = NyaoColors.Text) }
+    }) { page ->
+        when (page) {
+            0 -> LibraryLikes(model)
+            1 -> LibraryPlaylists(model, wide)
+            else -> LibraryArtists(model)
         }
     }
+}
 
-    if (tab == 2) {
-        // любимые исполнители: сердечко на странице исполнителя (и «Мои исполнители» из Яндекса)
-        val favs by Repo.favArtists.collectAsState()
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = BottomInset) {
-            item { header() }
-            if (favs.isEmpty()) item { Hint("Здесь будут любимые исполнители. Открой исполнителя и нажми ♥ — его треки станут чаще попадать в «Мою волну».") }
-            items(favs.size) { i ->
-                val a = favs[i]
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().bouncy().clip(RoundedCornerShape(20.dp)).background(NyaoColors.S2)
-                        .clickable { model.go(Route.ArtistPage(a.ref.substringBefore(':'), a.ref.substringAfter(':'), a.name)) }.padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Cover(a.cover, Modifier.size(52.dp), androidx.compose.foundation.shape.CircleShape)
-                    Column(Modifier.weight(1f)) {
-                        Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (a.at > 0) "Любимый исполнитель" else "Из «Моих исполнителей» Яндекса", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
-                    }
-                    Icon(NyaoIcons.Favorite, null, tint = NyaoColors.Lavender, modifier = Modifier.size(20.dp))
+@Composable
+private fun LibraryArtists(model: AppModel) {
+    LaunchedEffect(Unit) { runCatching { Repo.importYaArtists() } }
+    val favs by Repo.favArtists.collectAsState()
+    LazyColumn(Modifier.fillMaxSize(), state = model.library.artists, contentPadding = BottomInset) {
+        if (favs.isEmpty()) item { Hint("Здесь будут любимые исполнители. Открой исполнителя и нажми ♥ — его треки станут чаще попадать в «Мою волну».") }
+        items(favs.size) { i ->
+            val a = favs[i]
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().bouncy().clip(RoundedCornerShape(20.dp)).background(NyaoColors.S2)
+                    .clickable { model.go(Route.ArtistPage(a.ref.substringBefore(':'), a.ref.substringAfter(':'), a.name)) }.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Cover(a.cover, Modifier.size(52.dp), androidx.compose.foundation.shape.CircleShape)
+                Column(Modifier.weight(1f)) {
+                    Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (a.at > 0) "Любимый исполнитель" else "Из «Моих исполнителей» Яндекса", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
                 }
-            }
-        }
-        return
-    }
-    if (tab == 0) {
-        val all = model.liked
-        val liked = if (online || all == null) all else all.filter { it.id in off.ids }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = BottomInset) {
-            item { header() }
-            when {
-                liked == null -> item { Loading() }
-                !online && liked.isEmpty() -> item { OfflineEmpty(model, off.tracks.isNotEmpty()) }
-                liked.isEmpty() -> item { Hint("Пока пусто. Лайкай треки — они появятся здесь из обоих сервисов.") }
-                else -> {
-                    if (!online) item { OfflineBanner("Нет интернета — показаны только скачанные треки") }
-                    val ya = liked.count { it.source == SOURCE_YA }
-                    val sc = liked.count { it.source == org.nyao.music.data.SOURCE_SC }
-                    val vk = liked.count { it.source == org.nyao.music.data.SOURCE_VK }
-                    val sp = liked.count { it.source == org.nyao.music.data.SOURCE_SP }
-                    val yt = liked.size - ya - sc - vk - sp
-                    val shown = if (filter == "all") liked else liked.filter { it.source == filter }
-                    if (mono) item { MonoLikedCards(model, liked.size, shown) }
-                    if (!mono) item {
-                        // Карточка «Мне нравится»: печенька с сердцем, счётчики и кнопки
-                        Column(
-                            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(NyaoColors.Hero).padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Box(Modifier.size(64.dp).clip(PolarShape(9, 0.08f)).background(NyaoColors.Lavender), contentAlignment = Alignment.Center) {
-                                    Icon(NyaoIcons.Favorite, null, tint = NyaoColors.OnLavender, modifier = Modifier.size(28.dp))
-                                }
-                                Column {
-                                    Text("Мне нравится", style = MaterialTheme.typography.headlineSmall, color = NyaoColors.OnPrimary)
-                                    Text("Яндекс $ya · YouTube $yt" + (if (sc > 0) " · SoundCloud $sc" else "") + (if (vk > 0) " · VK $vk" else "") + (if (sp > 0) " · Spotify $sp" else ""), style = MaterialTheme.typography.bodySmall, color = NyaoColors.Lavender)
-                                }
-                            }
-                            PlayButtons(shown, "Мне нравится")
-                        }
-                    }
-                    item {
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            LikesDownloadChip(model, liked)
-                            PillChip("Все · ${liked.size}", filter == "all", { filter = "all" })
-                            if (ya > 0) PillChip("Яндекс · $ya", filter == SOURCE_YA, { filter = SOURCE_YA })
-                            if (yt > 0) PillChip("YouTube · $yt", filter == SOURCE_YT, { filter = SOURCE_YT })
-                            if (sc > 0) PillChip("SoundCloud · $sc", filter == org.nyao.music.data.SOURCE_SC, { filter = org.nyao.music.data.SOURCE_SC })
-                            if (vk > 0) PillChip("VK · $vk", filter == org.nyao.music.data.SOURCE_VK, { filter = org.nyao.music.data.SOURCE_VK })
-                            if (sp > 0) PillChip("Spotify · $sp", filter == org.nyao.music.data.SOURCE_SP, { filter = org.nyao.music.data.SOURCE_SP })
-                        }
-                    }
-                    item { LibraryTrackSearch(likedQuery, { likedQuery = it }, "Найти в любимом") }
-                    searchableTracks(model, shown, "Мне нравится", current?.id, likedIds, likedQuery)
-                }
-            }
-        }
-    } else {
-        val settings by Repo.prefs.settings.collectAsState()
-        val mixes by Repo.mixStore.mixes.collectAsState()
-        LaunchedEffect(settings.splitLiked) { if (settings.splitLiked) model.loadLiked() }
-        // лайки по сервисам (если включено) + свои миксы + плейлисты сервисов;
-        // без интернета — «Скачанное», свои миксы и плейлисты, скачанные целиком
-        val lists = model.playlists?.let { pl ->
-            if (!online) listOfNotNull(Offline.asPlaylist()) + mixes.map { it.asPlaylist() } + pl.filter { it.id in off.playlists }
-            else (if (settings.splitLiked) likedPlaylists(model.liked, true).filter { it.id != "liked" } else emptyList()) + mixes.map { it.asPlaylist() } + pl
-        }
-        LazyVerticalGrid(
-            GridCells.Adaptive(if (wide) 180.dp else 150.dp),
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 190.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(horizontal = 0.dp)) { header() } }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    Modifier.fillMaxWidth().bouncy().clip(RoundedCornerShape(24.dp)).background(NyaoColors.Tonal).clickable { model.mixBuilderOpen = true }.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(Modifier.size(44.dp).clip(PolarShape(6, 0.1f)).background(NyaoColors.Lavender), contentAlignment = Alignment.Center) { Text("+", style = MaterialTheme.typography.titleLarge, color = NyaoColors.OnLavender) }
-                    Column {
-                        Text("Новый микс", style = MaterialTheme.typography.titleMedium)
-                        Text("Из самого прослушиваемого или пустой", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
-                    }
-                }
-            }
-            if (!online && !lists.isNullOrEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { OfflineBanner("Нет интернета — показано только скачанное", inset = 0.dp) }
-            when {
-                lists == null -> item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
-                !online && lists.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { OfflineEmpty(model, false, inset = 0.dp) }
-                lists.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Hint("Плейлистов нет или сервисы не подключены.") }
-                else -> itemsIndexed(lists) { i, p ->
-                    Box(Modifier.appear(if (i < 12) i else 0)) { GridPlaylist(p, TILE_SHAPES[i % TILE_SHAPES.size]) { model.go(Route.PlaylistPage(p)) } }
-                }
+                Icon(NyaoIcons.Favorite, null, tint = NyaoColors.Lavender, modifier = Modifier.size(20.dp))
             }
         }
     }
 }
 
 @Composable
-private fun GridPlaylist(p: Playlist, shape: Shape, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().bouncy().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)) {
+private fun LibraryLikes(model: AppModel) {
+    LaunchedEffect(Unit) { model.loadLiked() }
+    val state = model.library
+    val current by PlayerConnection.current.collectAsState()
+    val likedIds by Repo.liked.collectAsState()
+    val online by Net.online.collectAsState()
+    val off by Offline.state.collectAsState()
+    val mono = Look.current.mono
+    val all = model.liked
+    if (all == null) {
+        Loading()
+        return
+    }
+    val liked = if (online) all else all.filter { it.id in off.ids }
+    LazyColumn(Modifier.fillMaxSize(), state = state.likes, contentPadding = BottomInset) {
+        when {
+            !online && liked.isEmpty() -> item { OfflineEmpty(model, off.tracks.isNotEmpty()) }
+            liked.isEmpty() -> item { Hint("Пока пусто. Лайкай треки — они появятся здесь из обоих сервисов.") }
+            else -> {
+                if (!online) item { OfflineBanner("Нет интернета — показаны только скачанные треки") }
+                val ya = liked.count { it.source == SOURCE_YA }
+                val sc = liked.count { it.source == org.nyao.music.data.SOURCE_SC }
+                val vk = liked.count { it.source == org.nyao.music.data.SOURCE_VK }
+                val sp = liked.count { it.source == org.nyao.music.data.SOURCE_SP }
+                val yt = liked.size - ya - sc - vk - sp
+                val filter = state.filter.takeIf { key -> key != "all" && liked.any { it.source == key } } ?: "all"
+                val shown = if (filter == "all") liked else liked.filter { it.source == filter }
+                if (mono) item { MonoLikedCards(model, liked.size, shown) }
+                if (!mono) item {
+                    // Карточка «Мне нравится»: сердце, счётчики и кнопки
+                    Column(
+                        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(NyaoColors.Hero).padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Box(Modifier.size(64.dp).clip(smallButtonShape()).background(NyaoColors.Lavender), contentAlignment = Alignment.Center) {
+                                Icon(NyaoIcons.Favorite, null, tint = NyaoColors.OnLavender, modifier = Modifier.size(28.dp))
+                            }
+                            Column {
+                                Text("Мне нравится", style = MaterialTheme.typography.headlineSmall, color = NyaoColors.OnPrimary)
+                                Text("Яндекс $ya · YouTube $yt" + (if (sc > 0) " · SoundCloud $sc" else "") + (if (vk > 0) " · VK $vk" else "") + (if (sp > 0) " · Spotify $sp" else ""), style = MaterialTheme.typography.bodySmall, color = NyaoColors.Lavender)
+                            }
+                        }
+                        PlayButtons(shown, "Мне нравится")
+                    }
+                }
+                item {
+                    Row(Modifier.horizontalScroll(state.sources).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LikesDownloadChip(model, liked)
+                        PillChip("Все · ${liked.size}", filter == "all", { state.filter = "all" })
+                        if (ya > 0) PillChip("Яндекс · $ya", filter == SOURCE_YA, { state.filter = SOURCE_YA })
+                        if (yt > 0) PillChip("YouTube · $yt", filter == SOURCE_YT, { state.filter = SOURCE_YT })
+                        if (sc > 0) PillChip("SoundCloud · $sc", filter == org.nyao.music.data.SOURCE_SC, { state.filter = org.nyao.music.data.SOURCE_SC })
+                        if (vk > 0) PillChip("VK · $vk", filter == org.nyao.music.data.SOURCE_VK, { state.filter = org.nyao.music.data.SOURCE_VK })
+                        if (sp > 0) PillChip("Spotify · $sp", filter == org.nyao.music.data.SOURCE_SP, { state.filter = org.nyao.music.data.SOURCE_SP })
+                    }
+                }
+                item { LibraryTrackSearch(state.likedQuery, { state.likedQuery = it }, "Найти в любимом") }
+                searchableTracks(model, shown, "Мне нравится", current?.id, likedIds, state.likedQuery)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryPlaylists(model: AppModel, wide: Boolean) {
+    LaunchedEffect(Unit) { model.loadPlaylists() }
+    val online by Net.online.collectAsState()
+    val off by Offline.state.collectAsState()
+    val settings by Repo.prefs.settings.collectAsState()
+    val mixes by Repo.mixStore.mixes.collectAsState()
+    LaunchedEffect(settings.splitLiked) { if (settings.splitLiked) model.loadLiked() }
+    // лайки по сервисам (если включено) + свои миксы + плейлисты сервисов;
+    // без интернета — «Скачанное», свои миксы и плейлисты, скачанные целиком
+    val lists = model.playlists?.let { pl ->
+        if (!online) listOfNotNull(Offline.asPlaylist()) + mixes.map { it.asPlaylist() } + pl.filter { it.id in off.playlists }
+        else (if (settings.splitLiked) likedPlaylists(model.liked, true).filter { it.id != "liked" } else emptyList()) + mixes.map { it.asPlaylist() } + pl
+    }
+    if (lists == null) {
+        Loading()
+        return
+    }
+    LazyVerticalGrid(
+        GridCells.Adaptive(if (wide) 180.dp else 136.dp),
+        Modifier.fillMaxSize(),
+        state = model.library.playlists,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 190.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                Modifier.fillMaxWidth().bouncy().clip(RoundedCornerShape(24.dp)).background(NyaoColors.Tonal).clickable { model.mixBuilderOpen = true }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(44.dp).clip(smallButtonShape()).background(if (Look.current.mono) NyaoColors.Primary else NyaoColors.Lavender), contentAlignment = Alignment.Center) { Text("+", style = MaterialTheme.typography.titleLarge, color = if (Look.current.mono) NyaoColors.OnPrimary else NyaoColors.OnLavender) }
+                Column {
+                    Text("Новый микс", style = MaterialTheme.typography.titleMedium)
+                    Text("Из самого прослушиваемого или пустой", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
+                }
+            }
+        }
+        if (!online && lists.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { OfflineBanner("Нет интернета — показано только скачанное", inset = 0.dp) }
+        when {
+            !online && lists.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { OfflineEmpty(model, false, inset = 0.dp) }
+            lists.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Hint("Плейлистов нет или сервисы не подключены.") }
+            else -> itemsIndexed(lists) { _, p ->
+                GridPlaylist(p) { model.go(Route.PlaylistPage(p)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GridPlaylist(p: Playlist, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().bouncy().clip(RoundedCornerShape(if (Look.current.covers == "square") 6.dp else 20.dp)).clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth()) {
-            Cover(p.cover, Modifier.fillMaxWidth().aspectRatio(1f), shape)
+            Cover(p.cover, Modifier.fillMaxWidth().aspectRatio(1f), coverShape(26.dp))
             SourceTag(p.source, Modifier.align(Alignment.BottomEnd).padding(10.dp))
         }
         Text(p.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp))
@@ -398,7 +421,7 @@ fun PlaylistScreen(model: AppModel, playlist: Playlist) {
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box {
-                    Cover(playlist.cover ?: tracks?.firstOrNull()?.cover, Modifier.size(220.dp), PolarShape(12, 0.035f))
+                    Cover(playlist.cover ?: tracks?.firstOrNull()?.cover, Modifier.size(220.dp), coverShape(32.dp))
                     SourceTag(playlist.source, Modifier.align(Alignment.TopStart).padding(18.dp))
                 }
                 Text(playlist.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 18.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -454,7 +477,7 @@ fun OfflineEmpty(model: AppModel, hasDownloads: Boolean, inset: androidx.compose
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(64.dp).clip(PolarShape(9, 0.08f)).background(NyaoColors.S3), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(64.dp).clip(smallButtonShape()).background(NyaoColors.S3), contentAlignment = Alignment.Center) {
             Icon(NyaoIcons.Block, null, tint = NyaoColors.Muted, modifier = Modifier.size(28.dp))
         }
         Text("Нет интернета", style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -532,32 +555,34 @@ private fun OfflineButton(model: AppModel, playlist: Playlist, tracks: List<Trac
     }
 }
 
-/** Mono: градиентная карточка «Мне нравится» и рядом «Скачанное», под ними — кнопки «Слушать» и «Вперемешку» */
 @Composable
 private fun MonoLikedCards(model: AppModel, total: Int, shown: List<Track>) {
-    val off by org.nyao.music.playback.Offline.state.collectAsState()
+    val off by Offline.state.collectAsState()
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth().height(132.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                Modifier.weight(1.9f).fillMaxHeight().clip(RoundedCornerShape(26.dp))
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(NyaoColors.Lavender.copy(alpha = 0.55f), NyaoColors.Lavender)))
-                    .padding(16.dp),
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.weight(1.35f).fillMaxHeight().heightIn(min = 124.dp).clip(RoundedCornerShape(24.dp))
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(NyaoColors.S3, NyaoColors.S2)))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(Modifier.align(Alignment.TopEnd).offset(x = 40.dp, y = (-40).dp).size(130.dp).clip(PolarShape(9, 0.07f)).background(Color.White.copy(alpha = 0.16f)))
-                Icon(NyaoIcons.Favorite, null, tint = NyaoColors.OnLavender, modifier = Modifier.size(28.dp))
-                Column(Modifier.align(Alignment.BottomStart)) {
-                    Text("Мне нравится", style = MaterialTheme.typography.titleLarge, color = NyaoColors.OnLavender)
-                    Text("$total · все сервисы", style = MaterialTheme.typography.bodySmall, color = NyaoColors.OnLavender.copy(alpha = 0.8f))
+                Icon(NyaoIcons.Favorite, null, tint = NyaoColors.Lavender, modifier = Modifier.size(28.dp))
+                Column(Modifier.padding(top = 12.dp)) {
+                    Text("Мне нравится", style = MaterialTheme.typography.titleMedium)
+                    Text("$total · все сервисы", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
                 }
             }
-            Box(
-                Modifier.weight(1f).fillMaxHeight().bouncy().clip(RoundedCornerShape(26.dp)).background(NyaoColors.S3)
-                    .clickable { org.nyao.music.playback.Offline.asPlaylist()?.let { model.go(Route.PlaylistPage(it)) } ?: model.message("Пока ничего не скачано") }
-                    .padding(16.dp),
+            Column(
+                Modifier.weight(1f).fillMaxHeight().bouncy().clip(RoundedCornerShape(24.dp)).background(NyaoColors.S2)
+                    .clickable { Offline.asPlaylist()?.let { model.go(Route.PlaylistPage(it)) } ?: model.message("Пока ничего не скачано") }
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(NyaoIcons.Download, null, tint = NyaoColors.Muted, modifier = Modifier.size(26.dp))
-                Column(Modifier.align(Alignment.BottomStart)) {
-                    Text("Скачанное", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Icon(NyaoIcons.Download, null, tint = NyaoColors.Text, modifier = Modifier.size(26.dp))
+                Column(Modifier.padding(top = 12.dp)) {
+                    val title = MaterialTheme.typography.titleMedium
+                    BasicText("Скачанное", style = title.copy(color = NyaoColors.Text), maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = title.fontSize))
                     Text("${off.tracks.size}", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
                 }
             }
@@ -817,7 +842,7 @@ fun ArtistScreen(model: AppModel, r: Route.ArtistPage) {
                             items(p.albums.size) { i ->
                                 val al = p.albums[i]
                                 Column(Modifier.size(width = 150.dp, height = 200.dp).clip(RoundedCornerShape(20.dp)).clickable { model.go(Route.PlaylistPage(al)) }) {
-                                    Cover(al.cover, Modifier.size(150.dp), RoundedCornerShape(20.dp))
+                                    Cover(al.cover, Modifier.size(150.dp), coverShape(20.dp))
                                     Text(al.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp))
                                     if (al.subtitle.isNotBlank()) Text(al.subtitle, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
                                 }

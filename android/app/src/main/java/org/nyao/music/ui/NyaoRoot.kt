@@ -166,7 +166,8 @@ private fun isProfileArea(r: Route, s: org.nyao.music.data.Settings): Boolean {
 @Composable
 fun NyaoRoot() {
     val scope = rememberCoroutineScope()
-    val model = remember { AppModel(scope) }
+    val library = rememberLibraryState()
+    val model = remember { AppModel(scope, library) }
     val recapUser by Repo.cloud.user.collectAsState()
     LaunchedEffect(recapUser) {
         model.recapEnabled = false

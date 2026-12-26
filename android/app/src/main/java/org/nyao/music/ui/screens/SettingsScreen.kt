@@ -77,7 +77,7 @@ fun ProfileScreen(model: AppModel, part: String = "all") {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NyaoAvatar(size = 76, shape = org.nyao.music.ui.components.PolarShape(9, 0.06f))
+                NyaoAvatar(size = 76, shape = org.nyao.music.ui.theme.smallButtonShape())
                 Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(user?.name ?: "Аккаунт Nyao", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(
@@ -317,7 +317,7 @@ private fun ServiceCard(model: AppModel, source: String) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(Modifier.size(76.dp).clip(org.nyao.music.ui.components.PolarShape(9, 0.06f)).background(color), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(76.dp).clip(org.nyao.music.ui.theme.smallButtonShape()).background(color), contentAlignment = Alignment.Center) {
                     Text(org.nyao.music.ui.components.sourceShort(source), color = if (ya) Color.Black else Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleLarge)
                 }
                 Text(if (acc != null) "$name подключена" else "Войти в $name", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))

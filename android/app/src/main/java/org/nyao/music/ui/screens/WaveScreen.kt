@@ -8,6 +8,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
@@ -86,15 +90,7 @@ private val MOODS = listOf(
 val WaveBg: Color get() = if (org.nyao.music.ui.theme.Look.current.glass) Color.Transparent
     else androidx.compose.ui.graphics.lerp(NyaoColors.Bg, NyaoColors.Hero, 0.2f)
 
-/** Цвет фигуры: в Mono — оттенки серого и одна акцентная, в остальных темах — палитра акцента */
-private fun shapeTone(tone: Int): Color = if (org.nyao.music.ui.theme.Look.current.mono) {
-    when (tone) {
-        0 -> Color(0xFF2C2C30)
-        1 -> Color(0xFF4A4A50)
-        2 -> NyaoColors.Lavender
-        else -> Color(0xFF8A8A92)
-    }
-} else when (tone) {
+private fun shapeTone(tone: Int): Color = when (tone) {
     0 -> NyaoColors.Hero
     1 -> NyaoColors.Primary
     2 -> NyaoColors.Lavender
@@ -164,19 +160,23 @@ private fun EdgeShapes(modifier: Modifier = Modifier, shapes: List<EdgeShape> = 
     }
 }
 
-/** Фигуры справа в шапке главной темы Mono */
-private val MONO_SHAPES = listOf(
-    EdgeShape(false, -56, 24, 210, 210, PolarShape(9, 0.07f), 0),
-    EdgeShape(false, 150, 18, 72, 72, PolarShape(5, 0.14f, 0.2f), 1),
-    EdgeShape(false, 118, 150, 112, 112, PolarShape(4, 0.2f, 0.4f), 2),
-    EdgeShape(false, 8, 214, 92, 92, PolarShape(6, 0.11f), 3),
-    EdgeShape(false, 176, 272, 88, 34, RoundedCornerShape(50), 1, -18f),
-)
+/** Subtle record grooves behind the Mono home title. */
+@Composable
+internal fun MonoGrooves(modifier: Modifier) {
+    val accent = NyaoColors.Lavender
+    Canvas(modifier.clipToBounds()) {
+        val center = Offset(size.width * 0.94f, size.height * 0.44f)
+        val radius = minOf(size.width * 0.53f, size.height * 0.45f)
+        drawCircle(Color.White.copy(alpha = 0.025f), radius, center)
+        repeat(9) { i ->
+            drawCircle(Color.White.copy(alpha = 0.11f - i * 0.009f), radius * (0.36f + i * 0.08f),
+                center, style = Stroke(1.dp.toPx()))
+        }
+        drawCircle(accent, radius * 0.21f, center)
+        drawCircle(NyaoColors.Bg, 5.dp.toPx(), center)
+    }
+}
 
-/**
- * Шапка главной в теме Mono: огромное «Моя волна», фигуры Material 3 справа (вместо чужого зигзага),
- * капсула с настройкой волны и крупная кнопка запуска.
- */
 @Composable
 fun MonoWaveHero(model: AppModel, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
     val settings by Repo.prefs.settings.collectAsState()
@@ -186,7 +186,7 @@ fun MonoWaveHero(model: AppModel, modifier: Modifier = Modifier, trailing: @Comp
     val active = mode == Repo.Mode.WAVE && current != null && playing
     val bg = NyaoColors.Bg
     Box(modifier.fillMaxWidth().height(440.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2B2B2E), Color(0xFF161618), bg)))) {
-        EdgeShapes(Modifier.fillMaxSize(), MONO_SHAPES, fadeTo = bg)
+        MonoGrooves(Modifier.fillMaxSize())
         Text(
             "Моя\nволна",
             style = MaterialTheme.typography.displayLarge.copy(fontSize = 66.sp, lineHeight = 62.sp),
@@ -234,7 +234,8 @@ fun WaveScreen(model: AppModel) {
         }
         // Фигуры по краям (как на ПК), два «печенья»-подложки и большая кнопка
         Box(Modifier.fillMaxWidth().height(330.dp), contentAlignment = Alignment.Center) {
-            EdgeShapes(Modifier.fillMaxSize())
+            val mono = org.nyao.music.ui.theme.Look.current.mono
+            if (!mono) EdgeShapes(Modifier.fillMaxSize())
             // Подложки медленно вращаются навстречу друг другу, кнопка «дышит», пока играет волна
             val inf = rememberInfiniteTransition(label = "waveBg")
             val spin by inf.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(40000, easing = LinearEasing)), label = "spin")
@@ -242,11 +243,10 @@ fun WaveScreen(model: AppModel) {
             val k = if (active) 1f else 0f
             val b = if (active) breath else 1f
             // Mono: кнопка белая, как в шапке главной
-            val mono = org.nyao.music.ui.theme.Look.current.mono
             val btnBg = if (mono) Color.White else NyaoColors.Lavender
             val btnFg = if (mono) Color.Black else NyaoColors.OnLavender
-            Box(Modifier.size(264.dp).graphicsLayer { scaleX = b; scaleY = b }.clip(PolarShape(12, 0.045f, spin / 12f * k)).background(NyaoColors.Tonal))
-            Box(Modifier.size(226.dp).clip(PolarShape(12, 0.03f, (Math.PI / 12).toFloat() - spin / 12f * k)).background(androidx.compose.ui.graphics.lerp(NyaoColors.Tonal, NyaoColors.Hero, 0.45f)))
+            Box(Modifier.size(264.dp).graphicsLayer { scaleX = b; scaleY = b }.clip(if (mono) CircleShape else PolarShape(12, 0.045f, spin / 12f * k)).background(NyaoColors.Tonal))
+            Box(Modifier.size(226.dp).clip(if (mono) CircleShape else PolarShape(12, 0.03f, (Math.PI / 12).toFloat() - spin / 12f * k)).background(androidx.compose.ui.graphics.lerp(NyaoColors.Tonal, NyaoColors.Hero, 0.45f)))
             Box(
                 Modifier.size(180.dp).bouncy().clip(org.nyao.music.ui.theme.playButtonShape(active)).background(btnBg).clickable { model.waveButton() },
                 contentAlignment = Alignment.Center,
@@ -296,6 +296,7 @@ fun WaveSettings(onChanged: () -> Unit, modifier: Modifier = Modifier, showMood:
             Row(Modifier.fillMaxWidth()) {
                 MOODS.forEach { m ->
                     val on = settings.mood == m.key
+                    val shape = if (org.nyao.music.ui.theme.Look.current.mono) CircleShape else m.shape
                     Column(
                         Modifier.weight(1f).bouncy().clip(RoundedCornerShape(16.dp)).clickable {
                             Repo.prefs.setMood(if (on) null else m.key)
@@ -305,8 +306,8 @@ fun WaveSettings(onChanged: () -> Unit, modifier: Modifier = Modifier, showMood:
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         // Обводка: внешняя фигура — цвет настроения (или белая у выбранного), внутренняя — заливка
-                        Box(Modifier.size(64.dp).clip(m.shape).background(if (on) Color.White else m.color), contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(57.dp).clip(m.shape).background(if (on) m.color else NyaoColors.Tonal))
+                        Box(Modifier.size(64.dp).clip(shape).background(if (on) Color.White else m.color), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(57.dp).clip(shape).background(if (on) m.color else NyaoColors.Tonal))
                         }
                         Text(m.title, style = MaterialTheme.typography.labelMedium, color = if (on) Color.White else NyaoColors.Muted, maxLines = 1)
                     }

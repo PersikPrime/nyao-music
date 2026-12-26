@@ -137,7 +137,7 @@ fun PlayerHome(model: AppModel, name: String?) {
 
     val mono = org.nyao.music.ui.theme.Look.current.mono
     LazyColumn(Modifier.fillMaxSize(), contentPadding = BottomInset) {
-        // Mono: вместо приветствия — огромная «Моя волна» с фигурами
+        // Mono: вместо приветствия — крупная «Моя волна» с кольцами
         if (mono) item { MonoWaveHero(model, Modifier.padding(bottom = 6.dp), trailing = { HomeSearchButton(model) }) }
         if (!mono) item {
             Row(
@@ -371,8 +371,7 @@ private fun ThemePreview(theme: String, modifier: Modifier) {
     Box(modifier.clip(RoundedCornerShape(20.dp)).background(bg)) {
         when (theme) {
             "mono" -> {
-                Box(Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = 10.dp).size(56.dp).clip(org.nyao.music.ui.components.PolarShape(9, 0.07f)).background(Color(0xFF3A3A3E)))
-                Box(Modifier.align(Alignment.TopEnd).offset(x = (-14).dp, y = 52.dp).size(26.dp).clip(org.nyao.music.ui.components.PolarShape(4, 0.2f, 0.4f)).background(acc.a))
+                MonoGrooves(Modifier.fillMaxSize())
                 Text("Моя\nволна", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Black, fontSize = 15.sp, lineHeight = 14.sp, modifier = Modifier.padding(8.dp))
                 Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, top = 30.dp).size(22.dp).clip(CircleShape).background(Color.White))
             }
@@ -571,7 +570,7 @@ fun MixBuilderDialog(model: AppModel) {
                 rows.forEach { (t, n) ->
                     Row(Modifier.fillMaxWidth().clickable { off = if (t.id in off) off - t.id else off + t.id }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(t.id !in off, { off = if (t.id in off) off - t.id else off + t.id }, colors = CheckboxDefaults.colors(checkedColor = NyaoColors.Lavender, checkmarkColor = NyaoColors.OnLavender))
-                        Cover(t.cover, Modifier.size(40.dp), RoundedCornerShape(12.dp))
+                        Cover(t.cover, Modifier.size(40.dp), org.nyao.music.ui.theme.coverShape(12.dp))
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                             Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(t.artist, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
