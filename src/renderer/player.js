@@ -1,5 +1,6 @@
 // Плеер: очередь, режимы «волна» и «список», перемотка, Media Session (медиаклавиши Windows).
 const api = window.nyao;
+import { startHls } from './sc-hls.js';
 import { ahead, options } from './playback-options.js';
 import { PlaybackPerformance } from './playback-performance.js';
 import { spMode } from './sp-mode.js';
@@ -46,7 +47,7 @@ export class Player extends EventTarget {
     audio.addEventListener('loadedmetadata', () => this.performance.media('metadata'));
     audio.addEventListener('canplay', () => this.performance.media('buffer'));
     audio.addEventListener('pause', () => {
-      if (audio.paused && !audio.error) {
+      if (audio.paused && !audio.error && !this.hls?.attaching) {
         this.wantPlayback = false;
         this.cancelRecovery();
         this.performance.cancel();
@@ -81,7 +82,13 @@ export class Player extends EventTarget {
       this.next(false);
     });
     audio.addEventListener('playing', () => {
-      if (!audio.paused && audio.currentSrc === audio.src) this.performance.media('playing');
+      if (!audio.paused && audio.currentSrc === audio.src) {
+        if (this.hls) {
+          this.hls.played();
+          this.performance.network(this.performance.seq, { format: 'hls-js', cache: this.hls.cache });
+        }
+        this.performance.media('playing');
+      }
       this.prepareNext();
       this.errors = 0;
       this.emit('state');
@@ -291,6 +298,7 @@ export class Player extends EventTarget {
     if (!t) return;
     const pos = this.audio.currentTime;
     const play = !this.audio.paused;
+    this.stopHls();
     this.audio.src = streamSrc(t);
     if (pos > 1) {
       const once = () => {
@@ -302,30 +310,41 @@ export class Player extends EventTarget {
     if (play) this.audio.play().catch(() => {});
   }
 
+  queuePlan() {
+    if ((!this.playing && !this.hls?.attaching) || this.live || this.repeat === 'one') return [];
+    const next = this.queue.slice(this.index + 1, this.index + 4);
+    return ahead(next, navigator.connection, this.options.smart);
+  }
+
   hint(tracks) {
     if (!this.options.smart || navigator.onLine === false) return;
     const ids = ahead(tracks, navigator.connection, true);
-    if (ids.length) api.plan?.(ids).catch(() => {});
+    // A hover or library preview can only use spare slots in the current plan.
+    if (ids.length) api.plan?.([...new Set([...this.queuePlan(), ...ids])].slice(0, 3)).catch(() => {});
     if (this.options.fast && tracks[0]?.source === 'sp' && !spMode.fallback) api.spotify?.prewarm(true).catch(() => {});
   }
 
   prepareNext() {
     clearTimeout(this.prepareTimer);
     const next = this.queue[this.index + 1];
-    if (!this.playing || this.live || this.repeat === 'one' || !next || next.available === false) {
+    if ((!this.playing && !this.hls?.attaching) || this.live || this.repeat === 'one' || !next || next.available === false) {
       api.plan?.([]).catch(() => {});
       return;
     }
     // Coalesce drag/reorder events. SpotifySync supplies consecutive Spotify tracks itself.
     this.prepareTimer = setTimeout(() => {
       if (!this.playing || this.queue[this.index + 1] !== next) return;
-      const following = this.queue.slice(this.index + 1, this.index + 4);
-      const ids = ahead(following, navigator.connection, this.options.smart);
+      const ids = this.queuePlan();
       api.plan?.(ids).catch(() => {});
       if (next.source === 'sp') {
         if (!spMode.fallback && this.current?.source !== 'sp') api.spotify?.prewarm(this.options.fast).catch(() => {});
       } else if (next.source !== 'sc' || !api.plan) api.prepare(next.id).catch(() => {});
     }, 180);
+  }
+
+  stopHls() {
+    this.hls?.stop();
+    this.hls = null;
   }
 
   load() {
@@ -346,8 +365,22 @@ export class Player extends EventTarget {
       if (this.options.streaming) url.searchParams.set('seg', '1');
       if (this.options.adaptive) url.searchParams.set('adaptive', '1');
     }
-    this.audio.src = url.href;
-    this.audio.play().catch(() => {});
+    this.stopHls();
+    const ordinary = (pos = 0) => {
+      if (this.current !== t) return;
+      this.hls = null;
+      this.audio.src = url.href;
+      if (pos > 0) {
+        this.restorePosition = () => { if (this.current === t) this.seek(pos); };
+        this.audio.addEventListener('loadedmetadata', this.restorePosition, { once: true });
+      }
+      if (this.wantPlayback) this.audio.play().catch(() => {});
+    };
+    if (t.source === 'sc' && this.options.hlsJs && api.vod) {
+      this.audio.removeAttribute('src');
+      this.audio.load();
+      this.hls = startHls(this.audio, api.vod, t, ordinary);
+    } else ordinary();
     this.startedAt = Date.now();
     if (this.live) {
       this.updateSession();
@@ -471,6 +504,7 @@ export class Player extends EventTarget {
     this.repeat = ['off', 'all', 'one'].includes(s.repeat) ? s.repeat : 'off';
     this.original = this.mode === 'list' ? s.tracks.slice() : undefined;
     const t = this.current;
+    this.stopHls();
     this.audio.src = streamSrc(t);
     const pos = Number(s.position) || 0;
     if (pos > 2) {
@@ -547,6 +581,13 @@ export class Player extends EventTarget {
   }
 
   toggle() {
+    if (this.hls?.attaching) {
+      this.wantPlayback = false;
+      this.performance.cancel();
+      this.hls.fail();
+      this.emit('state');
+      return;
+    }
     if (!this.current) return;
     if (this.retry) { this.wantPlayback = false; this.cancelRecovery(); this.audio.pause(); this.emit('state'); return; }
     // эфир после паузы — с живого края, а не с места остановки
@@ -565,6 +606,7 @@ export class Player extends EventTarget {
     const order = this.mode === 'wave' ? ['off', 'one'] : ['off', 'all', 'one'];
     const i = order.indexOf(this.repeat);
     this.repeat = order[(i + 1) % order.length];
+    this.prepareNext();
     this.emit('state');
     return this.repeat;
   }
@@ -631,6 +673,7 @@ export class Player extends EventTarget {
   }
 
   onError() {
+    if (this.hls) { this.hls.fail(); return; }
     this.performance.finish('error');
     const t = this.current;
     if (!t || !this.audio.src) return;

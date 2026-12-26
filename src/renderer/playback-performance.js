@@ -5,7 +5,7 @@ const stages = ['request', 'metadata', 'buffer', 'command'];
 const historyKey = 'nyao.performance.158';
 function safeMetrics(data) {
   const clean = {};
-  if (['progressive', 'hls-buffer', 'hls-segments'].includes(data?.format)) clean.format = data.format;
+  if (['progressive', 'hls-js', 'hls-buffer', 'hls-segments'].includes(data?.format)) clean.format = data.format;
   if (['hit', 'miss', 'pending'].includes(data?.cache)) clean.cache = data.cache;
   for (const k of ['dns', 'tcp', 'resolve', 'playlist', 'headers', 'firstChunk', 'kbps', 'api']) {
     if (Number.isSafeInteger(data?.[k]) && data[k] >= 0) clean[k] = data[k];

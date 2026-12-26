@@ -251,7 +251,7 @@ class PlaybackService : MediaSessionService() {
                     runCatching { org.nyao.music.spotify.Spotify.engine.awaitReady() }
                 }
             }
-            for (item in items) {
+            for (item in items.distinctBy { it.mediaId }) {
                 if (!isActive || !player.isPlaying || network?.isActiveNetworkMetered != false) break
                 if (!item.mediaId.startsWith("sc:")) continue
                 val id = item.mediaId.substringAfter(':')
@@ -261,6 +261,15 @@ class PlaybackService : MediaSessionService() {
     }
 
     private val listener = object : Player.Listener {
+        // Edits can change the next item without a media transition. Coalesce
+        // timeline, shuffle and repeat changes through the same preparation job.
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED)) {
+                if (player.isPlaying) prepareNext() else preparation?.cancel()
+            }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 PlaybackPerformance.playing(player.currentMediaItem?.mediaId)

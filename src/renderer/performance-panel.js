@@ -2,7 +2,7 @@ import { experiments } from './playback-options.js';
 
 const names = { sp: 'Spotify', sc: 'SoundCloud', ya: 'Яндекс Музыка', yt: 'YouTube Music', vk: 'VK' };
 const origins = { auto: 'авто', input: 'нажатие', load: 'загрузка' };
-const formats = { progressive: 'Progressive', 'hls-buffer': 'HLS · целиком', 'hls-segments': 'HLS · сегменты' };
+const formats = { 'hls-js': 'HLS · hls.js', progressive: 'Progressive', 'hls-buffer': 'HLS · целиком', 'hls-segments': 'HLS · сегменты' };
 const caches = { hit: 'ссылка в кэше', pending: 'запрос уже шёл', miss: 'новая ссылка' };
 const parts = { dns: 'DNS', tcp: 'TCP', resolve: 'До ссылки', playlist: 'До плейлиста',
   headers: 'До заголовков', firstChunk: 'До данных', api: 'Ответ API' };

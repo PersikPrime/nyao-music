@@ -188,6 +188,12 @@ contextBridge.exposeInMainWorld('nyao', {
     retune: (ids) => call('wave:retune', ids),
     stats: () => call('wave:stats')
   },
+  vod: {
+    module: () => call('vod:module'),
+    open: (key, id) => call('vod:open', key, id),
+    segment: (key, index) => call('vod:segment', key, index),
+    close: key => call('vod:close', key)
+  },
   plan: ids => call('stream:plan', ids),
   onStreamTiming: fn => on('stream:timing', fn),
   onPlaybackWake: fn => on('playback:wake', fn),

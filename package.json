@@ -1,7 +1,7 @@
 {
   "name": "nyao-music",
   "productName": "Nyao Music",
-  "version": "0.11.158",
+  "version": "0.11.159",
   "description": "Единый плеер для Яндекс Музыки и YouTube Music с общей «Моей волной»",
   "author": "Takko",
   "license": "UNLICENSED",
@@ -19,6 +19,7 @@
     "build:native": "node scripts/build-native.mjs"
   },
   "dependencies": {
+    "hls.js": "1.6.13",
     "youtubei.js": "^18.1.0"
   },
   "devDependencies": {

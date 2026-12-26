@@ -1,4 +1,5 @@
 import { failureKind } from './playback-policy.js';
+import { ScVod } from './sc-vod.js';
 import { segmentIndex, segmentResponse } from './sc-segments.js';
 import { firstChunk, streamTiming } from './stream-timing.js';
 import crypto from 'node:crypto';
@@ -172,6 +173,7 @@ export class StreamService {
     this.fetchers = { ya: fetchBySource.ya || fetch, yt: fetchBySource.yt || fetch, sc: fetchBySource.sc || fetch, vk: fetchBySource.vk || fetch };
     this.planned = new Map();
     this.scEpoch = 0;
+    this.vod = new ScVod(this);
     this.hls = new Map(); // trackId → Promise<Buffer>, последние несколько треков SoundCloud
     this.cache = new Map();
     this.pending = new Map();
@@ -235,6 +237,7 @@ export class StreamService {
   }
 
   resetSoundCloud() {
+    this.vod.close();
     this.scEpoch++;
     this.plan([]);
     for (const map of [this.hls, this.cache, this.pending, this.errors]) {
