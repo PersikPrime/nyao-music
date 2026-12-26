@@ -1,6 +1,10 @@
 package org.nyao.music.ui.screens
 
 import android.os.Build
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +55,10 @@ import org.nyao.music.ui.theme.NyaoColors
 @Composable
 fun DevSettings() {
     val ctx = LocalContext.current
+    val flags = remember(ctx) { ctx.getSharedPreferences("playback-experiments", android.content.Context.MODE_PRIVATE) }
+    var smart by remember { mutableStateOf(flags.getBoolean("smart", true)) }
+    var fast by remember { mutableStateOf(flags.getBoolean("fast", true)) }
+    var graph by remember { mutableStateOf(flags.getBoolean("graph", true)) }
     val scope = rememberCoroutineScope()
     val clip = LocalClipboardManager.current
     val current by PlayerConnection.current.collectAsState()
@@ -111,6 +119,26 @@ fun DevSettings() {
                 style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
             if (report.isEmpty()) Text("Выбери трек Spotify или SoundCloud.")
             else {
+                if (graph) {
+                    val accent = MaterialTheme.colorScheme.primary
+                    val warn = MaterialTheme.colorScheme.error
+                    for ((source, history) in samples.groupBy { it.source }) {
+                        val points = history.takeLast(30)
+                        val limit = if (source == "sp") 850L else 1000L
+                        val max = maxOf(limit, points.maxOf { it.ms }).toFloat()
+                        Text(if (source == "sp") "Spotify" else "SoundCloud", style = MaterialTheme.typography.labelLarge)
+                        Canvas(Modifier.fillMaxWidth().height(42.dp)) {
+                            val width = size.width / 30f
+                            points.forEachIndexed { index, sample ->
+                                val bar = maxOf(1f, size.height * sample.ms.toFloat() / max)
+                                drawRect(if (!sample.ok || (sample.warm && sample.ms > limit)) warn else accent,
+                                    Offset(index * width, size.height - bar), Size(width * .78f, bar))
+                            }
+                            val y = size.height * (1f - limit.toFloat() / max)
+                            drawLine(accent.copy(alpha = .6f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                        }
+                    }
+                }
                 Text(report, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Text)
                 Buttons("Скопировать" to { clip.setText(AnnotatedString("P50 / P95 / максимум, мс\n$report")) },
                     "Очистить" to { perf.clear() })
@@ -250,7 +278,20 @@ fun DevSettings() {
         }
 
         Group("Флаги") {
-            Text("Экспериментальных флагов пока нет — новые фичи сначала будут появляться здесь.", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
+            Buttons(
+                "Smart Preloading · ${if (smart) "вкл" else "выкл"}" to {
+                    smart = !smart
+                    flags.edit().putBoolean("smart", smart).apply()
+                },
+                "Spotify Fast Start · ${if (fast) "вкл" else "выкл"}" to {
+                    fast = !fast
+                    flags.edit().putBoolean("fast", fast).apply()
+                },
+                "Графики · ${if (graph) "вкл" else "выкл"}" to {
+                    graph = !graph
+                    flags.edit().putBoolean("graph", graph).apply()
+                }
+            )
         }
     }
 }

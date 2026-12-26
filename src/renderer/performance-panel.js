@@ -1,0 +1,61 @@
+import { experiments } from './playback-options.js';
+
+const names = { sp: 'Spotify', sc: 'SoundCloud', ya: 'Яндекс Музыка', yt: 'YouTube Music', vk: 'VK' };
+const origins = { auto: 'авто', input: 'нажатие', load: 'загрузка' };
+const formats = { progressive: 'Progressive', 'hls-buffer': 'HLS · целиком', 'hls-segments': 'HLS · сегменты' };
+const caches = { hit: 'ссылка в кэше', pending: 'запрос уже шёл', miss: 'новая ссылка' };
+const parts = { dns: 'DNS', tcp: 'TCP', resolve: 'До ссылки', playlist: 'До плейлиста',
+  headers: 'До заголовков', firstChunk: 'До данных', api: 'Ответ API' };
+
+export function playbackFlags(opts) {
+  return Object.entries(experiments).map(([key, [title, hint]]) =>
+    `<div class="pref-row"><span><b>${title}</b><span class="hint">${hint}</span></span>
+    <button class="switch ${opts[key] ? 'on' : ''}" role="switch" aria-checked="${!!opts[key]}" aria-label="${title}"
+    data-action="dev-playback-option" data-v="${key}"><span></span></button></div>`).join('');
+}
+
+function timeline(rows, limit) {
+  const last = rows.slice(-30);
+  const ceiling = Math.max(1, limit || 0, ...last.map(r => r.ms));
+  const bars = last.map(r => {
+    const failed = ['error', 'timeout'].includes(r.result);
+    const label = failed ? 'Ошибка' : r.ms + ' мс';
+    const color = failed ? 'bad' : limit && r.ms > limit ? 'over' : '';
+    return `<i class="${color}" title="${label}" style="height:${Math.max(6, Math.round(100 * r.ms / ceiling))}%"></i>`;
+  });
+  return `<div class="perf-bars" role="img" aria-label="Последние запуски, мс: ${last.map(r => r.ms).join(', ')}">
+    ${bars.join('')}${limit ? `<span style="bottom:${100 * limit / ceiling}%"></span>` : ''}</div>`;
+}
+
+export function performancePanel(stats, esc) {
+  const { samples, summary } = stats.report();
+  if (!samples.length) return '<div class="hint">Включи трек, чтобы увидеть время запуска.</div>';
+  const last = samples.at(-1);
+  const net = last.network || {};
+  const data = [formats[net.format], caches[net.cache]];
+  for (const [k, label] of Object.entries(parts)) {
+    if (net[k] != null) data.push(label + ' ' + net[k] + ' мс');
+  }
+  if (net.kbps) data.push('Первый сегмент · ' + (net.kbps / 1000).toFixed(2) + ' Мбит/с');
+  const [name, stages] = stats.lines()[0];
+  const cards = summary.map(g => {
+    const rows = samples.filter(r => r.source === g.source && r.warm === g.warm && r.origin === g.origin);
+    const cache = rows.filter(r => r.network?.cache);
+    const hits = cache.filter(r => r.network.cache === 'hit').length;
+    const rates = rows.map(r => r.network?.kbps).filter(Boolean);
+    const detail = [];
+    if (cache.length) detail.push('Ссылка из кэша ' + hits + '/' + cache.length);
+    if (rates.length) detail.push('Средняя скорость сегмента ' + (rates.reduce((a,b) => a+b, 0) / rates.length / 1000).toFixed(2) + ' Мбит/с');
+    const met = g.within == null ? '' : `<b class="${g.over ? 'warn' : 'pass'}">${g.within}% ≤ ${g.limit} мс</b>`;
+    return `<section class="perf-tile">
+      <div class="perf-head"><strong>${names[g.source]}</strong>${met}</div>
+      <div class="hint">${g.warm ? 'Тёплый' : 'Холодный'} · ${origins[g.origin]} · запусков ${g.count} · ошибок ${g.failures}</div>
+      ${timeline(rows, g.limit)}
+      <div class="perf-numbers">${[['P50', g.p50], ['P95', g.p95], ['Макс.', g.max]].map(([label, value]) =>
+        `<div><span>${label}</span><b>${value ?? '—'}</b></div>`).join('')}</div>
+      ${detail.length ? `<div class="hint">${detail.join(' · ')}</div>` : ''}
+    </section>`;
+  });
+  return `<div class="perf-latest"><b>${esc(name)}</b> · ${esc(stages)}<div class="hint">${esc(data.filter(Boolean).join(' · '))}</div></div>
+    <div class="perf-grid">${cards.join('')}</div>`;
+}

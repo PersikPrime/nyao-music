@@ -34,6 +34,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -208,7 +209,13 @@ class PlaybackService : MediaSessionService() {
     /** nyao://… → настоящая ссылка сервиса + нужный User-Agent */
     private fun resolve(spec: DataSpec): DataSpec {
         if (spec.uri.scheme != "nyao") return spec
+        val start = android.os.SystemClock.elapsedRealtime()
         val r = Repo.resolve(spec.uri)
+        if (spec.uri.host == org.nyao.music.data.SOURCE_SC) {
+            val id = spec.uri.pathSegments.firstOrNull()
+            val took = android.os.SystemClock.elapsedRealtime() - start
+            scope.launch { PlaybackPerformance.network("sc:$id", start, took) }
+        }
         val headers = HashMap(spec.httpRequestHeaders)
         r.userAgent?.let { headers["User-Agent"] = it }
         return spec.buildUpon().setUri(Uri.parse(r.url)).setHttpRequestHeaders(headers).build()
@@ -224,24 +231,31 @@ class PlaybackService : MediaSessionService() {
             Futures.immediateFuture(mediaItems.map { Repo.mediaItemById(it.mediaId) ?: it }.toMutableList())
     }
 
-    private var preparation: kotlinx.coroutines.Job? = null
+    private val playbackFlags by lazy { getSharedPreferences("playback-experiments", MODE_PRIVATE) }
+    private var recovery: Job? = null
+    private var preparation: Job? = null
     private fun prepareNext() {
         preparation?.cancel()
         preparation = scope.launch {
             delay(300)
             val index = player.nextMediaItemIndex
             if (!player.isPlaying || index !in 0 until player.mediaItemCount || player.repeatMode == Player.REPEAT_MODE_ONE) return@launch
-            val item = player.getMediaItemAt(index)
-            when (item.mediaId.substringBefore(':')) {
-                org.nyao.music.data.SOURCE_SC -> {
-                    val network = getSystemService(android.net.ConnectivityManager::class.java)
-                    if (network?.isActiveNetworkMetered != false) return@launch
-                    val id = item.mediaId.substringAfter(':')
-                    kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { Repo.sc.prepareHls(id) } }
-                }
-                org.nyao.music.data.SOURCE_SP -> if (Repo.spotifyPlayable()) {
+            val smart = playbackFlags.getBoolean("smart", true)
+            val fast = playbackFlags.getBoolean("fast", true)
+            val count = if (smart && !player.shuffleModeEnabled) 3 else 1
+            val network = getSystemService(android.net.ConnectivityManager::class.java)
+            val items = (index until minOf(player.mediaItemCount, index + count)).map { player.getMediaItemAt(it) }
+            if (items.any { it.mediaId.startsWith("sp:") } && Repo.spotifyPlayable()) {
+                launch {
+                    if (fast) runCatching { org.nyao.music.spotify.Spotify.auth.accessToken() }
                     runCatching { org.nyao.music.spotify.Spotify.engine.awaitReady() }
                 }
+            }
+            for (item in items) {
+                if (!isActive || !player.isPlaying || network?.isActiveNetworkMetered != false) break
+                if (!item.mediaId.startsWith("sc:")) continue
+                val id = item.mediaId.substringAfter(':')
+                withContext(Dispatchers.IO) { runCatching { Repo.sc.prepareHls(id) } }
             }
         }
     }
@@ -256,10 +270,16 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (!playWhenReady) PlaybackPerformance.cancel()
+            if (!playWhenReady) {
+                preparation?.cancel()
+                recovery?.cancel()
+                PlaybackPerformance.cancel()
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            recovery?.cancel()
+            preparation?.cancel()
             PlaybackPerformance.transition(mediaItem?.mediaId,
                 mediaItem?.localConfiguration?.uri?.host != org.nyao.music.data.SOURCE_SPX)
             if (player.isPlaying) prepareNext()
@@ -612,6 +632,21 @@ class PlaybackService : MediaSessionService() {
             player.prepare()
             player.seekTo(pos)
             player.play()
+            return
+        }
+        if (code == 0 && player.playWhenReady && !org.nyao.music.data.Net.isOnline &&
+            retries < 3 && !item.mediaId.startsWith("sp:")) {
+            retries++
+            val pos = player.currentPosition
+            recovery?.cancel()
+            recovery = scope.launch {
+                org.nyao.music.data.Net.online.first { it }
+                delay(400)
+                if (player.currentMediaItem == item && player.playWhenReady && player.playerError != null) {
+                    player.seekTo(pos)
+                    player.prepare()
+                }
+            }
             return
         }
         errorsInRow++

@@ -78,12 +78,12 @@ export class SpotifySync {
       }
     }, 500);
     // плеер Spotify запускаем заранее — первый трек не ждёт загрузки SDK
-    this.prewarm();
+    this.prewarm(false);
   }
 
-  prewarm() {
+  prewarm(fast = this.player.options?.fast) {
     if (!this.api?.prewarm || this.warming) return;
-    this.warming = this.api.prewarm().catch(() => {}).finally(() => { this.warming = null; });
+    this.warming = this.api.prewarm(fast).catch(() => {}).finally(() => { this.warming = null; });
   }
 
   get audio() {
@@ -224,7 +224,14 @@ export class SpotifySync {
     const uris = this.spList.map((x) => `spotify:track:${x}`);
     const token = ++this.starting;
     this.lastCommand = Date.now();
-    this.api.play(uris, this.startPos).then(() => {
+    const seq = this.player.performance?.seq;
+    this.api.play(uris, this.startPos).then(result => {
+      this.player.performance?.network(seq, { api: result?.apiMs });
+      if (this.player.options?.fast && token === this.starting && !this.confirmed && !spMode.native && !spMode.go) {
+        setTimeout(() => {
+          if (token === this.starting && !this.confirmed && !this.audio.paused && this.loaded === id) this.probeStartup(id, true);
+        }, 240);
+      }
       // пока шёл запрос, трек успели пропустить — Spotify не должен заиграть поверх
       if (token !== this.starting || this.loaded !== id) {
         // A stale play completion must not pause a newer Spotify request.
@@ -298,18 +305,21 @@ export class SpotifySync {
     }
   }
 
-  probeStartup(id) {
+  probeStartup(id, early = false) {
     const token = this.starting;
     if (this.startProbe?.token === token) return;
     this.startProbe = { token };
     Promise.resolve().then(() => this.api.snapshot?.(true)).then(result => {
       if (token !== this.starting || this.confirmed || this.loaded !== id || this.audio.paused) return;
       const snap = result?.verified && result.snapshot;
-      if (this.isTrack(snap, id) && !snap.paused && snap.at >= this.pendingSince) {
+      if (this.isTrack(snap, id) && !snap.paused && !snap.loading && snap.at >= this.pendingSince && snap.position > 0) {
         this.snap = snap;
         this.tick();
       }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      // An inconclusive fast check must not suppress the normal delayed recovery probe.
+      if (early && this.startProbe?.token === token) this.startProbe = null;
+    });
   }
 
   checkDisruption(id) {

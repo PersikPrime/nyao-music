@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, protocol, net, shell, session, nativeImage, Tray, Menu, globalShortcut, clipboard, dialog, safeStorage } from 'electron';
+import { powerMonitor, app, BrowserWindow, ipcMain, protocol, net, shell, session, nativeImage, Tray, Menu, globalShortcut, clipboard, dialog, safeStorage } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -1309,13 +1309,32 @@ function registerIpc() {
     wave.invalidateLikes(); return spStatus();
   });
   handle('dev:librespotDebug', async () => { await requireNativeDeveloper(); return spExperiment.nativeEngine.debugText(); });
-  handle('spotify:prewarm', async () => {
+  let lastConnect = -Infinity;
+  function warmSpotifyApi() {
+    if (spExperiment.active || spExperiment.goActive || performance.now() - lastConnect < 15000) return;
+    lastConnect = performance.now();
+    session.defaultSession.preconnect?.({ url: 'https://api.spotify.com/', numSockets: 1 });
+    spExperiment.standardApi.accessToken().catch(() => {});
+  }
+  handle('spotify:prewarm', async fast => {
     if (!spOn()) return false;
+    if (fast) warmSpotifyApi();
     await spEngine.awaitReady(60_000);
     return true;
   });
-  handle('spotify:play', (uris, positionMs) => spEngine.playUris(uris, positionMs));
-  handle('spotify:pause', () => spEngine.pause());
+  let activePlay;
+  handle('spotify:play', async (uris, positionMs) => {
+    activePlay?.abort();
+    const owner = activePlay = new AbortController();
+    const playback = { signal: owner.signal };
+    try {
+      await spEngine.playUris(uris, positionMs, playback);
+      return { apiMs: playback.apiMs };
+    } finally {
+      if (activePlay === owner) activePlay = null;
+    }
+  });
+  handle('spotify:pause', () => { activePlay?.abort(); return spEngine.pause(); });
   handle('spotify:resume', () => spEngine.resume());
   handle('spotify:seek', (ms) => spEngine.seek(ms));
   handle('spotify:next', () => spEngine.nextTrack());
@@ -1390,6 +1409,7 @@ function registerIpc() {
       if (await scOAuth.available()) {
         try {
           const account = await scOAuth.login();
+          streams.resetSoundCloud();
           sc.setToken(null);
           secrets.set('scToken', null);
           return account;
@@ -1404,6 +1424,7 @@ function registerIpc() {
       const token = await loginSoundCloud(win);
       scOAuth.clear();
       secrets.set('scToken', token);
+      streams.resetSoundCloud();
       sc.setToken(token);
       return sc.getAccount();
     }
@@ -1423,6 +1444,7 @@ function registerIpc() {
     if (service === 'sc') {
       scOAuth.clear();
       secrets.set('scToken', v);
+      streams.resetSoundCloud();
       sc.setToken(v);
       return sc.getAccount();
     }
@@ -1443,6 +1465,7 @@ function registerIpc() {
     } else if (service === 'sc') {
       scOAuth.clear();
       secrets.set('scToken', null);
+      streams.resetSoundCloud();
       sc.setToken(null);
       await logoutSoundCloud();
     } else {
@@ -1589,6 +1612,7 @@ function registerIpc() {
   handle('catalog:artist', (ref) => catalog.artist(ref));
   handle('catalog:album', (ref) => catalog.album(ref));
   handle('catalog:artistTracks', (refs) => catalog.artistTracks(refs));
+  handle('stream:plan', ids => streams.plan(Array.isArray(ids) ? ids : []));
   handle('stream:prepare', (trackId) => streams.prepare(trackId));
   handle('stream:loudness', (trackId) => streams.loudness(trackId));
   handle('stream:error', (trackId) => streams.lastError(trackId));
@@ -1776,7 +1800,11 @@ app.whenReady().then(() => {
       if (!sub) return new Response('Не нашёл этот трек в других сервисах — без Premium Spotify сам не играет', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
       req = new Request(`nyao://stream/${encodeURIComponent(sub.id)}`, { headers: request.headers });
     }
-    const res = await streams.handle(req);
+    const seq = Number(u.searchParams.get('seq'));
+    const res = await streams.handle(req, sid.startsWith('sc:') ? {
+      streaming: u.searchParams.get('seg') === '1', adaptive: u.searchParams.get('adaptive') === '1',
+      report: Number.isSafeInteger(seq) && seq > 0 ? metrics => send('stream:timing', { seq, metrics }) : null
+    } : {});
     // эквалайзер (Web Audio) читает звук только с разрешением CORS
     try {
       res.headers.set('access-control-allow-origin', '*');
@@ -1786,6 +1814,7 @@ app.whenReady().then(() => {
     return res;
   });
   registerIpc();
+  powerMonitor.on('resume', () => send('playback:wake', true));
   configureRpc();
   configureControl();
   createWindow();

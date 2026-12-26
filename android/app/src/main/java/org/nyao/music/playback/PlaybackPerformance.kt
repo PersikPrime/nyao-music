@@ -10,8 +10,8 @@ import org.nyao.music.spotify.SpotifyEngine
 
 /** Main thread only. Store IDs only for matching an in-flight command. */
 object PlaybackPerformance {
-    private data class Attempt(val id: String, val start: Long, val warm: Boolean, var ready: Long? = null)
-    data class Sample(val source: String, val warm: Boolean, val readyMs: Long?, val ms: Long, val ok: Boolean)
+    private data class Attempt(val id: String, val start: Long, val warm: Boolean, var ready: Long? = null, var network: Long? = null)
+    data class Sample(val source: String, val warm: Boolean, val readyMs: Long?, val ms: Long, val ok: Boolean, val networkMs: Long? = null)
     private var pending: Attempt? = null
     private var scStarted = false
     private val history = MutableStateFlow<List<Sample>>(emptyList())
@@ -31,6 +31,11 @@ object PlaybackPerformance {
 
     fun transition(id: String?, direct: Boolean) {
         if (id != pending?.id || !direct) cancel()
+    }
+
+    fun network(id: String, start: Long, elapsed: Long) {
+        val p = pending ?: return
+        if (id == p.id && start >= p.start && p.network == null) p.network = elapsed
     }
 
     fun ready(id: String?) {
@@ -55,12 +60,14 @@ object PlaybackPerformance {
         if (id != p.id) return
         cancel()
         val ms = SystemClock.elapsedRealtime() - p.start
-        val row = Sample(p.id.substringBefore(':'), p.warm, p.ready, ms, ok && ms <= 45_000)
+        val row = Sample(p.id.substringBefore(':'), p.warm, p.ready, ms, ok && ms <= 45_000, p.network)
         history.value = (history.value + row).takeLast(200)
     }
 
     fun report(rows: List<Sample>): String = buildString {
         rows.lastOrNull()?.let {
+            val stage = if (it.source == SOURCE_SP) "API Spotify" else "Ссылка HLS"
+            if (it.networkMs != null) appendLine("$stage · ${it.networkMs} мс")
             appendLine("Последний · ${it.source} · готовность ${it.readyMs ?: "—"} · ${if (it.ok) "старт" else "ошибка"} ${it.ms} мс")
         }
         for ((key, group) in rows.groupBy { it.source to it.warm }) {
@@ -71,7 +78,11 @@ object PlaybackPerformance {
             append(if (source == SOURCE_SP) "Spotify" else "SoundCloud")
             appendLine(if (warm) " · тёплый" else " · холодный")
             appendLine("${percentile(50)} / ${percentile(95)} / ${percentile(100)} мс · запусков ${times.size} · ошибок ${group.size - times.size}")
-            if (warm) appendLine("Дольше $limit мс · ${times.count { it > limit }}")
+            if (warm) {
+                val over = times.count { it > limit }
+                val rate = if (times.isEmpty()) "—" else "${100 * (times.size - over) / times.size}% в пределах цели"
+                appendLine("Дольше $limit мс · $over · $rate")
+            }
         }
     }.trim()
 }

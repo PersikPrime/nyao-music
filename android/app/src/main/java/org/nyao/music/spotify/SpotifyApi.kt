@@ -171,10 +171,12 @@ class SpotifyApi(private val auth: SpotifyAuth) {
     ): String = withContext(Dispatchers.IO) {
         if (regionBlocked) throw SpotifyException(REGION_MSG, 451)
         var attempt = 0
+        var refresh = false
         while (true) {
             attempt++
             val url = "$BASE/$path".toHttpUrl().newBuilder().apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
-            val token = auth.accessToken(force = attempt == 2)
+            val token = auth.accessToken(force = refresh)
+            refresh = false
             val rb = if (method == "GET") null else (body?.toString() ?: "").toRequestBody(JSON)
             val req = Request.Builder().url(url).header("Authorization", "Bearer $token").method(method, rb).build()
             // отменяемый запрос: если поиск перестал ждать Spotify, соединение закрывается сразу
@@ -183,9 +185,9 @@ class SpotifyApi(private val auth: SpotifyAuth) {
             when {
                 code in 200..299 -> return@withContext text
                 // токен истёк раньше срока — один раз берём новый
-                code == 401 && attempt == 1 -> continue
+                code == 401 && attempt == 1 -> { refresh = true; continue }
                 // слишком часто — ждём, сколько просит Spotify (но не дольше 5 секунд)
-                code == 429 && attempt <= 2 -> { kotlinx.coroutines.delay(((retry ?: 1) * 1000).coerceAtMost(5000)); continue }
+                code == 429 && attempt <= 2 && (retry ?: 1L) in 0L..5L -> { kotlinx.coroutines.delay((retry ?: 1L) * 1000); continue }
                 else -> {
                     val msg = runCatching { JSONObject(text).obj("error")?.str("message") }.getOrNull() ?: text.take(160)
                     note("$method /$path → $code $msg")

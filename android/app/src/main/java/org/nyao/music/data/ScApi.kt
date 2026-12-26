@@ -57,11 +57,13 @@ class ScApi(private val prefs: Prefs) {
 
     private val clientLock = Mutex()
     private data class Prepared(val id: String, val url: String, val expires: Long)
-    @Volatile private var prepared: Prepared? = null
+    private val prepared = object : LinkedHashMap<String, Prepared>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Prepared>?): Boolean = size > 3
+    }
     private val locks = Array(16) { Mutex() }
 
     fun reset() {
-        prepared = null
+        synchronized(prepared) { prepared.clear() }
         raw.clear()
         account = null
     }
@@ -240,7 +242,7 @@ class ScApi(private val prefs: Prefs) {
 
     /** Забыть сохранённый трек: при следующем запросе возьмём свежий (с новым track_authorization) */
     fun forget(srcId: String) {
-        if (prepared?.id == srcId) prepared = null
+        synchronized(prepared) { prepared.remove(srcId) }
         raw.remove(srcId)
     }
 
@@ -259,15 +261,16 @@ class ScApi(private val prefs: Prefs) {
 
     private suspend fun resolveHls(srcId: String, ahead: Boolean): String =
         locks[srcId.hashCode() and 15].withLock {
-            val cached = prepared
+            val cached = synchronized(prepared) { if (ahead) prepared[srcId] else prepared.remove(srcId) }
             if (cached != null && cached.id == srcId && cached.expires > android.os.SystemClock.elapsedRealtime()) {
-                if (!ahead) prepared = null
                 return@withLock cached.url
             }
             val token = prefs.scToken
             val url = loadHls(srcId, ahead)
             if (token != prefs.scToken) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
-            if (ahead) prepared = Prepared(srcId, url, android.os.SystemClock.elapsedRealtime() + 300_000L)
+            if (ahead) synchronized(prepared) {
+                if (token == prefs.scToken) prepared[srcId] = Prepared(srcId, url, android.os.SystemClock.elapsedRealtime() + 300_000L)
+            }
             url
         }
 

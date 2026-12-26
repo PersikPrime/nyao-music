@@ -214,9 +214,16 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
         starting = scope.launch {
             try {
                 lastCommand = SystemClock.elapsedRealtime()
-                engine.playUris(uris, startPos)
+                val device = engine.awaitReady()
+                if (loaded != id || !player.playWhenReady) {
+                    if (loaded == id) loaded = null
+                    return@launch
+                }
+                val sent = SystemClock.elapsedRealtime()
+                Spotify.api.playUris(device, uris, startPos)
+                PlaybackPerformance.network("$SOURCE_SP:$id", sent, SystemClock.elapsedRealtime() - sent)
                 // пока шёл запрос, трек успели пропустить — Spotify не должен заиграть поверх
-                if (loaded != id) runCatching { engine.pause() }
+                if (loaded == null || !player.playWhenReady) runCatching { engine.pause() }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

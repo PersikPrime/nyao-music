@@ -258,9 +258,10 @@ export class SpotifyEngine {
     } : null };
   }
 
-  async playUris(uris, positionMs = 0) {
+  async playUris(uris, positionMs = 0, playback) {
     const dev = await this.awaitReady();
-    await this.sp.playUris(dev, uris, positionMs);
+    playback?.signal.throwIfAborted();
+    await this.sp.playUris(dev, uris, positionMs, playback);
   }
 
   async ensureModes() {

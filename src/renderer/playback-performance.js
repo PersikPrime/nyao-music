@@ -2,16 +2,64 @@
 const targets = { sp: 850, sc: 1000 };
 const names = { sp: 'Spotify', sc: 'SoundCloud', ya: 'Яндекс', yt: 'YouTube', vk: 'VK' };
 const stages = ['request', 'metadata', 'buffer', 'command'];
+const historyKey = 'nyao.performance.158';
+function safeMetrics(data) {
+  const clean = {};
+  if (['progressive', 'hls-buffer', 'hls-segments'].includes(data?.format)) clean.format = data.format;
+  if (['hit', 'miss', 'pending'].includes(data?.cache)) clean.cache = data.cache;
+  for (const k of ['dns', 'tcp', 'resolve', 'playlist', 'headers', 'firstChunk', 'kbps', 'api']) {
+    if (Number.isSafeInteger(data?.[k]) && data[k] >= 0) clean[k] = data[k];
+  }
+  return clean;
+}
+
+function restore(row) {
+  if (!row || !Object.hasOwn(names, row.source) || typeof row.source !== 'string' ||
+      !['auto', 'input', 'load'].includes(row.origin) || !['sdk', 'playing', 'error', 'timeout'].includes(row.result) ||
+      !Number.isSafeInteger(row.ms) || row.ms < 0) return null;
+  const marks = {};
+  for (const k of stages) if (Number.isSafeInteger(row.stages?.[k])) marks[k] = row.stages[k];
+  return { source: row.source, warm: !!row.warm, origin: row.origin, result: row.result,
+    ms: row.ms, stages: marks, network: safeMetrics(row.network) };
+}
+
 export class PlaybackPerformance {
   constructor(clock = () => performance.now()) {
     this.now = clock;
+    this.seq = 0;
+    this.attempts = new Map();
     this.samples = [];
     this.warm = new Set();
     this.pending = null;
   }
 
+  history(enabled, storage) {
+    try { storage ??= globalThis.localStorage; } catch { return; }
+    this.storage = enabled ? storage : null;
+    try {
+      if (!enabled) { storage?.removeItem(historyKey); return; }
+      const saved = JSON.parse(storage?.getItem(historyKey) || '[]');
+      if (Array.isArray(saved) && !this.samples.length) this.samples = saved.slice(-200).map(restore).filter(Boolean);
+    } catch { /* Corrupt or unavailable storage cannot block playback. */ }
+    this.save();
+  }
+
+  save() {
+    try { this.storage?.setItem(historyKey, JSON.stringify(this.samples)); } catch {}
+  }
+
+  network(seq, data) {
+    const row = this.attempts.get(seq);
+    if (!row || row.network) return;
+    const valid = safeMetrics(data);
+    if (!Object.keys(valid).length) return;
+    row.network = valid;
+    if (this.samples.includes(row)) { this.save(); this.onChange?.(); }
+  }
+
   begin(track, { fallback, ready, auto, input } = {}) {
     this.cancel();
+    this.seq++;
     const source = track?.source;
     if (!Object.hasOwn(names, source) || (source === 'sp' && (fallback || auto))) return;
     const now = this.now();
@@ -21,6 +69,8 @@ export class PlaybackPerformance {
       id: track.srcId, since: fromInput ? input : now, wall: Date.now(),
       row: { source, warm, origin: auto ? 'auto' : fromInput ? 'input' : 'load', stages: {} }
     };
+    this.attempts.set(this.seq, this.pending.row);
+    if (this.attempts.size > 12) this.attempts.delete(this.attempts.keys().next().value);
     this.timer = setTimeout(() => this.finish('timeout'), 45000);
     this.timer.unref?.();
   }
@@ -57,14 +107,17 @@ export class PlaybackPerformance {
     const ok = result === 'playing' || result === 'sdk';
     if (ok) this.warm.add(p.row.source);
     const ms = Math.ceil(this.now() - p.since);
-    this.samples.push({ ...p.row, result: ok || result === 'timeout' ? result : 'error', ms });
+    this.samples.push(Object.assign(p.row, { result: ok || result === 'timeout' ? result : 'error', ms }));
     if (this.samples.length > 200) this.samples.shift();
+    this.save();
     this.onChange?.();
   }
 
   clear() {
     this.cancel();
     this.samples.length = 0;
+    this.attempts.clear();
+    this.save();
     this.onChange?.();
   }
 
@@ -82,7 +135,8 @@ export class PlaybackPerformance {
       times.sort((a, b) => a - b);
       const percentile = q => times[Math.ceil(q * times.length) - 1] ?? null;
       const limit = group.warm && group.origin !== 'auto' ? targets[group.source] : undefined;
-      return { ...group, count: times.length, p50: percentile(.5), p95: percentile(.95), max: percentile(1),
+      const within = limit && times.length ? Math.round(100 * times.filter(ms => ms <= limit).length / times.length) : undefined;
+      return { ...group, within, count: times.length, p50: percentile(.5), p95: percentile(.95), max: percentile(1),
         limit, over: limit ? times.filter(ms => ms > limit).length : undefined };
     });
     return { unit: 'ms', summary, samples: this.samples.slice() };

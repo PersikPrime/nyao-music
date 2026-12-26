@@ -185,20 +185,24 @@ export class SpotifyProvider {
 
   // ---------- Web API ----------
 
-  async request(method, path, query = {}, body = null) {
+  async request(method, path, query = {}, body = null, playback) {
     if (this.regionBlocked) throw new SpotifyError(REGION_MSG, 451);
     let refresh = false;
     for (let attempt = 1; attempt <= 3; attempt++) {
+      playback?.signal.throwIfAborted();
       const token = await this.accessToken(refresh);
+      playback?.signal.throwIfAborted();
       refresh = false;
       const url = `${BASE}/${path}${Object.keys(query).length ? '?' + new URLSearchParams(query) : ''}`;
+      const start = performance.now();
       const res = await this.fetch(url, {
         method,
         headers: { Authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : method === 'GET' ? undefined : '',
-        signal: AbortSignal.timeout(this.timeoutMs)
+        signal: playback ? AbortSignal.any([playback.signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs)
       });
       const text = await res.text();
+      if (playback) playback.apiMs = Math.round(performance.now() - start);
       if (res.ok) return text ? JSON.parse(text) : null;
       const kind = failureKind(res.status);
       if (kind === 'auth' && attempt === 1) { refresh = true; continue; }
@@ -309,8 +313,8 @@ export class SpotifyProvider {
 
   // ---------- Воспроизведение на устройстве Nyao ----------
 
-  playUris(deviceId, uris, positionMs = 0) {
-    return this.request('PUT', 'me/player/play', { device_id: deviceId }, { uris, position_ms: Math.max(0, Math.round(positionMs)) });
+  playUris(deviceId, uris, positionMs = 0, playback) {
+    return this.request('PUT', 'me/player/play', { device_id: deviceId }, { uris, position_ms: Math.max(0, Math.round(positionMs)) }, playback);
   }
   setShuffle(deviceId, on) {
     return this.request('PUT', 'me/player/shuffle', { state: String(!!on), device_id: deviceId });
