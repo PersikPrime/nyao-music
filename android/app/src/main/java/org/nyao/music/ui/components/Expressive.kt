@@ -127,7 +127,19 @@ fun groupShape(index: Int, count: Int, big: Dp = 24.dp, small: Dp = 6.dp): Shape
     else -> RoundedCornerShape(small)
 }
 
-/** Пучок линий «волны»: жёлтый (Яндекс) → лавандовый → красный (YouTube) */
+/** Общие оттенки линий карточки волны и аккаунта, включая системный акцент. */
+@Composable
+internal fun rememberWaveBrush(): Brush {
+    val accent = NyaoColors.Lavender
+    return androidx.compose.runtime.remember(accent) {
+        Brush.horizontalGradient(listOf(
+            accent.copy(alpha = 0.65f),
+            androidx.compose.ui.graphics.lerp(accent, Color.White, 0.35f),
+            accent,
+        ))
+    }
+}
+
 @Composable
 fun FlowLines(
     modifier: Modifier = Modifier,
@@ -136,15 +148,14 @@ fun FlowLines(
     amplitude: Float = 0.16f,
     spread: Float = 0.18f,
     center: Float = 0.6f,
-    middle: Color = NyaoColors.OnPrimary,
 ) {
     val t = rememberInfiniteTransition(label = "flow")
     val phase by t.animateFloat(0f, TAU, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "flowPhase")
+    val brush = rememberWaveBrush()
     val ph = if (animate) phase else 0f
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val brush = Brush.horizontalGradient(listOf(NyaoColors.Ya, middle, NyaoColors.Yt))
         for (i in 0 until lines) {
             val tt = i / (lines - 1f) - 0.5f
             val p = Path()

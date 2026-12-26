@@ -67,6 +67,7 @@ import org.nyao.music.data.formatTime
 import org.nyao.music.ui.AppModel
 import org.nyao.music.ui.components.Cover
 import org.nyao.music.ui.components.bouncy
+import org.nyao.music.ui.components.rememberWaveBrush
 import org.nyao.music.ui.theme.NyaoColors
 
 /** Аватар аккаунта Nyao: фото из Telegram или первая буква */
@@ -102,6 +103,7 @@ private fun ago(iso: String): String {
 
 @Composable
 private fun AccountHeader(name: String, username: String?, onProfile: () -> Unit) {
+    val waveBrush = rememberWaveBrush()
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(NyaoColors.Tonal)) {
         Canvas(Modifier.matchParentSize()) {
             val w = size.width / 900f
@@ -112,12 +114,7 @@ private fun AccountHeader(name: String, username: String?, onProfile: () -> Unit
                     cubicTo(420*w, (-70+5*i)*h, 540*w, (300-5*i)*h, 680*w, (90+1.6f*i)*h)
                     cubicTo(820*w, (-120+8.2f*i)*h, 850*w, (-75+5*i)*h, 990*w, (90+2*i)*h)
                 }
-                val color = when {
-                    i < 8 -> Color(0xFFFFD66C)
-                    i < 17 -> Color(0xFFD8B8FF)
-                    else -> Color(0xFFFA7988)
-                }
-                drawPath(path, color, alpha = if (i % 8 == 0) .5f else .15f, style = Stroke(1.dp.toPx()))
+                drawPath(path, waveBrush, alpha = if (i % 8 == 0) .5f else .15f, style = Stroke(1.dp.toPx()))
             }
             drawRect(Brush.horizontalGradient(listOf(NyaoColors.Tonal, NyaoColors.Tonal.copy(alpha = 0.2f))))
         }

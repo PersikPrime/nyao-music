@@ -246,7 +246,6 @@ fun WaveHero(model: AppModel, modifier: Modifier = Modifier) {
     ) {
         FlowLines(Modifier.fillMaxSize(), lines = 10, animate = active, amplitude = 0.15f, spread = 0.17f, center = 0.61f)
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Я + YOUTUBE MUSIC", style = MaterialTheme.typography.labelMedium, color = NyaoColors.Lavender)
             Text("Моя волна", style = MaterialTheme.typography.headlineMedium, color = NyaoColors.OnPrimary)
             if (waveOn) Text("${current?.title} · ${current?.artist}", style = MaterialTheme.typography.bodySmall, color = NyaoColors.OnPrimary.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(220.dp))
         }
