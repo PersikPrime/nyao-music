@@ -253,7 +253,7 @@ export class SpotifyEngine {
     if (generation !== this.generation) return { verified: false };
     const track = raw?.track_window?.current_track;
     return { verified: true, snapshot: track ? {
-      uri: track.uri, linked: track.linked_from?.uri, paused: !!raw.paused,
+      uri: track.uri, linked: track.linked_from?.uri, paused: !!raw.paused, loading: !!raw.loading,
       position: raw.position || 0, duration: raw.duration || 0, at: sampledAt,
     } : null };
   }
@@ -299,7 +299,7 @@ export class SpotifyEngine {
         this.setStatus({ state: 'not_ready', deviceId: p.device_id });
         break;
       case 'player_state_changed':
-        this.snapshot = p ? { uri: p.uri, linked: p.linked, paused: !!p.paused, position: p.position || 0, duration: p.duration || 0, at: Date.now() } : null;
+        this.snapshot = p ? { uri: p.uri, linked: p.linked, paused: !!p.paused, loading: !!p.loading, position: p.position || 0, duration: p.duration || 0, at: Date.now() } : null;
         this.onChange({ status: this.status, snapshot: this.snapshot });
         break;
       case 'autoplay_failed':

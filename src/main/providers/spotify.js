@@ -1,3 +1,4 @@
+import { failureKind, retryDelay } from '../playback-policy.js';
 import { safeDiagnostic } from '../diagnostics.js';
 // Spotify (официальный путь): вход OAuth PKCE со своим Client ID, Web API для поиска, библиотеки и
 // управления воспроизведением на устройстве Nyao (Web Playback SDK в скрытом окне, см. spotify-engine.js).
@@ -186,8 +187,10 @@ export class SpotifyProvider {
 
   async request(method, path, query = {}, body = null) {
     if (this.regionBlocked) throw new SpotifyError(REGION_MSG, 451);
+    let refresh = false;
     for (let attempt = 1; attempt <= 3; attempt++) {
-      const token = await this.accessToken(attempt === 2);
+      const token = await this.accessToken(refresh);
+      refresh = false;
       const url = `${BASE}/${path}${Object.keys(query).length ? '?' + new URLSearchParams(query) : ''}`;
       const res = await this.fetch(url, {
         method,
@@ -197,11 +200,14 @@ export class SpotifyProvider {
       });
       const text = await res.text();
       if (res.ok) return text ? JSON.parse(text) : null;
-      if (res.status === 401 && attempt === 1) continue;
-      if (res.status === 429 && attempt <= 2) {
-        const wait = Math.min(5, Number(res.headers.get('retry-after')) || 1);
-        await new Promise((r) => setTimeout(r, wait * 1000));
-        continue;
+      const kind = failureKind(res.status);
+      if (kind === 'auth' && attempt === 1) { refresh = true; continue; }
+      if (kind === 'rate-limit' && attempt <= 2) {
+        const wait = retryDelay(attempt - 1, res.headers.get('retry-after') || '1');
+        if (wait <= 5000) {
+          await new Promise((r) => setTimeout(r, wait));
+          continue;
+        }
       }
       let msg = text.slice(0, 160);
       try {

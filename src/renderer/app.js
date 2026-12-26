@@ -2120,6 +2120,14 @@ async function saveLyricsPrefs(patch) {
 const nativeVisible = () => !!(isDev() && state.spotify?.native?.permitted && state.spotify.native.flag);
 const isDev = () => !!(state.cloud.loggedIn && state.cloud.user && state.cloud.user.dev && api.dev);
 const devState = { info: null, probe: null, ping: null, offline: false, fps: false };
+function playbackStats() {
+  return player.performance.lines().map(([k, v]) => `<div class="dev-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('') ||
+    '<div class="hint">Выбери трек, чтобы начать замер.</div>';
+}
+player.performance.onChange = () => {
+  const panel = document.getElementById('playback-stats');
+  if (panel && isDev()) panel.innerHTML = playbackStats();
+};
 function devCardHtml() {
   const i = devState.info;
   const hot = i && i.hot;
@@ -2138,6 +2146,9 @@ function devCardHtml() {
       hot && hot.state.bad.length ? kv('Плохие версии', hot.state.bad.join(', ')) : '',
       `<div class="dev-btns">${btn('dev-open', 'Открыть папку данных', 'data-v="data"')}${hot && hot.state.bad.length ? btn('dev-hot-clear', 'Забыть плохие версии') : ''}${hot && hot.running != null ? btn('update-reset-hot', 'Вернуть код установщика') : ''}</div>`
     ].join('') : '<div class="hint">Загружаю…</div>'),
+    group('Performance', `<div class="hint">До старта по данным плеера или Spotify · P50 / P95 / максимум. Последние 200 попыток в памяти окна.</div>
+      <div id="playback-stats">${playbackStats()}</div>
+      <div class="dev-btns">${btn('dev-performance-copy', 'Скопировать JSON')}${btn('dev-performance-clear', 'Очистить')}</div>`),
     group('Тексты песен', `<div class="hint">${t ? `Текущий трек: ${esc(t.artist)} — ${esc(t.title)}` : 'Включи трек, чтобы проверить источники'}</div>
       ${Array.isArray(devState.probe) ? `<div class="dev-table">${devState.probe.map((r) => `<div class="dev-row"><b>${esc(LYRIC_PROVIDERS[r.id].name)}</b><span>${r.ms} мс</span><span class="${r.found ? 'ok' : 'bad'}">${r.found ? `${r.synced ? (r.words ? 'по словам' : 'с таймингами') : 'без таймингов'} · ${r.lines} стр.` : r.skipped ? 'пропущен' : 'не нашёл'}</span><span class="hint">${esc(r.skipped || r.error || (r.found ? r.source : r.diag) || '')}</span></div>`).join('')}</div>` : ''}
       <div class="dev-btns">${btn('dev-probe', devState.probe === 'busy' ? 'Проверяю…' : 'Прогнать все источники', t ? '' : 'disabled')}${btn('dev-lyrics-reload', 'Искать текст заново')}</div>`),
@@ -2505,6 +2516,7 @@ function syncSpMode() {
   spMode.fallback = !(s && s.loggedIn && !s.regionBlocked && a && !a.error && a.premium !== false);
   // Spotify снова может играть сам — значки «SP → Я» и пометки о копиях больше не нужны
   if (!spMode.fallback) spMode.subs.clear();
+  if (!spMode.fallback && (was || previousNative !== spMode.native || previousGo !== spMode.go)) spotifySync.prewarm();
   if ((was !== spMode.fallback || previousNative !== spMode.native || previousGo !== spMode.go) && player.current && player.current.source === 'sp') { spotifySync.resetBackend(); player.reload(); }
 }
 async function loadStatus() {
@@ -3842,6 +3854,15 @@ async function handleAction(el, e) {
       state.lyrics = { id: null };
       if (fullscreen.open) fullscreen.reloadLyrics();
       toast('Текст текущего трека будет найден заново');
+      break;
+    case 'dev-performance-copy':
+      if (isDev()) {
+        await navigator.clipboard.writeText(JSON.stringify(player.performance.report(), null, 2));
+        toast('Отчёт скопирован');
+      }
+      break;
+    case 'dev-performance-clear':
+      if (isDev()) player.performance.clear();
       break;
     case 'dev-break-stream':
       // поток «обрывается» — плеер должен сам восстановиться (переподключиться или взять копию)

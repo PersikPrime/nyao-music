@@ -391,6 +391,7 @@ object PlayerConnection {
     }
 
     fun playList(list: List<Track>, start: Int, label: String) {
+        PlaybackPerformance.begin(list.getOrNull(start)?.takeIf { it.available }?.id)
         val playable = list.filter { it.available }
         if (playable.isEmpty()) return
         Repo.forceContinue = false
@@ -525,7 +526,11 @@ object PlayerConnection {
 
     fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
 
-    fun next() = withController { it.seekToNextMediaItem() }
+    fun next() = withController { c ->
+        val i = c.nextMediaItemIndex
+        if (i in 0 until c.mediaItemCount) PlaybackPerformance.begin(c.getMediaItemAt(i).mediaId)
+        c.seekToNextMediaItem()
+    }
 
     fun prev() = withController { c ->
         if (c.currentPosition > 3000 || !c.hasPreviousMediaItem()) c.seekTo(0) else c.seekToPreviousMediaItem()
@@ -542,6 +547,7 @@ object PlayerConnection {
     }
 
     fun playAt(index: Int) = withController { c ->
+        if (index in 0 until c.mediaItemCount) PlaybackPerformance.begin(c.getMediaItemAt(index).mediaId)
         c.seekTo(index, 0L)
         c.play()
     }

@@ -1,5 +1,6 @@
 // Плеер: очередь, режимы «волна» и «список», перемотка, Media Session (медиаклавиши Windows).
 const api = window.nyao;
+import { PlaybackPerformance } from './playback-performance.js';
 import { spMode } from './sp-mode.js';
 import { fillCover } from './covers.js';
 
@@ -29,6 +30,13 @@ export class Player extends EventTarget {
   constructor(audio) {
     super();
     this.audio = audio;
+    this.performance = new PlaybackPerformance();
+    this.addEventListener('queue', () => this.prepareNext());
+    audio.addEventListener('loadedmetadata', () => this.performance.media('metadata'));
+    audio.addEventListener('canplay', () => this.performance.media('buffer'));
+    audio.addEventListener('pause', () => {
+      if (audio.paused) this.performance.cancel();
+    });
     this.queue = [];
     this.index = -1;
     this.mode = null; // 'wave' | 'list' | 'radio' (похожее) | 'live' (эфир станции)
@@ -58,6 +66,8 @@ export class Player extends EventTarget {
       this.next(false);
     });
     audio.addEventListener('playing', () => {
+      if (!audio.paused && audio.currentSrc === audio.src) this.performance.media('playing');
+      this.prepareNext();
       this.errors = 0;
       this.emit('state');
     });
@@ -260,6 +270,7 @@ export class Player extends EventTarget {
 
   /** Тот же трек заново с того же места (например, переключились на копию из другого сервиса) */
   reload() {
+    this.performance.cancel();
     const t = this.current;
     if (!t) return;
     const pos = this.audio.currentTime;
@@ -275,9 +286,26 @@ export class Player extends EventTarget {
     if (play) this.audio.play().catch(() => {});
   }
 
+  prepareNext() {
+    clearTimeout(this.prepareTimer);
+    const next = this.queue[this.index + 1];
+    if (!this.playing || this.live || this.repeat === 'one' || !next || next.available === false) return;
+    // Coalesce drag/reorder events. SpotifySync supplies consecutive Spotify tracks itself.
+    this.prepareTimer = setTimeout(() => {
+      if (!this.playing || this.queue[this.index + 1] !== next) return;
+      if (next.source === 'sp') {
+        if (!spMode.fallback && this.current?.source !== 'sp') api.spotify?.prewarm().catch(() => {});
+      } else api.prepare(next.id).catch(() => {});
+    }, 180);
+  }
+
   load() {
     const t = this.current;
     if (!t) return;
+    const input = window.event;
+    this.performance.begin(t, { fallback: spMode.fallback, ready: this.spotifyReady,
+      auto: this.lastAuto, input: input?.isTrusted && ['click', 'keydown', 'pointerup', 'dblclick'].includes(input.type) ? input.timeStamp : null });
+    this.performance.mark('request');
     // трек без обложки (VK) — шаблонный диск: его же покажут плеер, полноэкранный режим и шторка Windows
     fillCover(t);
     this.audio.src = streamSrc(t);
@@ -291,8 +319,6 @@ export class Player extends EventTarget {
     }
     if (this.mode === 'wave') api.wave.feedback('trackStarted', t, 0).catch(() => {});
     if (this.mode === 'radio') api.radio.feedback('trackStarted', t, 0).catch(() => {});
-    const nxt = this.queue[this.index + 1];
-    if (nxt) api.prepare(nxt.id).catch(() => {});
     this.updateSession();
     this.emit('track');
     this.emit('queue');
@@ -544,6 +570,7 @@ export class Player extends EventTarget {
   }
 
   onError() {
+    this.performance.finish('error');
     const t = this.current;
     if (!t || !this.audio.src) return;
     this.errors++;

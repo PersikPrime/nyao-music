@@ -52,7 +52,7 @@
         if (!s) { emit('player_state_changed', null); return; }
         var t = s.track_window && s.track_window.current_track;
         emit('player_state_changed', {
-          paused: s.paused, position: s.position, duration: s.duration,
+          paused: s.paused, loading: !!s.loading, position: s.position, duration: s.duration,
           uri: t ? t.uri : null, id: t ? t.id : null, linked: t && t.linked_from ? t.linked_from.uri : null
         });
       });

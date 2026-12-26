@@ -63,6 +63,7 @@ class SpotifyEngine(context: Context, private val auth: SpotifyAuth, private val
         val position: Long,
         val duration: Long,
         val at: Long,
+        val loading: Boolean = false,
     ) {
         fun positionAt(now: Long): Long {
             if (paused) return position
@@ -233,6 +234,7 @@ class SpotifyEngine(context: Context, private val auth: SpotifyAuth, private val
                 Snapshot(
                     uri = it.optString("uri").ifEmpty { null },
                     linked = it.optString("linked").ifEmpty { null },
+                    loading = it.optBoolean("loading", false),
                     paused = it.optBoolean("paused", true),
                     position = it.optLong("position"),
                     duration = it.optLong("duration"),

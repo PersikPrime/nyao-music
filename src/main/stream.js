@@ -1,3 +1,4 @@
+import { failureKind } from './playback-policy.js';
 import crypto from 'node:crypto';
 // Локальный прокси аудио: плеер в окне играет nyao://stream/<id>,
 // а здесь мы находим прямую ссылку нужного сервиса, кешируем её и отдаём байты с поддержкой Range.
@@ -192,7 +193,7 @@ export class StreamService {
   async resolve(trackId, force = false) {
     const cached = this.cache.get(trackId);
     if (!force && cached && cached.expires > Date.now()) return cached;
-    if (!force && this.pending.has(trackId)) return this.pending.get(trackId);
+    if (this.pending.has(trackId)) return this.pending.get(trackId);
     const [source, ...rest] = trackId.split(':');
     const srcId = rest.join(':');
     const provider = this.providers[source];
@@ -203,13 +204,16 @@ export class StreamService {
     const job = (source === 'yt' ? provider.streamUrl(srcId, (u, h) => this.check(u, h), log, { exclude }) : provider.streamUrl(srcId))
       .then((r) => {
         const entry = { source, client: r.client, url: r.url, headers: r.headers || {}, expires: Date.now() + (r.ttl || 30 * 60_000), mime: r.mime, hls: !!r.hls, loudnessDb: Number.isFinite(r.loudnessDb) ? r.loudnessDb : null };
+        this.cache.delete(trackId);
         this.cache.set(trackId, entry);
+        if (this.cache.size > 256) this.cache.delete(this.cache.keys().next().value);
         this.errors.delete(trackId);
         return entry;
       })
       .catch((e) => {
         console.error(`[stream] ${trackId}: ${e.message}`);
         this.errors.set(trackId, e.message);
+        if (this.errors.size > 128) this.errors.delete(this.errors.keys().next().value);
         throw e;
       })
       .finally(() => this.pending.delete(trackId));
@@ -219,7 +223,7 @@ export class StreamService {
 
   // Предзагрузка ссылки для следующего трека, ошибки молча игнорируем
   prepare(trackId) {
-    this.resolve(trackId).catch(() => {});
+    if (this.providers[trackId.split(':')[0]]) this.resolve(trackId).catch(() => {});
   }
 
   /** Громкость YouTube-трека относительно эталона (дБ), если сервис её сообщил */
@@ -271,7 +275,7 @@ export class StreamService {
         return new Response('network error', { status: 502 });
       }
       if (entry.source === 'yt') console.log(`[stream] ${trackId} ${headers.Range} → ${upstream.status}`);
-      if (upstream.status === 403 || upstream.status === 410) {
+      if (failureKind(upstream.status) === 'expired-or-denied') {
         console.warn(`[stream] ${trackId}: источник ответил ${upstream.status}, обновляю ссылку`);
         this.errors.set(trackId, `источник ответил HTTP ${upstream.status}`);
         this.cache.delete(trackId);

@@ -224,10 +224,45 @@ class PlaybackService : MediaSessionService() {
             Futures.immediateFuture(mediaItems.map { Repo.mediaItemById(it.mediaId) ?: it }.toMutableList())
     }
 
+    private var preparation: kotlinx.coroutines.Job? = null
+    private fun prepareNext() {
+        preparation?.cancel()
+        preparation = scope.launch {
+            delay(300)
+            val index = player.nextMediaItemIndex
+            if (!player.isPlaying || index !in 0 until player.mediaItemCount || player.repeatMode == Player.REPEAT_MODE_ONE) return@launch
+            val item = player.getMediaItemAt(index)
+            when (item.mediaId.substringBefore(':')) {
+                org.nyao.music.data.SOURCE_SC -> {
+                    val network = getSystemService(android.net.ConnectivityManager::class.java)
+                    if (network?.isActiveNetworkMetered != false) return@launch
+                    val id = item.mediaId.substringAfter(':')
+                    kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { Repo.sc.prepareHls(id) } }
+                }
+                org.nyao.music.data.SOURCE_SP -> if (Repo.spotifyPlayable()) {
+                    runCatching { org.nyao.music.spotify.Spotify.engine.awaitReady() }
+                }
+            }
+        }
+    }
+
     private val listener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) = updateWidget()
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) {
+                PlaybackPerformance.playing(player.currentMediaItem?.mediaId)
+                prepareNext()
+            }
+            updateWidget()
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady) PlaybackPerformance.cancel()
+        }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            PlaybackPerformance.transition(mediaItem?.mediaId,
+                mediaItem?.localConfiguration?.uri?.host != org.nyao.music.data.SOURCE_SPX)
+            if (player.isPlaying) prepareNext()
             applyNorm()
             updateWidget()
             resumeLong(mediaItem)
@@ -249,6 +284,7 @@ class PlaybackService : MediaSessionService() {
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY) {
+                PlaybackPerformance.ready(player.currentMediaItem?.mediaId)
                 errorsInRow = 0
                 applyNorm() // громкость YouTube известна только после получения ссылки
             }
@@ -258,7 +294,10 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        override fun onPlayerError(error: PlaybackException) = handleError(error)
+        override fun onPlayerError(error: PlaybackException) {
+            PlaybackPerformance.finish(player.currentMediaItem?.mediaId, false)
+            handleError(error)
+        }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             val s = Repo.prefs.settings.value
@@ -600,6 +639,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        PlaybackPerformance.cancel()
         Live.release("service")
         NyaoWidget.push(this, WidgetState())
         spotify?.release()

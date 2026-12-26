@@ -43,6 +43,7 @@ export class SpotifySync {
       if (this.loaded) this.api.volume(p.audio.muted ? 0 : p.audio.volume).catch(() => {});
     });
     this.api.onState((st) => {
+      if (st.status) p.spotifyReady = st.status.state === 'ready';
       if (st.switchedToSdk) {
         this.resetBackend();
         this.audio.pause();
@@ -52,7 +53,13 @@ export class SpotifySync {
       }
       if (st.status) this.status = st.status;
       if ('snapshot' in st) this.snap = st.snapshot;
+      if (st.snapshot && isSp(p.current) && !this.audio.paused && this.loaded === p.current.srcId) {
+        p.performance?.spotify(this.loaded, st.snapshot);
+        if (!this.confirmed && !st.snapshot.loading && !st.snapshot.paused &&
+            this.isTrack(st.snapshot, this.loaded) && st.snapshot.at >= this.pendingSince) this.tick();
+      }
       if (st.error && isSp(p.current)) {
+        p.performance?.finish('error');
         // нет Premium или плеер не запустился — дальше треки Spotify играют копиями из других сервисов
         if (st.error.kind === 'account' || st.error.kind === 'init') {
           this.toCopy(st.error.kind === 'account' ? 'Spotify без Premium — играю те же треки из других сервисов' : 'Плеер Spotify не запустился — играю те же треки из других сервисов');
@@ -71,7 +78,12 @@ export class SpotifySync {
       }
     }, 500);
     // плеер Spotify запускаем заранее — первый трек не ждёт загрузки SDK
-    this.api.prewarm().catch(() => {});
+    this.prewarm();
+  }
+
+  prewarm() {
+    if (!this.api?.prewarm || this.warming) return;
+    this.warming = this.api.prewarm().catch(() => {}).finally(() => { this.warming = null; });
   }
 
   get audio() {
@@ -173,6 +185,7 @@ export class SpotifySync {
       if (this.confirmed) this.command(() => this.api.resume());
       return;
     }
+    this.player.performance?.mark('command');
     const prev = this.loaded;
     const snap = this.snap;
     // Spotify сам уже перешёл на этот трек по общему списку
@@ -221,6 +234,7 @@ export class SpotifySync {
       else this.api.volume(this.audio.muted ? 0 : this.audio.volume).catch(() => {});
     }).catch((e) => {
       if (token !== this.starting || this.loaded !== id) return;
+      this.player.performance?.finish('error');
       this.loaded = null;
       this.msg(e.message || 'Spotify не включил трек');
       this.stopSp();
@@ -244,7 +258,8 @@ export class SpotifySync {
       return;
     }
     const matches = this.isTrack(snap, id);
-    if (matches && !snap.paused && (this.confirmed || snap.at >= this.pendingSince)) {
+    if (matches && !snap.loading && !snap.paused && (this.confirmed || snap.at >= this.pendingSince)) {
+      if (playing) this.player.performance?.spotify(id, snap);
       this.disruption = null;
       if (!this.confirmed) {
         this.confirmed = true;

@@ -103,6 +103,20 @@ fun DevSettings() {
             Kv("Память", "${(rt.totalMemory() - rt.freeMemory()) / 1048576} из ${rt.maxMemory() / 1048576} МБ")
         }
 
+        Group("Performance") {
+            val perf = org.nyao.music.playback.PlaybackPerformance
+            val samples by perf.samples.collectAsState()
+            val report = perf.report(samples)
+            Text("От выбора до старта по данным плеера или Spotify · P50 / P95 / максимум. До 200 попыток в памяти.",
+                style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
+            if (report.isEmpty()) Text("Выбери трек Spotify или SoundCloud.")
+            else {
+                Text(report, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Text)
+                Buttons("Скопировать" to { clip.setText(AnnotatedString("P50 / P95 / максимум, мс\n$report")) },
+                    "Очистить" to { perf.clear() })
+            }
+        }
+
         Group("Тексты песен") {
             val t = current
             Text(if (t != null) "Текущий трек: ${t.artist} — ${t.title}" else "Включи трек, чтобы проверить источники", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
