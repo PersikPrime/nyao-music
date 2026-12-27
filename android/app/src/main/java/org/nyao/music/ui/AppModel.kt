@@ -45,6 +45,28 @@ class AppModel(private val scope: CoroutineScope, val library: LibraryState) {
     val stack = mutableStateListOf<Route>(Route.Home)
     val route: Route get() = stack.last()
     var nowPlayingOpen by mutableStateOf(false)
+    var openingSc by mutableStateOf(false)
+        private set
+
+    fun connectSc(context: android.content.Context) {
+        if (openingSc) return
+        openingSc = true
+        scope.launch {
+            try {
+                val url = Repo.sc.oauth.begin()
+                androidx.browser.customtabs.CustomTabsIntent.Builder().build()
+                    .launchUrl(context, android.net.Uri.parse(url))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                message("Вход через браузер недоступен. Открываю встроенное окно.")
+                loginFor = org.nyao.music.data.SOURCE_SC
+            } finally {
+                openingSc = false
+            }
+        }
+    }
+
     var loginFor by mutableStateOf<String?>(null)
     /** Шторка Nyao Connect и перенос плейлиста */
     var connectOpen by mutableStateOf(false)

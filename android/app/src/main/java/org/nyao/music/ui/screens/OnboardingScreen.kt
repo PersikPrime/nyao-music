@@ -176,6 +176,7 @@ private fun Welcome() {
 
 @Composable
 private fun Accounts(model: AppModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val accounts by Repo.accounts.collectAsState()
     Title("Подключи сервисы", "Откроется обычная страница входа сервиса. Пароль в Nyao не попадает — сохраняется только токен.")
     Spacer(Modifier.height(20.dp))
@@ -201,7 +202,7 @@ private fun Accounts(model: AppModel) {
                     Icon(NyaoIcons.Check, "Подключено", tint = MaterialTheme.colorScheme.onPrimary)
                 }
             } else {
-                FilledTonalButton(onClick = { model.loginFor = svc }) { Text("Войти") }
+                FilledTonalButton(onClick = { if (svc == org.nyao.music.data.SOURCE_SC) model.connectSc(context) else model.loginFor = svc }) { Text("Войти") }
             }
         }
     }

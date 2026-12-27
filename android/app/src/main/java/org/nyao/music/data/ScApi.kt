@@ -44,7 +44,10 @@ class ScApi(private val prefs: Prefs) {
         }
     }
 
-    val loggedIn: Boolean get() = !prefs.scToken.isNullOrBlank()
+    internal val oauth = ScOAuth(prefs)
+    internal val connected = kotlinx.coroutines.flow.MutableStateFlow(false)
+    internal val sessionKey get() = oauth.account?.uid?.let { "uid:$it" } ?: prefs.scToken
+    val loggedIn: Boolean get() = !sessionKey.isNullOrBlank()
 
     /** Ссылка на проверку DataDome, если SoundCloud её попросил (окно показывает NyaoRoot) */
     val captcha = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
@@ -145,6 +148,7 @@ class ScApi(private val prefs: Prefs) {
     }
 
     suspend fun account(): Account {
+        oauth.account?.let { return it }
         val token = prefs.scToken
         account?.takeIf { it.first == token }?.let { return it.second }
         val me = obj("/me")
@@ -166,6 +170,7 @@ class ScApi(private val prefs: Prefs) {
     }
 
     suspend fun likedTracks(limit: Int = 5000): List<Track> {
+        oauth.account?.uid?.let { return oauth.pages(it, "/me/likes/tracks", limit).mapNotNull { t -> mapTrack(t) } }
         val out = ArrayList<JSONObject>()
         val dates = HashMap<String, Long>()
         var res = obj("/users/${uid()}/track_likes", mapOf("limit" to "200"))
@@ -183,8 +188,10 @@ class ScApi(private val prefs: Prefs) {
         return remember(out.take(limit)).map { it.copy(likedAt = dates[it.srcId] ?: 0L) }
     }
 
-    suspend fun playlists(): List<Playlist> =
-        obj("/users/${uid()}/playlists", mapOf("limit" to "50")).arr("collection").objects().map { p ->
+    suspend fun playlists(): List<Playlist> {
+        val lists = oauth.account?.uid?.let { oauth.pages(it, "/me/playlists", 500) }
+            ?: obj("/users/${uid()}/playlists", mapOf("limit" to "50")).arr("collection").objects()
+        return lists.map { p ->
             Playlist(
                 id = "sc:${p.opt("id")}",
                 source = SOURCE_SC,
@@ -194,7 +201,13 @@ class ScApi(private val prefs: Prefs) {
             )
         }
 
+    }
+
     suspend fun playlistTracks(id: String): List<Track> {
+        oauth.account?.uid?.let {
+            val key = id.removePrefix("sc:").toLong()
+            return oauth.pages(it, "/playlists/soundcloud%3Aplaylists%3A$key/tracks", 5000).mapNotNull { t -> mapTrack(t) }
+        }
         val p = obj("/playlists/${id.removePrefix("sc:")}")
         return remember(fullTracks(p.arr("tracks").objects()))
     }
@@ -203,11 +216,15 @@ class ScApi(private val prefs: Prefs) {
 
     suspend fun related(srcId: String): List<Track> = remember(obj("/tracks/$srcId/related", mapOf("limit" to "30")).arr("collection").objects())
 
-    suspend fun like(srcId: String, on: Boolean, interactive: Boolean = false, expectedToken: String? = prefs.scToken) {
+    suspend fun like(srcId: String, on: Boolean, interactive: Boolean = false, expectedToken: String? = sessionKey) {
         val token = expectedToken
-        if (token != prefs.scToken) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
+        if (token != sessionKey) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
+        oauth.account?.uid?.let {
+            if (token != "uid:$it") throw ApiException("Сменился аккаунт SoundCloud")
+            return oauth.like(it, srcId, on)
+        }
         val me = uid()
-        if (token != prefs.scToken) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
+        if (token != sessionKey) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
         request(if (on) "PUT" else "DELETE", "/users/$me/track_likes/$srcId", interactive = interactive, expectedToken = token)
     }
 
@@ -269,14 +286,14 @@ class ScApi(private val prefs: Prefs) {
                 if (ahead) prepared[srcId] else prepared.remove(srcId)
             }
             if (cached != null) return@withLock Link(cached.url, now - cached.created)
-            val token = prefs.scToken
+            val token = sessionKey
             val url = loadHls(srcId, ahead)
-            if (token != prefs.scToken) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
+            if (token != sessionKey) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
             if (ahead) {
                 val created = android.os.SystemClock.elapsedRealtime()
                 val ttl = StreamPolicy.lifetimeMs(url, System.currentTimeMillis())
                 if (ttl > 0) synchronized(prepared) {
-                    if (token == prefs.scToken) prepared[srcId] = Prepared(url, created, created + ttl)
+                    if (token == sessionKey) prepared[srcId] = Prepared(url, created, created + ttl)
                 }
             }
             Link(url)

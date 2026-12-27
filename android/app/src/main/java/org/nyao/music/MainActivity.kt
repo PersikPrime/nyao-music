@@ -66,6 +66,24 @@ class MainActivity : ComponentActivity() {
             val msgs = intent.getParcelableArrayExtra(android.nfc.NfcAdapter.EXTRA_NDEF_MESSAGES)
             uri = msgs?.filterIsInstance<android.nfc.NdefMessage>()?.flatMap { it.records.toList() }?.firstNotNullOfOrNull { runCatching { it.toUri() }.getOrNull() }
         }
+        val scUri = uri
+        if (scUri?.scheme == "nyao" && scUri.encodedAuthority == "soundcloud" && scUri.encodedPath == "/callback") {
+            intent.data = null
+            val state = scUri.getQueryParameter("state") ?: return
+            val code = scUri.getQueryParameter("code")?.takeIf { scUri.getQueryParameter("error") == null }
+            lifecycleScope.launch {
+                try {
+                    Repo.sc.oauth.finish(state, code)
+                    Repo.sc.reset()
+                    Repo.sc.connected.value = true
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    org.nyao.music.playback.PlaybackEvents.emit(if (code == null) "Вход в SoundCloud отменён" else "Не удалось подключить SoundCloud. Повтори вход или открой встроенное окно.")
+                }
+            }
+            return
+        }
         // ответ входа в Spotify
         if (org.nyao.music.spotify.Spotify.auth.isRedirect(uri)) {
             val u = uri!!

@@ -360,7 +360,7 @@ object Repo {
     }
 
     suspend fun setScToken(token: String?) {
-        prefs.scToken = token?.trim()?.takeIf { it.isNotEmpty() }
+        sc.oauth.clear(token?.trim()?.takeIf { it.isNotEmpty() })
         sc.reset()
         refreshAccounts()
     }
@@ -643,7 +643,7 @@ object Repo {
     private val scLikes by lazy {
         PendingLikes(
             read = { prefs.scPendingLikes }, write = { prefs.scPendingLikes = it },
-            account = { prefs.scToken?.let {
+            account = { sc.oauth.account?.uid?.let { "uid:$it" } ?: prefs.scToken?.let {
                 val key = java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).hex()
                 val identity = prefs.scIdentity?.split('|')
                 if (identity?.getOrNull(0) == key) "uid:${identity?.getOrNull(1)}" else key
@@ -674,7 +674,7 @@ object Repo {
     /** Досылает отложенные лайки SoundCloud */
     suspend fun flushScLikes(interactive: Boolean = false): PendingLikes.Result {
         if (!sc.loggedIn) return PendingLikes.Result(0, 0)
-        val token = prefs.scToken
+        val token = sc.sessionKey
         val result = scLikes.flush { item -> sc.like(item.id, item.on, interactive, expectedToken = token) }
         if (result.sent > 0) org.nyao.music.playback.PlaybackEvents.emit("SoundCloud: отправлено изменений — ${result.sent}")
         return result

@@ -168,6 +168,15 @@ fun NyaoRoot() {
     val scope = rememberCoroutineScope()
     val library = rememberLibraryState()
     val model = remember { AppModel(scope, library) }
+    val scConnected by Repo.sc.connected.collectAsState()
+    LaunchedEffect(scConnected) {
+        if (scConnected) {
+            Repo.sc.connected.value = false
+            if (model.loginFor == org.nyao.music.data.SOURCE_SC) model.loginFor = null
+            model.accountsChanged()
+            model.message("SoundCloud подключён")
+        }
+    }
     val recapUser by Repo.cloud.user.collectAsState()
     LaunchedEffect(recapUser) {
         model.recapEnabled = false

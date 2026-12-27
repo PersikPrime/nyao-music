@@ -179,9 +179,15 @@ class Prefs(context: Context) {
         get() = sp.getString("ytCookie", null)
         set(v) = sp.edit().apply { if (v == null) remove("ytCookie") else putString("ytCookie", v) }.apply()
 
-    var scToken: String?
-        get() = sp.getString("scToken", null)
-        set(v) = sp.edit().apply { if (v == null) remove("scToken") else putString("scToken", v) }.apply()
+    val scToken: String? get() = sp.getString("scToken", null)
+    internal val scOAuth: String? get() = sp.getString("scOAuth", null)
+    internal var scPending: String?
+        get() = sp.getString("scOAuthPending", null)
+        set(value) = sp.edit().putString("scOAuthPending", value).apply()
+    internal fun replaceSc(oauth: String?, legacy: String?) {
+        sp.edit().putString("scOAuth", oauth).putString("scToken", legacy).apply()
+    }
+
 
     /** VK: id вошедшего пользователя и адрес сайта (vk.com или vk.ru). Сама сессия — cookie WebView */
     /** До какого момента «недавно прослушанное» Spotify уже перенесено в итоги Nyao */
