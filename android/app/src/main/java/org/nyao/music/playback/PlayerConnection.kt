@@ -391,11 +391,21 @@ object PlayerConnection {
     }
 
     fun playList(list: List<Track>, start: Int, label: String) {
-        PlaybackPerformance.manual.begin(list.getOrNull(start)?.takeIf { it.available }?.id)
+        PlaybackPerformance.manual.begin(list.getOrNull(start)?.takeIf { it.available }?.id, current.value?.source)
         val playable = list.filter { it.available }
         if (playable.isEmpty()) return
         Repo.forceContinue = false
         val startIndex = playable.indexOf(list.getOrNull(start)).coerceAtLeast(0)
+        // Keep the existing timeline and buffered data on a tap in the same list.
+        val existing = controller
+        if (existing != null && Repo.mode.value == Repo.Mode.LIST && Repo.queueLabel.value == label &&
+            existing.playbackState == Player.STATE_READY && existing.currentMediaItemIndex != startIndex &&
+            existing.mediaItemCount == playable.size && playable == queue.value &&
+            playable.indices.all { existing.getMediaItemAt(it).mediaId == playable[it].id }) {
+            existing.seekTo(startIndex, 0L)
+            existing.play()
+            return
+        }
         Repo.mode.value = Repo.Mode.LIST
         Repo.queueLabel.value = label
         withController { c ->
@@ -528,7 +538,7 @@ object PlayerConnection {
 
     fun next() = withController { c ->
         val i = c.nextMediaItemIndex
-        if (i in 0 until c.mediaItemCount) PlaybackPerformance.manual.begin(c.getMediaItemAt(i).mediaId)
+        if (i in 0 until c.mediaItemCount) PlaybackPerformance.manual.begin(c.getMediaItemAt(i).mediaId, current.value?.source)
         c.seekToNextMediaItem()
     }
 
@@ -547,7 +557,7 @@ object PlayerConnection {
     }
 
     fun playAt(index: Int) = withController { c ->
-        if (index in 0 until c.mediaItemCount) PlaybackPerformance.manual.begin(c.getMediaItemAt(index).mediaId)
+        if (index in 0 until c.mediaItemCount) PlaybackPerformance.manual.begin(c.getMediaItemAt(index).mediaId, current.value?.source)
         c.seekTo(index, 0L)
         c.play()
     }

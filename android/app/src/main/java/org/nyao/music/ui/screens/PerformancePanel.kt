@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
@@ -36,6 +40,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.nyao.music.data.Playlist
 import org.nyao.music.data.Net
 import org.nyao.music.data.Repo
 import org.nyao.music.data.SOURCE_SC
@@ -75,22 +80,100 @@ internal fun PerformancePanel(graph: Boolean) {
     val liked by Repo.liked.collectAsState()
     var cached by remember { mutableStateOf<List<Track>?>(null) }
     LaunchedEffect(Unit) { cached = withContext(Dispatchers.IO) { Repo.library.liked().orEmpty() } }
-    val pools = remember(queue, liked, cached) {
-        CheckPlan.pools(queue.asSequence() + liked.asSequence().mapNotNull { Repo.track(it) } + cached.orEmpty().asSequence())
-    }
-    val sources = CheckPlan.sources.filter { it in pools && Repo.canCheck(it) }
+    val mixes by Repo.mixStore.mixes.collectAsState()
+    var picking by remember { mutableStateOf(false) }
+    var selectedList by remember { mutableStateOf<Playlist?>(null) }
+    var loaded by remember { mutableStateOf<List<Track>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var duration by remember { mutableStateOf(5000L) }
     var selected by remember { mutableStateOf<Set<String>?>(null) }
-    val chosen = selected?.intersect(sources.toSet()) ?: setOfNotNull(sources.firstOrNull { it == SOURCE_SC } ?: sources.firstOrNull())
     var count by remember { mutableStateOf(5) }
     val small = MaterialTheme.typography.bodySmall
+    val list = selectedList
+    val ordered = list != null
+    val tracks = when (list?.id) {
+        null -> emptyList()
+        "queue" -> queue
+        else -> loaded.orEmpty()
+    }
+    LaunchedEffect(list, saving) {
+        if (list != null && list.id != "queue" && !saving) {
+            failed = false
+            try {
+                loaded = withContext(Dispatchers.IO) { Repo.playlistTracks(list.id) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { failed = true }
+        }
+    }
+    val pools = remember(queue, liked, cached, tracks, ordered) {
+        if (ordered) CheckPlan.ordered(tracks, CheckPlan.sources.toSet()).groupBy { it.source }
+        else CheckPlan.pools(queue.asSequence() + liked.asSequence().mapNotNull { Repo.track(it) } + cached.orEmpty().asSequence())
+    }
+    val sources = CheckPlan.sources.filter { it in pools && Repo.canCheck(it) }
+    val chosen = selected?.intersect(sources.toSet()) ?: if (ordered) sources.toSet()
+        else setOfNotNull(sources.firstOrNull { it == SOURCE_SC } ?: sources.firstOrNull())
+    val plan = remember(pools, tracks, chosen, count, ordered) {
+        if (ordered) CheckPlan.ordered(tracks, chosen) else CheckPlan.build(pools, chosen, count)
+    }
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(progress.running, view) {
+        val old = view.keepScreenOn
+        if (progress.running) view.keepScreenOn = true
+        onDispose { if (progress.running) view.keepScreenOn = old }
+    }
+    if (picking && !saving) {
+        var playlists by remember { mutableStateOf<List<Playlist>?>(null) }
+        var error by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            try { playlists = withContext(Dispatchers.IO) { Repo.playlists() } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { error = true }
+        }
+        fun choose(item: Playlist?) {
+            picking = false
+            if (item != selectedList || failed) {
+                selected = null
+                loaded = null
+                failed = false
+                selectedList = item
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text("Что проверить") },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    item { TextButton(onClick = { choose(null) }) { Text("По сервисам") } }
+                    val fixed = listOf(Playlist("queue", "", "Текущая очередь", queue.size),
+                        Playlist("liked", "", "Мне нравится", liked.size))
+                    items(fixed + mixes.map { it.asPlaylist() } + playlists.orEmpty()) { item ->
+                        TextButton(onClick = { choose(item) }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(item.title)
+                                Text(listOfNotNull(item.source.takeIf { it in CheckPlan.sources }?.let { sourceName(it) },
+                                    item.count.takeIf { it > 0 }?.toString()).joinToString(" · "), style = small)
+                            }
+                        }
+                    }
+                    if (playlists == null) item { Text(if (error) "Не удалось загрузить плейлисты" else "Загрузка…") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { picking = false }) { Text("Закрыть") } },
+        )
+    }
 
     Text("Автопроверка", style = MaterialTheme.typography.titleSmall)
-    Text("Прозвучат короткие фрагменты из очереди и лайков. Если треков мало, они повторятся. После проверки вернёмся к твоей музыке.",
-        style = small, color = NyaoColors.Muted)
     if (!progress.running) {
+        FilledTonalButton(onClick = { picking = true }, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+            Text("Выбрать список · ${list?.title ?: "По сервисам"}")
+        }
+        Text(if (ordered) "Пройдём список с начала по порядку, включая повторы. Недоступные треки пропустим."
+            else "Чередуем сервисы. Короткие списки повторяются по кругу.", style = small, color = NyaoColors.Muted)
         when {
-            sources.isEmpty() -> Text(if (cached == null) "Читаю медиатеку…" else "Добавь треки в очередь или открой «Мне нравится».", style = small)
             saving -> Text("Экономия трафика включена. Для проверки подключись к безлимитной сети.", style = small)
+            failed -> TextButton(onClick = { selectedList = null; failed = false; picking = true }) { Text("Не удалось загрузить. Выбрать снова") }
+            list != null && list.id != "queue" && loaded == null -> Text("Загружаю список…")
+            sources.isEmpty() -> Text(if (cached == null) "Читаю медиатеку…" else "Нет доступных треков. Выбери другой список.", style = small)
             else -> {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     sources.forEach { source ->
@@ -101,21 +184,39 @@ internal fun PerformancePanel(graph: Boolean) {
                         )
                     }
                 }
-                Text("Запусков на сервис", style = small, color = NyaoColors.Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CheckPlan.counts.forEach { n ->
-                        FilterChip(selected = n == count, onClick = { count = n }, label = { Text("$n") })
+                if (!ordered) {
+                    Text("Запусков на сервис", style = small, color = NyaoColors.Muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CheckPlan.counts.forEach { n ->
+                            FilterChip(selected = n == count, onClick = { count = n }, label = { Text("$n") })
+                        }
                     }
                 }
+                Text("Слушать каждый трек", style = small, color = NyaoColors.Muted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CheckPlan.durations.forEach { ms ->
+                        FilterChip(selected = duration == ms, onClick = { duration = ms },
+                            label = { Text(if (ms < 1000) "Быстро" else "${ms / 1000} с") })
+                    }
+                }
+                val seconds = duration * plan.size / 1000
+                Text("Музыка · ${seconds / 60} мин ${seconds % 60} с + загрузка. Экран останется включённым.",
+                    style = small, color = NyaoColors.Muted)
+                if (plan.size > 200) Text("В JSON останутся последние 200 попыток.", style = small)
                 if (metered) Text("Сеть лимитная. На проверку уйдёт трафик.", style = small, color = MaterialTheme.colorScheme.error)
                 Button(
-                    onClick = { checker?.start(CheckPlan.build(pools, chosen, count)) },
+                    onClick = { checker?.start(plan, duration) },
                     enabled = checker != null && chosen.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Запустить · ${count * chosen.size}") }
+                ) { Text("Запустить · ${plan.size}") }
             }
         }
     } else {
+        progress.track?.let { track ->
+            Text(if (progress.playing) "Сейчас играет" else "Загружаю…", style = small, color = NyaoColors.Muted)
+            Text(track.title, style = MaterialTheme.typography.titleMedium)
+            Text(track.artist, style = MaterialTheme.typography.bodyMedium)
+        }
         Button(onClick = { checker?.stop() }, modifier = Modifier.fillMaxWidth()) { Text("Остановить") }
     }
     if (progress.label.isNotEmpty()) {

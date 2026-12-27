@@ -217,7 +217,10 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
                 // предыдущий доиграл: Spotify перейдёт сам через мгновение, команда «дальше» пропустила бы лишний трек
                 autoWaitUntil = SystemClock.elapsedRealtime() + 3000
             } else {
-                command { engine.nextTrack() }
+                command {
+                    PlaybackPerformance.manual.command("$SOURCE_SP:$id", next = true)
+                    engine.nextTrack()
+                }
             }
             return
         }
@@ -239,6 +242,7 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
                     return@launch
                 }
                 val sent = SystemClock.elapsedRealtime()
+                PlaybackPerformance.manual.command("$SOURCE_SP:$id")
                 Spotify.api.playUris(device, uris, startPos)
                 PlaybackPerformance.manual.network("$SOURCE_SP:$id", sent, SystemClock.elapsedRealtime() - sent)
                 // пока шёл запрос, трек успели пропустить — Spotify не должен заиграть поверх

@@ -8,6 +8,24 @@ internal object CheckPlan {
     val sources = ALL_SOURCES + SOURCE_SP
     val counts = listOf(5, 10, 15)
 
+    val durations = listOf(350L, 4000L, 5000L, 10000L)
+
+    fun ordered(tracks: List<Track>, selected: Set<String>) = tracks.filter {
+        it.available && it.source in selected && it.source in sources &&
+            it.srcId.isNotBlank() && it.id == "${it.source}:${it.srcId}"
+    }
+
+    /** Never queue across service boundaries or ambiguous, repeated Spotify IDs. */
+    fun spotifyBatch(plan: List<Track>, start: Int): List<String> {
+        val batch = mutableListOf<String>()
+        for (i in start until minOf(start + 20, plan.size)) {
+            val t = plan[i]
+            if (t.source != SOURCE_SP || t.srcId in batch) break
+            batch += t.srcId
+        }
+        return batch
+    }
+
     /** Prefer the queue. Cycle short lists without multiplying the entire library. */
     fun pools(tracks: Sequence<Track>): Map<String, List<Track>> {
         val seen = hashSetOf<String>()

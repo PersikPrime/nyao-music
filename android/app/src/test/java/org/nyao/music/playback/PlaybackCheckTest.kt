@@ -120,4 +120,41 @@ class PlaybackCheckTest {
         assertFalse(PlaybackPerformance.json(listOf(row)).contains("sc:123"))
         PlaybackPerformance.clear()
     }
+
+    @Test fun playlistKeepsOrderAndRepeatsWithoutPoolLimit() {
+        val tracks = (1..220).map { track("sc", it) } + listOf(track("ya", 5),
+            track("sc", 1), track("sc", 2).copy(available = false), track("live", 3))
+        val selected = CheckPlan.ordered(tracks, setOf("sc", "ya"))
+        assertEquals(222, selected.size)
+        assertEquals(listOf("sc:220", "ya:5", "sc:1"), selected.takeLast(3).map { it.id })
+        assertEquals(221, CheckPlan.ordered(tracks, setOf("sc")).size)
+        assertTrue(CheckPlan.ordered(tracks, emptySet()).isEmpty())
+    }
+
+    @Test fun spotifyStopsAtSourceChangeAndDuplicateAndCapsAtTwenty() {
+        val plan = listOf(track("sp", 1), track("sp", 2), track("sp", 1), track("ya", 2)) +
+            (1..40).map { track("sp", it) }
+        assertEquals(listOf("1", "2"), CheckPlan.spotifyBatch(plan, 0))
+        assertEquals(listOf("1"), CheckPlan.spotifyBatch(plan, 2))
+        assertTrue(CheckPlan.spotifyBatch(plan, 3).isEmpty())
+        assertEquals(20, CheckPlan.spotifyBatch(plan, 4).size)
+    }
+
+    @Test fun transitionTimingOnlyRecordsMatchingCommandAndKnownSource() {
+        PlaybackPerformance.clear()
+        var clock = 5000L
+        val recorder = StartRecorder(true) { clock }
+        recorder.begin("ya:1", "sc")
+        recorder.command("ya:2")
+        clock += 24
+        recorder.command("ya:1")
+        clock += 50
+        recorder.playing("ya:1")
+        val item = JSONObject(PlaybackPerformance.json(PlaybackPerformance.samples.value))
+            .getJSONArray("samples").getJSONObject(0)
+        assertEquals("sc", item.getString("previous"))
+        assertEquals(24, item.getJSONObject("stages").getInt("command"))
+        assertEquals(74, item.getInt("ms"))
+        PlaybackPerformance.clear()
+    }
 }

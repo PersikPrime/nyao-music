@@ -40,7 +40,7 @@ internal class PlaybackCheck(
     private val scope: CoroutineScope,
     private val prepareUpcoming: suspend (List<String>) -> Unit,
 ) {
-    data class Progress(val running: Boolean = false, val label: String = "", val received: Long? = null)
+    data class Progress(val running: Boolean = false, val label: String = "", val received: Long? = null, val track: Track? = null, val playing: Boolean = false)
     companion object {
         private val host = MutableStateFlow<PlaybackCheck?>(null)
         val current = host.asStateFlow()
@@ -62,13 +62,14 @@ internal class PlaybackCheck(
         job?.cancel()
     }
 
-    fun start(plan: List<Track>) {
+    fun start(plan: List<Track>, duration: Long) {
+        if (duration !in CheckPlan.durations) return
         if (job != null || plan.isEmpty() || host.value !== this || savingData() || Repo.cloud.user.value?.dev != true) return
-        job = scope.launch(start = CoroutineStart.LAZY) { runPlan(plan) }
+        job = scope.launch(start = CoroutineStart.LAZY) { runPlan(plan, duration) }
         job?.start()
     }
 
-    private suspend fun CoroutineScope.runPlan(plan: List<Track>) {
+    private suspend fun CoroutineScope.runPlan(plan: List<Track>, duration: Long) {
         val before = TrafficStats.getUidRxBytes(Process.myUid())
         fun received() = if (before < 0) null else (TrafficStats.getUidRxBytes(Process.myUid()) - before).takeIf { it >= 0 }
         val original = player.currentMediaItem
@@ -88,19 +89,41 @@ internal class PlaybackCheck(
             state.value = Progress(true, "Подготовка…")
             player.pause()
             player.addListener(guard)
-            if (plan.any { it.source != SOURCE_SP }) probe = createPlayer(recorder)
+            if (plan.any { it.source != SOURCE_SP }) {
+                probe = createPlayer(recorder)
+                probe.addListener(object : Player.Listener {
+                    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                        if (!playWhenReady) stop(restore = false)
+                    }
+                })
+            }
+            val fast = duration == 350L
+            var previous: String? = null
+            var queued = emptyList<String>()
             var failures = 0
             for (track in plan) {
                 currentCoroutineContext().ensureActive()
                 if (savingData() || Repo.cloud.user.value?.dev != true) break
-                state.value = Progress(true, "${sourceName(track.source)} · ${completed + 1} из ${plan.size}", received())
+                state.value = Progress(true, "${sourceName(track.source)} · ${completed + 1} из ${plan.size}", received(), track)
                 val spotify = track.source == SOURCE_SP
-                recorder.begin(track.id)
+                recorder.begin(track.id, previous)
+                if (previous == SOURCE_SP && !spotify && !fast) sync.endCheck()
+                if (previous != null && previous != SOURCE_SP && !fast) probe?.stop()
                 val success = try {
                     withTimeoutOrNull(15_000L) {
                         when {
                             !Repo.canCheck(track.source) -> false
-                            spotify -> checkSpotify(track, recorder)
+                            spotify -> {
+                                val next = queued.firstOrNull() == track.srcId
+                                val batch = when {
+                                    fast -> listOf(track.srcId)
+                                    next -> queued
+                                    else -> CheckPlan.spotifyBatch(plan, completed)
+                                }
+                                checkSpotify(track, recorder, batch, next)
+                                queued = batch.drop(1)
+                                true
+                            }
                             else -> checkMedia(requireNotNull(probe), track, recorder)
                         }
                     }
@@ -111,6 +134,7 @@ internal class PlaybackCheck(
                     false
                 }
                 recorder.finish(track.id, success == true, timeout = success == null)
+                previous = track.source.takeIf { success == true }
                 completed++
                 failures = if (success == true) 0 else failures + 1
                 if (success == true) {
@@ -122,14 +146,18 @@ internal class PlaybackCheck(
                             prepareUpcoming(upcoming)
                         }
                     }
-                    delay(350)
+                    state.value = state.value.copy(playing = true, received = received())
+                    delay(duration)
                 }
-                if (spotify) sync.endCheck() else probe?.stop()
+                if (fast || success != true) {
+                    queued = emptyList()
+                    if (spotify) sync.endCheck() else probe?.stop()
+                }
                 if (failures >= 3) {
                     result = "Три ошибки подряд"
                     break
                 }
-                if (completed < plan.size) delay(400)
+                if (fast && completed < plan.size) delay(400)
             }
             if (completed == plan.size) result = "Готово"
         } catch (e: CancellationException) {
@@ -154,9 +182,6 @@ internal class PlaybackCheck(
         var result = CompletableDeferred<Boolean>()
         var rejected = false
         val listener = object : Player.Listener {
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (!playWhenReady) stop(restore = false)
-            }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) recorder.ready(track.id)
                 if (playbackState == Player.STATE_ENDED) result.complete(false)
@@ -190,17 +215,27 @@ internal class PlaybackCheck(
         }
     }
 
-    private suspend fun checkSpotify(track: Track, recorder: StartRecorder): Boolean {
+    private suspend fun checkSpotify(track: Track, recorder: StartRecorder, batch: List<String>, next: Boolean) {
         sync.beginCheck()
         val engine = Spotify.engine
         val device = engine.awaitReady()
         currentCoroutineContext().ensureActive()
-        val sent = SystemClock.elapsedRealtime()
-        Spotify.api.playUris(device, listOf("spotify:track:${track.srcId}"), 0L)
-        recorder.network(track.id, sent, SystemClock.elapsedRealtime() - sent)
-        engine.playback.filterNotNull().first {
-            it.at >= sent && it.isTrack(track.srcId) && !it.paused && !it.loading
+        suspend fun confirmed(since: Long) = engine.playback.filterNotNull().first {
+            it.at >= since && it.isTrack(track.srcId) && !it.paused && !it.loading
         }
-        return true
+        if (next) {
+            val advanced = withTimeoutOrNull(2000L) {
+                val sent = SystemClock.elapsedRealtime()
+                recorder.command(track.id, next = true)
+                engine.nextTrack()
+                confirmed(sent)
+            }
+            if (advanced != null) return
+        }
+        val sent = SystemClock.elapsedRealtime()
+        recorder.command(track.id)
+        Spotify.api.playUris(device, batch.map { "spotify:track:$it" }, 0L)
+        recorder.network(track.id, sent, SystemClock.elapsedRealtime() - sent)
+        confirmed(sent)
     }
 }

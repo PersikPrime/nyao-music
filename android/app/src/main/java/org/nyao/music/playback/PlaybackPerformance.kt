@@ -18,17 +18,30 @@ internal class StartRecorder(
     private val now: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     private class Attempt(val id: String, val start: Long, val warm: Boolean) {
+        var previous: String? = null
+        var command: Long? = null
+        var action: String? = null
         var ready: Long? = null
         var network: Long? = null
         var age: Long? = null
     }
     private var pending: Attempt? = null
 
-    fun begin(id: String?) {
+    fun begin(id: String?, previous: String? = null) {
         cancel()
         val source = id?.substringBefore(':') ?: return
         if (source !in ALL_SOURCES && source != SOURCE_SP) return
-        pending = Attempt(id, now(), PlaybackPerformance.warm(source))
+        pending = Attempt(id, now(), PlaybackPerformance.warm(source)).also {
+            it.previous = previous?.takeIf { key -> key in CheckPlan.sources }
+        }
+    }
+
+    fun command(id: String, next: Boolean = false) {
+        val p = pending ?: return
+        if (p.id == id) {
+            p.command = now() - p.start
+            p.action = if (next) "next" else "play"
+        }
     }
 
     fun cancel() { pending = null }
@@ -65,7 +78,7 @@ internal class StartRecorder(
         val ms = now() - p.start
         val late = timeout || ms > 45_000
         PlaybackPerformance.add(PlaybackPerformance.Sample(p.id.substringBefore(':'), p.warm, p.ready, ms,
-            ok && !late, p.network, automatic, late, p.age))
+            ok && !late, p.network, automatic, late, p.age, p.previous, p.command, p.action))
     }
 }
 
@@ -75,6 +88,7 @@ object PlaybackPerformance {
         val source: String, val warm: Boolean, val readyMs: Long?, val ms: Long, val ok: Boolean,
         val networkMs: Long? = null, val automatic: Boolean = false, val timeout: Boolean = false,
         val linkAgeMs: Long? = null,
+        val previous: String? = null, val commandMs: Long? = null, val action: String? = null,
     ) {
         val origin get() = if (automatic) "check" else "input"
         val limit get() = if (!warm) null else when (source) {
@@ -117,7 +131,9 @@ object PlaybackPerformance {
     fun groups(rows: List<Sample>) = rows.groupBy { Triple(it.source, it.warm, it.automatic) }.values.map(::Group)
 
     fun last(row: Sample) = buildString {
+        row.previous?.let { append("${sourceName(it)} → ") }
         append("${sourceName(row.source)} · ${if (row.ok) "старт" else if (row.timeout) "таймаут" else "ошибка"} ${row.ms} мс")
+        row.commandMs?.let { append(" · ${row.action} $it мс") }
         row.readyMs?.let { append(" · готовность $it мс") }
         row.networkMs?.let { append(" · ${if (row.source == SOURCE_SP) "API" else "ссылка"} $it мс") }
         row.linkAgeMs?.let { append(" · ссылка из кэша, возраст $it мс") }
@@ -147,7 +163,8 @@ object PlaybackPerformance {
                 s.source == SOURCE_SP -> "sdk"
                 else -> "playing"
             }
-            val row = base(s).put("ms", s.ms).put("result", result).put("stages", JSONObject().put("ready", s.readyMs))
+            val row = base(s).put("ms", s.ms).put("result", result).put("previous", s.previous)
+                .put("action", s.action).put("stages", JSONObject().put("ready", s.readyMs).put("command", s.commandMs))
             s.networkMs?.let {
                 val network = JSONObject().put(if (s.source == SOURCE_SP) "api" else "resolve", it)
                 if (s.source == SOURCE_SC) network.put("format", "hls-media3")
