@@ -1,4 +1,5 @@
 import { failureKind } from './playback-policy.js';
+import { ScAudioCache } from './sc-audio-cache.js';
 import { ScVod } from './sc-vod.js';
 import { segmentIndex, segmentResponse } from './sc-segments.js';
 import { firstChunk, streamTiming } from './stream-timing.js';
@@ -174,7 +175,8 @@ export class StreamService {
     this.planned = new Map();
     this.scEpoch = 0;
     this.vod = new ScVod(this);
-    this.hls = new Map(); // trackId → Promise<Buffer>, последние несколько треков SoundCloud
+    this.scAudio = new ScAudioCache();
+    this.hls = new Map(); // Other providers keep the original four-track cache.
     this.cache = new Map();
     this.pending = new Map();
     this.errors = new Map();
@@ -243,8 +245,9 @@ export class StreamService {
   resetSoundCloud() {
     this.vod.close();
     this.scEpoch++;
+    this.scAudio.clear();
     this.plan([]);
-    for (const map of [this.hls, this.cache, this.pending, this.errors]) {
+    for (const map of [this.cache, this.pending, this.errors]) {
       for (const id of map.keys()) if (id.startsWith('sc:')) map.delete(id);
     }
   }
@@ -259,7 +262,7 @@ export class StreamService {
       this.pending.delete(id);
     }
     for (const id of wanted) {
-      if (this.planned.has(id) || this.pending.has(id)) continue;
+      if (this.planned.has(id) || this.pending.has(id) || this.scAudio.status(id) !== 'miss') continue;
       const owner = new AbortController();
       this.planned.set(id, owner);
       this.resolve(id, false, owner.signal).then(async entry => {
@@ -280,7 +283,9 @@ export class StreamService {
         throw Object.assign(Error('HLS playlist HTTP ' + res.status), { status: res.status });
       }
       const text = await res.text();
-      return { text, index: entry.mime === 'audio/mpeg' ? segmentIndex(text, entry.url) : null };
+      // Resolve relative paths against the final playlist location after redirects.
+      const base = res.url || entry.url;
+      return { text, base, index: entry.mime === 'audio/mpeg' ? segmentIndex(text, base) : null };
     });
     entry.list = { job, signal, until: Date.now() + 90000 };
     job.catch(() => { if (entry.list?.job === job) delete entry.list; });
@@ -302,6 +307,7 @@ export class StreamService {
     const u = new URL(request.url);
     const trackId = decodeURIComponent(u.pathname.replace(/^\//, ''));
     const range = request.headers.get('range');
+    const epoch = this.scEpoch;
     this.planned.delete(trackId);
     timing?.mark('cache', this.cacheState(trackId));
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -319,7 +325,7 @@ export class StreamService {
         try {
           if (request.signal?.aborted) return new Response(null, { status: 499 });
           let list;
-          if (entry.source === 'sc' && !this.hls.has(trackId)) {
+          if (entry.source === 'sc' && this.scAudio.status(trackId) === 'miss') {
             stage = 'playlist';
             list = await this.manifest(entry);
             stage = 'segments';
@@ -336,22 +342,31 @@ export class StreamService {
             }
           }
           timing?.mark('format', 'hls-buffer');
-          if (!this.hls.has(trackId)) {
-            const job = downloadHls(this.fetchers[entry.source], entry.url, entry.headers, list?.text);
-            this.hls.set(trackId, job);
-            job.catch(() => this.hls.delete(trackId));
-            while (this.hls.size > 4) this.hls.delete(this.hls.keys().next().value);
+          let buf;
+          if (entry.source === 'sc') {
+            if (epoch !== this.scEpoch) return new Response(null, { status: 499 });
+            timing?.mark('audioCache', this.scAudio.status(trackId));
+            buf = await this.scAudio.load(trackId, entry.expires, () =>
+              downloadHls(this.fetchers.sc, list?.base || entry.url, entry.headers, list?.text));
+            if (epoch !== this.scEpoch) return new Response(null, { status: 499 });
+          } else {
+            if (!this.hls.has(trackId)) {
+              const job = downloadHls(this.fetchers[entry.source], entry.url, entry.headers);
+              this.hls.set(trackId, job);
+              job.catch(() => this.hls.delete(trackId));
+              while (this.hls.size > 4) this.hls.delete(this.hls.keys().next().value);
+            }
+            buf = await this.hls.get(trackId);
           }
-          const buf = await this.hls.get(trackId);
           timing?.publish();
           return bufferResponse(buf, range, buf.mime || entry.mime || 'audio/mpeg');
         } catch (e) {
-          if (request.signal?.aborted) return new Response(null, { status: 499 });
+          if (request.signal?.aborted || (entry.source === 'sc' && epoch !== this.scEpoch)) return new Response(null, { status: 499 });
           console.warn(`[stream] ${trackId}: HLS не скачался (${e.message}), обновляю ссылку`);
           this.errors.set(trackId, `HLS: ${e.message}`);
           timing?.mark('retryReason', stage);
-          this.cache.delete(trackId);
-          this.hls.delete(trackId);
+          if (this.cache.get(trackId) === entry) this.cache.delete(trackId);
+          if (entry.source !== 'sc') this.hls.delete(trackId);
           continue;
         }
       }

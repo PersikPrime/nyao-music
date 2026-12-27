@@ -6,6 +6,9 @@ const historyKey = 'nyao.performance.158';
 export const hlsReasons = {
   buffered: 'трек уже в буфере', progressive: 'прямая ссылка', open: 'сеанс недоступен',
   denied: 'сервер отклонил ссылку',
+  'url-invalid': 'ошибка разбора адреса', 'url-scheme': 'требуется HTTPS',
+  'url-port': 'нестандартный порт', 'url-credentials': 'данные входа в адресе',
+  'url-host': 'домен вне списка разрешённых',
   resolve: 'нет ссылки', playlist: 'не загрузился плейлист', invalid: 'неполный плейлист',
   map: 'сложная разметка инициализации', range: 'байтовые диапазоны', master: 'варианты потока',
   tag: 'неподдерживаемый тег', url: 'недопустимый адрес сегмента', module: 'модуль недоступен',
@@ -16,8 +19,11 @@ function safeMetrics(data) {
   const clean = {};
   if (['progressive', 'hls-js', 'hls-buffer', 'hls-segments'].includes(data?.format)) clean.format = data.format;
   if (['hit', 'miss', 'pending'].includes(data?.cache)) clean.cache = data.cache;
+  if (['hit', 'miss', 'pending'].includes(data?.audioCache)) clean.audioCache = data.audioCache;
+  if (['classic', 'playback', 'mixed'].includes(data?.cdn)) clean.cdn = data.cdn;
+  if (['init', 'media'].includes(data?.urlPart)) clean.urlPart = data.urlPart;
   if (['denied', 'playlist', 'segments'].includes(data?.retryReason)) clean.retryReason = data.retryReason;
-  for (const k of ['dns', 'tcp', 'resolve', 'refresh', 'retries', 'playlist', 'headers', 'firstChunk', 'kbps', 'api']) {
+  for (const k of ['dns', 'tcp', 'resolve', 'refresh', 'retries', 'playlist', 'headers', 'init', 'firstChunk', 'kbps', 'api']) {
     if (Number.isSafeInteger(data?.[k]) && data[k] >= 0) clean[k] = data[k];
   }
   return clean;

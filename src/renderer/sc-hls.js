@@ -37,7 +37,7 @@ export function startHls(audio, api, track, fallback) {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
   const metrics = { format: 'hls-js' };
-  let hls, stopped = false, playing = false;
+  let hls, stopped = false, playing = false, hasInit = false;
   const timer = setTimeout(() => fail('timeout'), 5000);
   const session = {
     attaching: true,
@@ -64,7 +64,8 @@ export function startHls(audio, api, track, fallback) {
   }
   async function read(index) {
     const bytes = await api.segment(key, index);
-    metrics.firstChunk ??= elapsed();
+    if (hasInit && index === 0) metrics.init ??= elapsed();
+    else metrics.firstChunk ??= elapsed();
     return bytes;
   }
   async function attach() {
@@ -74,10 +75,11 @@ export function startHls(audio, api, track, fallback) {
     ]);
     if (stopped) return;
     if (list) {
-      const { cache, resolve, playlist } = list;
-      Object.assign(metrics, { cache, resolve, playlist });
+      const { cache, resolve, playlist, cdn, urlPart } = list;
+      Object.assign(metrics, { cache, resolve, playlist, cdn, urlPart });
     }
     if (!list?.text) return fail(list?.reason || 'open');
+    hasInit = list.text.includes('#EXT-X-MAP:');
     const Hls = module.default;
     if (!Hls.isSupported()) return fail('mse');
     hls = new Hls({

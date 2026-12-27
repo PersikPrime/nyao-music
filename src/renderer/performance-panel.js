@@ -5,9 +5,11 @@ const names = { sp: 'Spotify', sc: 'SoundCloud', ya: 'Яндекс Музыка'
 const origins = { auto: 'авто', input: 'нажатие', load: 'загрузка' };
 const formats = { 'hls-js': 'HLS · hls.js', progressive: 'Progressive', 'hls-buffer': 'HLS · целиком', 'hls-segments': 'HLS · сегменты' };
 const caches = { hit: 'ссылка в кэше', pending: 'запрос уже шёл', miss: 'новая ссылка' };
+const audioCaches = { hit: 'аудио из памяти', pending: 'аудио уже загружалось', miss: 'загрузка аудио' };
+const cdns = { playback: 'Playback', classic: 'Sndcdn', mixed: 'несколько CDN' };
 const retryReasons = { denied: 'отказ сервера', playlist: 'плейлист', segments: 'сегменты' };
 const parts = { dns: 'DNS', tcp: 'TCP', resolve: 'До ссылки', refresh: 'До новой ссылки', playlist: 'До плейлиста',
-  headers: 'До заголовков', firstChunk: 'До данных', api: 'Ответ API' };
+  headers: 'До заголовков', init: 'До инициализации', firstChunk: 'До данных', api: 'Ответ API' };
 
 export function playbackFlags(opts) {
   return Object.entries(experiments).map(([key, [title, hint]]) =>
@@ -36,8 +38,12 @@ export function performancePanel(stats, esc) {
   const net = last.network || {};
   const data = [];
   const fallback = last.hlsFallback;
-  if (fallback) data.push('hls.js → ' + hlsReasons[fallback.reason] + ' за ' + fallback.ms + ' мс', caches[fallback.cache]);
-  data.push(formats[net.format], fallback?.cache ? null : caches[net.cache]);
+  if (fallback && fallback.reason !== 'buffered') {
+    const part = { init: 'начальный фрагмент', media: 'аудиофрагмент' }[fallback.urlPart];
+    data.push('hls.js → ' + hlsReasons[fallback.reason] + ' за ' + fallback.ms + ' мс', part, caches[fallback.cache]);
+  }
+  data.push(formats[net.format], cdns[net.cdn || fallback?.cdn], audioCaches[net.audioCache],
+    fallback?.cache ? null : caches[net.cache]);
   if (net.retries) data.push('Повторов ' + net.retries, retryReasons[net.retryReason]);
   for (const [k, label] of Object.entries(parts)) {
     if (net[k] != null) data.push(label + ' ' + net[k] + ' мс');
@@ -52,8 +58,10 @@ export function performancePanel(stats, esc) {
     const rates = rows.map(r => r.network?.kbps).filter(Boolean);
     const detail = [];
     if (cache.length) detail.push('Ссылка из кэша ' + hits + '/' + cache.length);
+    const buffered = rows.filter(r => r.network?.audioCache);
+    if (buffered.length) detail.push('Аудио из памяти ' + buffered.filter(r => r.network.audioCache === 'hit').length + '/' + buffered.length);
     const played = rows.filter(r => r.network?.format === 'hls-js' && r.result === 'playing').length;
-    const fallbacks = rows.filter(r => r.hlsFallback);
+    const fallbacks = rows.filter(r => r.hlsFallback && r.hlsFallback.reason !== 'buffered');
     if (played || fallbacks.length) detail.push('hls.js ' + played + '/' + (played + fallbacks.length));
     if (fallbacks.length) {
       const { reason, ms } = fallbacks.at(-1).hlsFallback;

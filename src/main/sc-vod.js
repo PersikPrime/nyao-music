@@ -4,15 +4,27 @@ import { failureKind } from './playback-policy.js';
 // supplies a URL to fetch. Signed URLs and provider headers stay in main.
 function segmentUrl(line, base) {
   let url;
-  try { url = new URL(line, base); } catch { return null; }
-  if (url.protocol !== 'https:' || url.port || url.username || url.password ||
-      !url.hostname.endsWith('.sndcdn.com')) return null;
-  return url.href;
+  try { url = new URL(line, base); } catch { return { reason: 'url-invalid' }; }
+  if (url.protocol !== 'https:') return { reason: 'url-scheme' };
+  if (url.port) return { reason: 'url-port' };
+  if (url.username || url.password) return { reason: 'url-credentials' };
+  // SoundCloud's AAC playlists use this specific host outside sndcdn.com.
+  // https://developers.soundcloud.com/blog/api-streaming-urls/
+  if (url.hostname === 'playback.media-streaming.soundcloud.cloud') return { href: url.href, cdn: 'playback' };
+  if (url.hostname.endsWith('.sndcdn.com')) return { href: url.href, cdn: 'classic' };
+  return { reason: 'url-host' };
 }
 
 function parseVod(text, base) {
   if (!text.startsWith('#EXTM3U') || text.length > 1024 * 1024) return { reason: 'invalid' };
   const urls = [], lines = [];
+  let cdn;
+  function addSegment(path, urlPart) {
+    const part = segmentUrl(path, base);
+    if (part.reason) return { reason: part.reason, urlPart };
+    cdn = cdn && cdn !== part.cdn ? 'mixed' : part.cdn;
+    urls.push(part.href);
+  }
   let ended = false, duration = false, segments = 0;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
@@ -24,9 +36,8 @@ function parseVod(text, base) {
         // One standalone fMP4 init segment. Never forward provider attributes or byte ranges.
         const map = /^#EXT-X-MAP:URI="([^"]+)"$/.exec(line);
         if (!map || urls.length || duration) return { reason: 'map' };
-        const init = segmentUrl(map[1], base);
-        if (!init) return { reason: 'url' };
-        urls.push(init);
+        const error = addSegment(map[1], 'init');
+        if (error) return error;
         lines.push('#EXT-X-MAP:URI="https://nyao.invalid/0"');
         continue;
       } else if (/^#EXTINF:\d+(\.\d+)?(,|$)/.test(line)) {
@@ -44,14 +55,13 @@ function parseVod(text, base) {
       continue;
     }
     if (!duration || urls.length >= 4096) return { reason: 'invalid' };
-    const url = segmentUrl(line, base);
-    if (!url) return { reason: 'url' };
-    lines.push('https://nyao.invalid/' + urls.length);
-    urls.push(url);
+    const error = addSegment(line, 'media');
+    if (error) return error;
+    lines.push('https://nyao.invalid/' + (urls.length - 1));
     segments++;
     duration = false;
   }
-  return ended && segments && !duration ? { urls, text: lines.join('\n') + '\n' } : { reason: 'invalid' };
+  return ended && segments && !duration ? { urls, cdn, text: lines.join('\n') + '\n' } : { reason: 'invalid' };
 }
 
 export function vod(text, base) {
@@ -82,7 +92,7 @@ export class ScVod {
         typeof id !== 'string' || !/^sc:\d{1,24}$/.test(id)) return null;
     this.close();
     const s = this.service;
-    if (s.hls.has(id)) return { reason: 'buffered' };
+    if (s.scAudio.status(id) !== 'miss') return { reason: 'buffered' };
     const state = this.active = { key, id, controller: new AbortController() };
     const started = performance.now();
     const elapsed = () => Math.round(performance.now() - started);
@@ -102,10 +112,10 @@ export class ScVod {
       return { ...metrics, reason: entry ? 'playlist' : 'resolve' };
     }
     if (this.active !== state) return null;
-    const parsed = parseVod(list.text, entry.url);
-    if (parsed.reason) return { ...metrics, reason: parsed.reason };
+    const parsed = parseVod(list.text, list.base || entry.url);
+    if (parsed.reason) return { ...metrics, reason: parsed.reason, urlPart: parsed.urlPart };
     state.urls = parsed.urls;
-    return { ...metrics, text: parsed.text };
+    return { ...metrics, cdn: parsed.cdn, text: parsed.text };
   }
 
   async segment(key, index) {
