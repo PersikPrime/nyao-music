@@ -99,17 +99,34 @@ export class ScVod {
     const metrics = { cache: s.cacheState(id) };
     s.planned.delete(id);
     let entry, list;
-    try {
-      entry = await s.resolve(id);
-      state.entry = entry;
-      metrics.resolve = elapsed();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        entry = await s.resolve(id);
+      } catch {
+        return { ...metrics, reason: 'resolve' };
+      }
       if (this.active !== state) return null;
+      state.entry = entry;
+      if (attempt) metrics.refresh = elapsed();
+      else {
+        metrics.resolve = elapsed();
+        metrics.linkAge = Math.max(0, Date.now() - entry.created);
+      }
       if (!entry.hls) return { ...metrics, reason: 'progressive' };
-      list = await s.manifest(entry);
-      metrics.playlist = elapsed();
-    } catch (error) {
-      if (this.discardDenied(state, error?.status)) return { ...metrics, reason: 'denied' };
-      return { ...metrics, reason: entry ? 'playlist' : 'resolve' };
+      try {
+        list = await s.manifest(entry);
+        metrics.playlist = elapsed();
+        break;
+      } catch (error) {
+        if (this.active !== state) return null;
+        if (!this.discardDenied(state, error?.status)) return { ...metrics, reason: 'playlist' };
+        if (attempt) return { ...metrics, reason: 'denied' };
+        // Reuse a newer link if another request already replaced the rejected one.
+        metrics.retries = 1;
+        metrics.retryReason = 'denied';
+        metrics.deniedAt = elapsed();
+        s.planned.delete(id);
+      }
     }
     if (this.active !== state) return null;
     const parsed = parseVod(list.text, list.base || entry.url);

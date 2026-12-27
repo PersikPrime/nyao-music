@@ -8,7 +8,7 @@ const caches = { hit: 'ссылка в кэше', pending: 'запрос уже 
 const audioCaches = { hit: 'аудио из памяти', pending: 'аудио уже загружалось', miss: 'загрузка аудио' };
 const cdns = { playback: 'Playback', classic: 'Sndcdn', mixed: 'несколько CDN' };
 const retryReasons = { denied: 'отказ сервера', playlist: 'плейлист', segments: 'сегменты' };
-const parts = { dns: 'DNS', tcp: 'TCP', resolve: 'До ссылки', refresh: 'До новой ссылки', playlist: 'До плейлиста',
+const parts = { dns: 'DNS', tcp: 'TCP', resolve: 'До ссылки', deniedAt: 'До отказа', refresh: 'До новой ссылки', playlist: 'До плейлиста',
   headers: 'До заголовков', init: 'До инициализации', firstChunk: 'До данных', api: 'Ответ API' };
 
 export function playbackFlags(opts) {
@@ -44,6 +44,9 @@ export function performancePanel(stats, esc) {
   }
   data.push(formats[net.format], cdns[net.cdn || fallback?.cdn], audioCaches[net.audioCache],
     fallback?.cache ? null : caches[net.cache]);
+  const linkAge = fallback?.linkAge ?? net.linkAge;
+  if (linkAge != null && (fallback?.cache || net.cache) === 'hit') data.push('Возраст ссылки ' + Math.floor(linkAge / 1000) + ' с');
+  if (fallback?.retries) data.push('Повтор hls.js после отказа');
   if (net.retries) data.push('Повторов ' + net.retries, retryReasons[net.retryReason]);
   for (const [k, label] of Object.entries(parts)) {
     if (net[k] != null) data.push(label + ' ' + net[k] + ' мс');
@@ -54,7 +57,7 @@ export function performancePanel(stats, esc) {
     const rows = samples.filter(r => r.source === g.source && r.warm === g.warm && r.origin === g.origin);
     const cache = rows.filter(r => r.hlsFallback?.cache || r.network?.cache);
     const hits = cache.filter(r => (r.hlsFallback?.cache || r.network?.cache) === 'hit' &&
-      r.hlsFallback?.reason !== 'denied' && !r.network?.retries).length;
+      r.hlsFallback?.reason !== 'denied' && !r.hlsFallback?.retries && !r.network?.retries).length;
     const rates = rows.map(r => r.network?.kbps).filter(Boolean);
     const detail = [];
     if (cache.length) detail.push('Ссылка из кэша ' + hits + '/' + cache.length);
@@ -63,6 +66,8 @@ export function performancePanel(stats, esc) {
     const played = rows.filter(r => r.network?.format === 'hls-js' && r.result === 'playing').length;
     const fallbacks = rows.filter(r => r.hlsFallback && r.hlsFallback.reason !== 'buffered');
     if (played || fallbacks.length) detail.push('hls.js ' + played + '/' + (played + fallbacks.length));
+    const recovered = rows.filter(r => r.network?.format === 'hls-js' && r.network.retryReason === 'denied' && r.result === 'playing');
+    if (recovered.length) detail.push('После обновления ссылки ' + recovered.length);
     if (fallbacks.length) {
       const { reason, ms } = fallbacks.at(-1).hlsFallback;
       detail.push('Последний переход на обычный плеер — ' + esc(hlsReasons[reason]) + ', ' + ms + ' мс');

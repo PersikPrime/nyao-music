@@ -168,6 +168,20 @@ export function bufferResponse(buf, range, mime) {
   });
 }
 
+// A signed playlist may expire before the provider's general link TTL.
+// Only shorten the cache window. Do not retain or export query parameters.
+export function scPlaylistExpiry(url, now, limit) {
+  let params;
+  try { params = new URL(url).searchParams; } catch { return now; }
+  let until = Math.min(limit, now + 5 * 60_000);
+  for (const [key, value] of params) {
+    if (!/^(expires|exp)$/i.test(key) || !/^(?:\d{10}|\d{13})$/.test(value)) continue;
+    const timestamp = Number(value) * (value.length === 10 ? 1000 : 1);
+    until = Math.min(until, timestamp - 15_000);
+  }
+  return Math.max(now, until);
+}
+
 export class StreamService {
   constructor({ ya, yt, sc, vk = null, fetch = globalThis.fetch, fetchBySource = {} }) {
     this.providers = { ya, yt, sc, vk };
@@ -218,7 +232,11 @@ export class StreamService {
       .then((r) => {
         signal?.throwIfAborted();
         if (source === 'sc' && epoch !== this.scEpoch) throw Error('Аккаунт SoundCloud изменился');
-        const entry = { source, client: r.client, url: r.url, headers: r.headers || {}, expires: Date.now() + (r.ttl || 30 * 60_000), mime: r.mime, hls: !!r.hls, loudnessDb: Number.isFinite(r.loudnessDb) ? r.loudnessDb : null };
+        const created = Date.now();
+        const limit = created + (r.ttl || 30 * 60_000);
+        const expires = source === 'sc' && r.hls ? scPlaylistExpiry(r.url, created, limit) : limit;
+        const entry = { source, client: r.client, url: r.url, headers: r.headers || {}, created, expires,
+          mime: r.mime, hls: !!r.hls, loudnessDb: Number.isFinite(r.loudnessDb) ? r.loudnessDb : null };
         this.cache.delete(trackId);
         this.cache.set(trackId, entry);
         if (this.cache.size > 256) this.cache.delete(this.cache.keys().next().value);
@@ -266,7 +284,15 @@ export class StreamService {
       const owner = new AbortController();
       this.planned.set(id, owner);
       this.resolve(id, false, owner.signal).then(async entry => {
-        if (entry.hls && !owner.signal.aborted) await this.manifest(entry, owner.signal);
+        if (!entry.hls || owner.signal.aborted) return;
+        try {
+          await this.manifest(entry, owner.signal);
+        } catch (error) {
+          // A failed preview must not leave a known-bad link for the next click.
+          if (failureKind(error?.status) === 'expired-or-denied' && this.cache.get(id) === entry) {
+            this.cache.delete(id);
+          }
+        }
       }).catch(() => {}).finally(() => {
         if (this.planned.get(id) === owner) this.planned.delete(id);
       });
@@ -287,7 +313,7 @@ export class StreamService {
       const base = res.url || entry.url;
       return { text, base, index: entry.mime === 'audio/mpeg' ? segmentIndex(text, base) : null };
     });
-    entry.list = { job, signal, until: Date.now() + 90000 };
+    entry.list = { job, signal, until: Math.min(entry.expires, Date.now() + 90000) };
     job.catch(() => { if (entry.list?.job === job) delete entry.list; });
     return job;
   }

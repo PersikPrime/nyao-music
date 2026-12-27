@@ -32,6 +32,31 @@ export function ipcLoader(Base, text, read) {
   };
 }
 
+// The sanitized VOD has one standalone init at 0 and the first audio at 1.
+// Overlap the two reads on playback only. hls.js still controls append order.
+export function startupReader(read, hasInit) {
+  if (!hasInit) return read;
+  let started = false, first;
+  return index => {
+    if (!started) {
+      started = true;
+      if (index === 0) {
+        const init = read(0);
+        first = read(1);
+        // A skip or failed init can cancel the session before hls.js asks for 1.
+        first.catch(() => {});
+        return init;
+      }
+    }
+    if (index === 1 && first) {
+      const job = first;
+      first = null;
+      return job;
+    }
+    return read(index);
+  };
+}
+
 export function startHls(audio, api, track, fallback) {
   const key = crypto.randomUUID();
   const started = performance.now();
@@ -75,8 +100,9 @@ export function startHls(audio, api, track, fallback) {
     ]);
     if (stopped) return;
     if (list) {
-      const { cache, resolve, playlist, cdn, urlPart } = list;
-      Object.assign(metrics, { cache, resolve, playlist, cdn, urlPart });
+      for (const k of ['cache', 'resolve', 'playlist', 'cdn', 'urlPart', 'linkAge', 'deniedAt', 'refresh', 'retries', 'retryReason']) {
+        if (list[k] != null) metrics[k] = list[k];
+      }
     }
     if (!list?.text) return fail(list?.reason || 'open');
     hasInit = list.text.includes('#EXT-X-MAP:');
@@ -84,7 +110,7 @@ export function startHls(audio, api, track, fallback) {
     if (!Hls.isSupported()) return fail('mse');
     hls = new Hls({
       enableWorker: false, maxBufferLength: 20, maxMaxBufferLength: 40, backBufferLength: 15,
-      loader: ipcLoader(Hls.DefaultConfig.loader, list.text, read)
+      loader: ipcLoader(Hls.DefaultConfig.loader, list.text, startupReader(read, hasInit))
     });
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR) return fail('segment');

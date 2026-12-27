@@ -39,7 +39,7 @@ test('A standalone HLS init segment is numbered and checked like the media', asy
   assert.equal(vod(manifest.replace('2,', '2'), base).text, vod(manifest, base).text);
 });
 
-test('A denied playlist is not retried on the same cached URL after hls.js exits', async () => {
+test('A denied playlist is refreshed once inside hls.js without reusing the rejected URL', async () => {
   for (const status of [403, 410]) {
     let calls = 0, links = 0;
     const service = new StreamService({ sc: { streamUrl: async () => ({ hls: true, url: base + ++links }) },
@@ -49,7 +49,10 @@ test('A denied playlist is not retried on the same cached URL after hls.js exits
       } });
     await service.resolve('sc:1');
     const info = await service.vod.open(key(), 'sc:1');
-    assert.equal(info.reason, 'denied');
+    assert.equal(info.retryReason, 'denied');
+    assert.equal(info.retries, 1);
+    assert.match(info.text, /nyao.invalid/);
+    assert.ok(info.resolve <= info.deniedAt && info.deniedAt <= info.refresh && info.refresh <= info.playlist);
     assert.equal(info.cache, 'hit');
     assert.equal(await (await service.handle(request())).text(), 'abc');
     assert.equal(links, 2);

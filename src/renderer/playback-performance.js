@@ -23,7 +23,7 @@ function safeMetrics(data) {
   if (['classic', 'playback', 'mixed'].includes(data?.cdn)) clean.cdn = data.cdn;
   if (['init', 'media'].includes(data?.urlPart)) clean.urlPart = data.urlPart;
   if (['denied', 'playlist', 'segments'].includes(data?.retryReason)) clean.retryReason = data.retryReason;
-  for (const k of ['dns', 'tcp', 'resolve', 'refresh', 'retries', 'playlist', 'headers', 'init', 'firstChunk', 'kbps', 'api']) {
+  for (const k of ['dns', 'tcp', 'resolve', 'linkAge', 'deniedAt', 'refresh', 'retries', 'playlist', 'headers', 'init', 'firstChunk', 'kbps', 'api']) {
     if (Number.isSafeInteger(data?.[k]) && data[k] >= 0) clean[k] = data[k];
   }
   return clean;
