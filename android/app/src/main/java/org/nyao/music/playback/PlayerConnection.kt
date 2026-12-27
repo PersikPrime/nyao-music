@@ -391,7 +391,7 @@ object PlayerConnection {
     }
 
     fun playList(list: List<Track>, start: Int, label: String) {
-        PlaybackPerformance.begin(list.getOrNull(start)?.takeIf { it.available }?.id)
+        PlaybackPerformance.manual.begin(list.getOrNull(start)?.takeIf { it.available }?.id)
         val playable = list.filter { it.available }
         if (playable.isEmpty()) return
         Repo.forceContinue = false
@@ -528,7 +528,7 @@ object PlayerConnection {
 
     fun next() = withController { c ->
         val i = c.nextMediaItemIndex
-        if (i in 0 until c.mediaItemCount) PlaybackPerformance.begin(c.getMediaItemAt(i).mediaId)
+        if (i in 0 until c.mediaItemCount) PlaybackPerformance.manual.begin(c.getMediaItemAt(i).mediaId)
         c.seekToNextMediaItem()
     }
 
@@ -547,7 +547,7 @@ object PlayerConnection {
     }
 
     fun playAt(index: Int) = withController { c ->
-        if (index in 0 until c.mediaItemCount) PlaybackPerformance.begin(c.getMediaItemAt(index).mediaId)
+        if (index in 0 until c.mediaItemCount) PlaybackPerformance.manual.begin(c.getMediaItemAt(index).mediaId)
         c.seekTo(index, 0L)
         c.play()
     }

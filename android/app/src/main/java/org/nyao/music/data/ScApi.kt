@@ -56,7 +56,8 @@ class ScApi(private val prefs: Prefs) {
     private val raw = ConcurrentHashMap<String, JSONObject>()
 
     private val clientLock = Mutex()
-    private data class Prepared(val id: String, val url: String, val expires: Long)
+    private data class Prepared(val url: String, val created: Long, val expires: Long)
+    data class Link(val url: String, val ageMs: Long? = null)
     private val prepared = object : LinkedHashMap<String, Prepared>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Prepared>?): Boolean = size > 3
     }
@@ -255,23 +256,30 @@ class ScApi(private val prefs: Prefs) {
      * SoundCloud время от времени отвечает 404 на рабочие треки (протухший track_authorization, сбой CDN) —
      * тогда берём трек заново, пробуем другие форматы, обновляем client_id и пробуем ещё раз.
      */
-    fun hlsUrl(srcId: String): String = kotlinx.coroutines.runBlocking { resolveHls(srcId, false) }
+    fun hlsUrl(srcId: String): String = hlsLink(srcId).url
+    fun hlsLink(srcId: String): Link = kotlinx.coroutines.runBlocking { resolveHls(srcId, false) }
 
     suspend fun prepareHls(srcId: String) { resolveHls(srcId, true) }
 
-    private suspend fun resolveHls(srcId: String, ahead: Boolean): String =
+    private suspend fun resolveHls(srcId: String, ahead: Boolean): Link =
         locks[srcId.hashCode() and 15].withLock {
-            val cached = synchronized(prepared) { if (ahead) prepared[srcId] else prepared.remove(srcId) }
-            if (cached != null && cached.id == srcId && cached.expires > android.os.SystemClock.elapsedRealtime()) {
-                return@withLock cached.url
+            val now = android.os.SystemClock.elapsedRealtime()
+            val cached = synchronized(prepared) {
+                prepared.values.removeAll { it.expires <= now }
+                if (ahead) prepared[srcId] else prepared.remove(srcId)
             }
+            if (cached != null) return@withLock Link(cached.url, now - cached.created)
             val token = prefs.scToken
             val url = loadHls(srcId, ahead)
             if (token != prefs.scToken) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
-            if (ahead) synchronized(prepared) {
-                if (token == prefs.scToken) prepared[srcId] = Prepared(srcId, url, android.os.SystemClock.elapsedRealtime() + 300_000L)
+            if (ahead) {
+                val created = android.os.SystemClock.elapsedRealtime()
+                val ttl = StreamPolicy.lifetimeMs(url, System.currentTimeMillis())
+                if (ttl > 0) synchronized(prepared) {
+                    if (token == prefs.scToken) prepared[srcId] = Prepared(url, created, created + ttl)
+                }
             }
-            url
+            Link(url)
         }
 
     private suspend fun loadHls(srcId: String, ahead: Boolean): String {

@@ -48,16 +48,34 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
 
     private val engine get() = Spotify.engine
 
+    // The SDK has one device. Lend it only while the normal player is paused.
+    private var checking = false
+
+    internal fun beginCheck() {
+        check(!player.playWhenReady)
+        starting?.cancel()
+        loaded = null
+        confirmed = false
+        spList = emptyList()
+        checking = true
+    }
+
+    internal fun endCheck() {
+        if (!checking) return
+        checking = false
+        if (engine.started) command { engine.pause() }
+    }
+
     fun start() {
         player.addListener(this)
         // плеер Spotify запускаем заранее — первый трек не ждёт загрузки SDK
-        if (Spotify.loggedIn && !Spotify.api.regionBlocked) scope.launch { runCatching { engine.awaitReady(60_000) } }
+        if (Spotify.loggedIn && !Spotify.api.regionBlocked && !org.nyao.music.playback.savingData()) scope.launch { runCatching { engine.awaitReady(60_000) } }
         scope.launch {
             engine.playback.collect { state ->
                 val id = loaded
                 if (state != null && id != null && player.playWhenReady && isSp(player.currentMediaItem) &&
                     id == idOf(player.currentMediaItem) && state.at >= pendingSince) {
-                    PlaybackPerformance.spotify(id, state)
+                    PlaybackPerformance.manual.spotify(id, state)
                     if (!confirmed && !state.loading && !state.paused && state.isTrack(id)) tick()
                 }
             }
@@ -65,8 +83,8 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
         // ошибки устройства Spotify — человеку
         scope.launch {
             engine.errors.collect { (kind, msg) ->
-                if (!isSp(player.currentMediaItem)) return@collect
-                PlaybackPerformance.finish(player.currentMediaItem?.mediaId, false)
+                if (checking || !isSp(player.currentMediaItem)) return@collect
+                PlaybackPerformance.manual.finish(player.currentMediaItem?.mediaId, false)
                 // нет Premium или Widevine — дальше треки Spotify играют копиями из других сервисов
                 if (kind == "account" || kind == "init") {
                     Spotify.blocked = kind
@@ -153,6 +171,7 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
     }
 
     private fun reconcile() {
+        if (checking) endCheck()
         val item = player.currentMediaItem
         if (!isSp(item)) {
             setFocusHandling(true)
@@ -221,7 +240,7 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
                 }
                 val sent = SystemClock.elapsedRealtime()
                 Spotify.api.playUris(device, uris, startPos)
-                PlaybackPerformance.network("$SOURCE_SP:$id", sent, SystemClock.elapsedRealtime() - sent)
+                PlaybackPerformance.manual.network("$SOURCE_SP:$id", sent, SystemClock.elapsedRealtime() - sent)
                 // пока шёл запрос, трек успели пропустить — Spotify не должен заиграть поверх
                 if (loaded == null || !player.playWhenReady) runCatching { engine.pause() }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -229,7 +248,7 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
             } catch (e: Exception) {
                 Log.w(TAG, "play $id: ${e.message}")
                 if (loaded != id) return@launch
-                PlaybackPerformance.finish("$SOURCE_SP:$id", false)
+                PlaybackPerformance.manual.finish("$SOURCE_SP:$id", false)
                 loaded = null
                 PlaybackEvents.emit(e.message ?: "Spotify не включил трек")
                 stopSp()
@@ -238,6 +257,7 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
     }
 
     private fun tick() {
+        if (checking) return
         val item = player.currentMediaItem
         val snap = engine.playback.value
         val now = SystemClock.elapsedRealtime()
@@ -248,7 +268,7 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
             return
         }
         if (!confirmed && player.playWhenReady && now - pendingSince > 45_000) {
-            PlaybackPerformance.finish(item?.mediaId, false)
+            PlaybackPerformance.manual.finish(item?.mediaId, false)
             PlaybackEvents.emit("Spotify не подтвердил запуск — нажми «играть», чтобы повторить")
             stopSp()
             return
@@ -345,7 +365,7 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
         player.removeListener(this)
         starting?.cancel()
         // свой scope сервиса сейчас отменят — паузу шлём отдельно
-        if (loaded != null && engine.started) CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch { runCatching { engine.pause() } }
+        if ((checking || loaded != null) && engine.started) CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch { runCatching { engine.pause() } }
     }
 
     private companion object {

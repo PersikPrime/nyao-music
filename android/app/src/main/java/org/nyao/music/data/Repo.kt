@@ -565,6 +565,8 @@ object Repo {
 
     // ---------- «Слушать вместе» и перенос плейлистов ----------
 
+    internal fun canCheck(source: String) = if (source == SOURCE_SP) up(source) && spotifyPlayable() else usable(source)
+
     private fun usable(s: String) = up(s) && when (s) {
         SOURCE_YT, SOURCE_SC -> true
         SOURCE_YA -> ya.loggedIn
@@ -715,7 +717,7 @@ object Repo {
     /** Пересобирает MediaItem по id (контроллер передаёт в сервис элементы без ссылки) */
     fun mediaItemById(id: String): MediaItem? = tracks[id]?.let { mediaItem(it) }
 
-    data class Resolved(val url: String, val userAgent: String?, val contentLength: Long)
+    data class Resolved(val url: String, val userAgent: String?, val contentLength: Long, val linkAgeMs: Long? = null)
 
     /** nyao://ya/123 или nyao://yt/videoId → настоящая ссылка. Блокирующий: зовётся из потока загрузки. */
     fun resolve(uri: Uri): Resolved {
@@ -735,7 +737,7 @@ object Repo {
             else runBlocking { ya.streamUrl(id) }.also { yaStreamCache[id] = it to System.currentTimeMillis() + 50 * 60_000L }
             Resolved(url, null, -1)
         } else if (source == SOURCE_SC) {
-            Resolved(sc.hlsUrl(id), ScApi.UA, -1)
+            sc.hlsLink(id).let { Resolved(it.url, ScApi.UA, -1, it.ageMs) }
         } else if (source == SOURCE_VK) {
             Resolved(vk.streamUrl(id), VkApi.UA, -1)
         } else {

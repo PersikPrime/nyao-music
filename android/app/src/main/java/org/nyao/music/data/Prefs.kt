@@ -57,6 +57,7 @@ data class Settings(
     /** «Друзья» и «Настройки» отдельными кнопками в панели (иначе — внутри профиля) */
     val navFriends: Boolean = false,
     val navPrefs: Boolean = false,
+    val saveData: Boolean = false,
 ) {
     val isWaveLayout: Boolean get() = layout == "wave"
 }
@@ -105,6 +106,7 @@ class Prefs(context: Context) {
         },
         lyricsWordsFirst = sp.getBoolean("lyricsWordsFirst", true),
         navFriends = sp.getBoolean("navFriends", false),
+        saveData = sp.getBoolean("saveData", false),
         navPrefs = sp.getBoolean("navPrefs", false),
     )
 
@@ -154,6 +156,7 @@ class Prefs(context: Context) {
     }.also { LyricsApi.clearCache(); onSyncChange?.invoke("prefs") }
     fun setLyricsWordsFirst(v: Boolean) = update { putBoolean("lyricsWordsFirst", v) }.also { LyricsApi.clearCache(); onSyncChange?.invoke("prefs") }
     fun setNavFriends(v: Boolean) = update { putBoolean("navFriends", v) }
+    fun setSaveData(v: Boolean) = update { putBoolean("saveData", v) }
     fun setNavPrefs(v: Boolean) = update { putBoolean("navPrefs", v) }
     fun setUpdateChannel(v: String) = update { putString("updateChannel", v) }
     fun setWidgetStyle(v: String) = update { putString("widgetStyle", v) }

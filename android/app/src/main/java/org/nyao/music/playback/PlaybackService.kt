@@ -35,13 +35,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.nyao.music.MainActivity
 import org.nyao.music.R
+import org.nyao.music.data.Net
 import org.nyao.music.data.Repo
+import org.nyao.music.data.StreamPolicy
 
 /** Сообщения от плеера для интерфейса (ошибки потока и т. п.) */
 object PlaybackEvents {
@@ -77,18 +82,15 @@ class PlaybackService : MediaSessionService() {
     private var errorsInRow = 0
     private var spotify: org.nyao.music.spotify.SpotifySync? = null
 
-    override fun onCreate() {
-        super.onCreate()
-        Repo.init(this)
-        // пока играет музыка, телефоном можно управлять с компьютера (Nyao Connect)
-        Live.hold(this, "service")
+    private var checker: PlaybackCheck? = null
 
+    private fun newPlayer(recorder: StartRecorder): ExoPlayer {
         val http = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(30_000)
         val chunked = DataSource.Factory { ChunkedDataSource(http.createDataSource()) }
-        val resolving = ResolvingDataSource.Factory(chunked) { spec -> resolve(spec) }
+        val resolving = ResolvingDataSource.Factory(chunked) { spec -> resolve(spec, recorder) }
         // Кэш сверху: если трек уже на диске, ссылка у сервиса даже не запрашивается
         val cached = CacheDataSource.Factory()
             .setCache(PlaybackCache.get(this))
@@ -104,7 +106,8 @@ class PlaybackService : MediaSessionService() {
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val routed = DataSource.Factory { RoutingDataSource(offline.createDataSource(), resolving.createDataSource()) }
 
-        player = ExoPlayer.Builder(this)
+        return ExoPlayer.Builder(this)
+            .setLoadControl(PlaybackLoadControl())
             .setMediaSourceFactory(DefaultMediaSourceFactory(routed))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
@@ -113,9 +116,30 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        Repo.init(this)
+        // пока играет музыка, телефоном можно управлять с компьютера (Nyao Connect)
+        Live.hold(this, "service")
+
+        player = newPlayer(PlaybackPerformance.manual)
         player.addListener(listener)
         // треки Spotify: ExoPlayer ведёт очередь, звук — устройство Spotify
-        spotify = org.nyao.music.spotify.SpotifySync(player, scope).also { it.start() }
+        val sync = org.nyao.music.spotify.SpotifySync(player, scope).also { it.start() }
+        spotify = sync
+        checker = PlaybackCheck(player, sync, ::newPlayer, scope, ::prepareUpcoming).also { it.attach() }
+        scope.launch {
+            combine(Repo.prefs.settings, Net.metered) { settings, metered ->
+                StreamPolicy.saving(settings.saveData, metered)
+            }.distinctUntilChanged().collect { saving ->
+                if (saving) {
+                    preparation?.cancel()
+                    checker?.stop()
+                } else if (player.isPlaying) prepareNext()
+            }
+        }
         // плавные переходы: каждые 200 мс считаем, насколько приглушить начало и конец трека
         scope.launch {
             while (isActive) {
@@ -207,15 +231,13 @@ class PlaybackService : MediaSessionService() {
     }
 
     /** nyao://… → настоящая ссылка сервиса + нужный User-Agent */
-    private fun resolve(spec: DataSpec): DataSpec {
+    private fun resolve(spec: DataSpec, recorder: StartRecorder): DataSpec {
         if (spec.uri.scheme != "nyao") return spec
         val start = android.os.SystemClock.elapsedRealtime()
         val r = Repo.resolve(spec.uri)
-        if (spec.uri.host == org.nyao.music.data.SOURCE_SC) {
-            val id = spec.uri.pathSegments.firstOrNull()
-            val took = android.os.SystemClock.elapsedRealtime() - start
-            scope.launch { PlaybackPerformance.network("sc:$id", start, took) }
-        }
+        val id = "${spec.uri.host}:${spec.uri.pathSegments.firstOrNull()}"
+        val took = android.os.SystemClock.elapsedRealtime() - start
+        scope.launch { recorder.network(id, start, took, r.linkAgeMs) }
         val headers = HashMap(spec.httpRequestHeaders)
         r.userAgent?.let { headers["User-Agent"] = it }
         return spec.buildUpon().setUri(Uri.parse(r.url)).setHttpRequestHeaders(headers).build()
@@ -234,29 +256,41 @@ class PlaybackService : MediaSessionService() {
     private val playbackFlags by lazy { getSharedPreferences("playback-experiments", MODE_PRIVATE) }
     private var recovery: Job? = null
     private var preparation: Job? = null
+    private suspend fun prepareUpcoming(ids: List<String>) = coroutineScope {
+        val fast = playbackFlags.getBoolean("fast", true)
+        val count = StreamPolicy.lookAhead(playbackFlags.getBoolean("smart", true), false, savingData())
+        val upcoming = ids.take(count).distinct()
+        if (upcoming.any { it.startsWith("sp:") } && Repo.spotifyPlayable()) {
+            launch {
+                if (fast && !savingData()) runCatching { org.nyao.music.spotify.Spotify.auth.accessToken() }
+                if (isActive && !savingData()) runCatching { org.nyao.music.spotify.Spotify.engine.awaitReady() }
+            }
+        }
+        for (id in upcoming) {
+            if (!isActive || savingData()) break
+            if (id.startsWith("sc:")) withContext(Dispatchers.IO) {
+                runCatching { Repo.sc.prepareHls(id.substringAfter(':')) }
+            }
+        }
+    }
+
     private fun prepareNext() {
         preparation?.cancel()
         preparation = scope.launch {
-            delay(300)
-            val index = player.nextMediaItemIndex
-            if (!player.isPlaying || index !in 0 until player.mediaItemCount || player.repeatMode == Player.REPEAT_MODE_ONE) return@launch
+            delay(120)
+            if (!player.isPlaying || player.repeatMode == Player.REPEAT_MODE_ONE) return@launch
             val smart = playbackFlags.getBoolean("smart", true)
-            val fast = playbackFlags.getBoolean("fast", true)
-            val count = if (smart && !player.shuffleModeEnabled) 3 else 1
-            val network = getSystemService(android.net.ConnectivityManager::class.java)
-            val items = (index until minOf(player.mediaItemCount, index + count)).map { player.getMediaItemAt(it) }
-            if (items.any { it.mediaId.startsWith("sp:") } && Repo.spotifyPlayable()) {
-                launch {
-                    if (fast) runCatching { org.nyao.music.spotify.Spotify.auth.accessToken() }
-                    runCatching { org.nyao.music.spotify.Spotify.engine.awaitReady() }
-                }
+            val count = StreamPolicy.lookAhead(smart, player.shuffleModeEnabled, savingData())
+            val items = mutableListOf<MediaItem>()
+            val timeline = player.currentTimeline
+            var index = player.currentMediaItemIndex
+            for (step in 0 until count) {
+                if (index !in 0 until timeline.windowCount) break
+                index = timeline.getNextWindowIndex(index, player.repeatMode, player.shuffleModeEnabled)
+                if (index == player.currentMediaItemIndex || index !in 0 until player.mediaItemCount) break
+                items += player.getMediaItemAt(index)
             }
-            for (item in items.distinctBy { it.mediaId }) {
-                if (!isActive || !player.isPlaying || network?.isActiveNetworkMetered != false) break
-                if (!item.mediaId.startsWith("sc:")) continue
-                val id = item.mediaId.substringAfter(':')
-                withContext(Dispatchers.IO) { runCatching { Repo.sc.prepareHls(id) } }
-            }
+            prepareUpcoming(items.map { it.mediaId })
         }
     }
 
@@ -271,8 +305,9 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) preparation?.cancel()
             if (isPlaying) {
-                PlaybackPerformance.playing(player.currentMediaItem?.mediaId)
+                PlaybackPerformance.manual.playing(player.currentMediaItem?.mediaId)
                 prepareNext()
             }
             updateWidget()
@@ -282,14 +317,14 @@ class PlaybackService : MediaSessionService() {
             if (!playWhenReady) {
                 preparation?.cancel()
                 recovery?.cancel()
-                PlaybackPerformance.cancel()
+                PlaybackPerformance.manual.cancel()
             }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             recovery?.cancel()
             preparation?.cancel()
-            PlaybackPerformance.transition(mediaItem?.mediaId,
+            PlaybackPerformance.manual.transition(mediaItem?.mediaId,
                 mediaItem?.localConfiguration?.uri?.host != org.nyao.music.data.SOURCE_SPX)
             if (player.isPlaying) prepareNext()
             applyNorm()
@@ -313,7 +348,7 @@ class PlaybackService : MediaSessionService() {
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY) {
-                PlaybackPerformance.ready(player.currentMediaItem?.mediaId)
+                PlaybackPerformance.manual.ready(player.currentMediaItem?.mediaId)
                 errorsInRow = 0
                 applyNorm() // громкость YouTube известна только после получения ссылки
             }
@@ -324,7 +359,6 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            PlaybackPerformance.finish(player.currentMediaItem?.mediaId, false)
             handleError(error)
         }
 
@@ -658,6 +692,7 @@ class PlaybackService : MediaSessionService() {
             }
             return
         }
+        PlaybackPerformance.manual.finish(item.mediaId, false)
         errorsInRow++
         val track = Repo.track(item.mediaId)
         val reason = generateSequence<Throwable>(error) { it.cause }.mapNotNull { it.message }.lastOrNull() ?: error.errorCodeName
@@ -683,9 +718,11 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        PlaybackPerformance.cancel()
+        PlaybackPerformance.manual.cancel()
         Live.release("service")
         NyaoWidget.push(this, WidgetState())
+        checker?.detach()
+        checker = null
         spotify?.release()
         spotify = null
         scope.cancel()

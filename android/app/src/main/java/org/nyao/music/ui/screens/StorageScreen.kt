@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.nyao.music.data.Repo
 import org.nyao.music.playback.Offline
 import org.nyao.music.playback.PlaybackCache
 import org.nyao.music.playback.plural
@@ -98,6 +99,20 @@ fun StorageCard() {
         listOf(NyaoColors.Lavender, Color(0xFF7CE0C3), Color(0xFFFFD60A), Color(0xFFFFB4A8))
     }
     fun refresh() { tick++ }
+
+    val settings by Repo.prefs.settings.collectAsState()
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(18.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Экономия трафика", style = MaterialTheme.typography.titleSmall)
+            Text("В лимитных сетях Nyao пропускает подготовку очереди и держит около 12 секунд аудио в запасе. Буфером Spotify управляет сам сервис.",
+                style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
+        }
+        androidx.compose.material3.Switch(checked = settings.saveData, onCheckedChange = Repo.prefs::setSaveData)
+    }
 
     val u = usage
     val parts = if (u == null) emptyList() else listOf(u.audio, u.offline, u.covers, u.data)

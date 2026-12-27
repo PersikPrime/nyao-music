@@ -1,10 +1,6 @@
 package org.nyao.music.ui.screens
 
 import android.os.Build
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -111,39 +107,7 @@ fun DevSettings() {
             Kv("Память", "${(rt.totalMemory() - rt.freeMemory()) / 1048576} из ${rt.maxMemory() / 1048576} МБ")
         }
 
-        Group("Performance") {
-            val perf = org.nyao.music.playback.PlaybackPerformance
-            val samples by perf.samples.collectAsState()
-            val report = perf.report(samples)
-            Text("От выбора до старта по данным плеера или Spotify · P50 / P95 / максимум. До 200 попыток в памяти.",
-                style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
-            if (report.isEmpty()) Text("Выбери трек Spotify или SoundCloud.")
-            else {
-                if (graph) {
-                    val accent = MaterialTheme.colorScheme.primary
-                    val warn = MaterialTheme.colorScheme.error
-                    for ((source, history) in samples.groupBy { it.source }) {
-                        val points = history.takeLast(30)
-                        val limit = if (source == "sp") 850L else 1000L
-                        val max = maxOf(limit, points.maxOf { it.ms }).toFloat()
-                        Text(if (source == "sp") "Spotify" else "SoundCloud", style = MaterialTheme.typography.labelLarge)
-                        Canvas(Modifier.fillMaxWidth().height(42.dp)) {
-                            val width = size.width / 30f
-                            points.forEachIndexed { index, sample ->
-                                val bar = maxOf(1f, size.height * sample.ms.toFloat() / max)
-                                drawRect(if (!sample.ok || (sample.warm && sample.ms > limit)) warn else accent,
-                                    Offset(index * width, size.height - bar), Size(width * .78f, bar))
-                            }
-                            val y = size.height * (1f - limit.toFloat() / max)
-                            drawLine(accent.copy(alpha = .6f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-                        }
-                    }
-                }
-                Text(report, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Text)
-                Buttons("Скопировать" to { clip.setText(AnnotatedString("P50 / P95 / максимум, мс\n$report")) },
-                    "Очистить" to { perf.clear() })
-            }
-        }
+        Group("Performance") { PerformancePanel(graph) }
 
         Group("Тексты песен") {
             val t = current

@@ -44,6 +44,8 @@ object Net {
     // хотя музыка работает. Поэтому при неподтверждённой сети проверяем сами — открываются ли Яндекс или VK.
 
     private var cm: ConnectivityManager? = null
+    private val _metered = MutableStateFlow(true)
+    val metered: StateFlow<Boolean> = _metered
     private val _online = MutableStateFlow(true)
     /** Есть ли сейчас интернет. Меняется сразу, как система заметила: экраны могут перестроиться без запросов в сеть */
     val online: StateFlow<Boolean> = _online
@@ -85,6 +87,7 @@ object Net {
     }
 
     private fun update(caps: NetworkCapabilities?) {
+        _metered.value = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true
         val hasNet = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         val validated = hasNet && caps!!.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         if (validated || !hasNet) {
