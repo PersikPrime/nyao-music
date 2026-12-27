@@ -3,14 +3,30 @@ const targets = { sp: 850, sc: 1000 };
 const names = { sp: 'Spotify', sc: 'SoundCloud', ya: 'Яндекс', yt: 'YouTube', vk: 'VK' };
 const stages = ['request', 'metadata', 'buffer', 'command'];
 const historyKey = 'nyao.performance.158';
+export const hlsReasons = {
+  buffered: 'трек уже в буфере', progressive: 'прямая ссылка', open: 'сеанс недоступен',
+  denied: 'сервер отклонил ссылку',
+  resolve: 'нет ссылки', playlist: 'не загрузился плейлист', invalid: 'неполный плейлист',
+  map: 'сложная разметка инициализации', range: 'байтовые диапазоны', master: 'варианты потока',
+  tag: 'неподдерживаемый тег', url: 'недопустимый адрес сегмента', module: 'модуль недоступен',
+  mse: 'нет поддержки MediaSource', segment: 'не загрузился сегмент', parse: 'ошибка разбора плейлиста',
+  decode: 'ошибка разбора сегмента', media: 'ошибка аудио', engine: 'ошибка hls.js', timeout: 'таймаут'
+};
 function safeMetrics(data) {
   const clean = {};
   if (['progressive', 'hls-js', 'hls-buffer', 'hls-segments'].includes(data?.format)) clean.format = data.format;
   if (['hit', 'miss', 'pending'].includes(data?.cache)) clean.cache = data.cache;
-  for (const k of ['dns', 'tcp', 'resolve', 'playlist', 'headers', 'firstChunk', 'kbps', 'api']) {
+  if (['denied', 'playlist', 'segments'].includes(data?.retryReason)) clean.retryReason = data.retryReason;
+  for (const k of ['dns', 'tcp', 'resolve', 'refresh', 'retries', 'playlist', 'headers', 'firstChunk', 'kbps', 'api']) {
     if (Number.isSafeInteger(data?.[k]) && data[k] >= 0) clean[k] = data[k];
   }
   return clean;
+}
+
+function safeFallback(data) {
+  if (typeof data?.reason !== 'string' || !Object.hasOwn(hlsReasons, data.reason) ||
+      !Number.isSafeInteger(data.ms) || data.ms < 0) return;
+  return { ...safeMetrics(data), reason: data.reason, ms: data.ms };
 }
 
 function restore(row) {
@@ -20,7 +36,7 @@ function restore(row) {
   const marks = {};
   for (const k of stages) if (Number.isSafeInteger(row.stages?.[k])) marks[k] = row.stages[k];
   return { source: row.source, warm: !!row.warm, origin: row.origin, result: row.result,
-    ms: row.ms, stages: marks, network: safeMetrics(row.network) };
+    ms: row.ms, stages: marks, network: safeMetrics(row.network), hlsFallback: safeFallback(row.hlsFallback) };
 }
 
 export class PlaybackPerformance {
@@ -46,6 +62,12 @@ export class PlaybackPerformance {
 
   save() {
     try { this.storage?.setItem(historyKey, JSON.stringify(this.samples)); } catch {}
+  }
+
+  hlsFallback(seq, data) {
+    if (seq === this.seq && this.pending?.row.source === 'sc') {
+      this.pending.row.hlsFallback ??= safeFallback(data);
+    }
   }
 
   network(seq, data) {

@@ -196,6 +196,10 @@ export class StreamService {
     return this.errors.get(trackId) || null;
   }
 
+  cacheState(id) {
+    return this.cache.get(id)?.expires > Date.now() ? 'hit' : this.pending.has(id) ? 'pending' : 'miss';
+  }
+
   async resolve(trackId, force = false, signal) {
     const cached = this.cache.get(trackId);
     if (!force && cached && cached.expires > Date.now()) return cached;
@@ -273,7 +277,7 @@ export class StreamService {
     }).then(async res => {
       if (!res.ok) {
         await res.body?.cancel();
-        throw Error('HLS playlist HTTP ' + res.status);
+        throw Object.assign(Error('HLS playlist HTTP ' + res.status), { status: res.status });
       }
       const text = await res.text();
       return { text, index: entry.mime === 'audio/mpeg' ? segmentIndex(text, entry.url) : null };
@@ -299,7 +303,7 @@ export class StreamService {
     const trackId = decodeURIComponent(u.pathname.replace(/^\//, ''));
     const range = request.headers.get('range');
     this.planned.delete(trackId);
-    timing?.mark('cache', this.cache.get(trackId)?.expires > Date.now() ? 'hit' : this.pending.has(trackId) ? 'pending' : 'miss');
+    timing?.mark('cache', this.cacheState(trackId));
     for (let attempt = 0; attempt < 3; attempt++) {
       let entry;
       try {
@@ -307,13 +311,18 @@ export class StreamService {
       } catch (e) {
         return new Response(e.message, { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8' } });
       }
-      timing?.mark('resolve');
+      // Keep the first lookup paired with its cache state even after a forced refresh.
+      timing?.mark(attempt ? 'refresh' : 'resolve');
+      if (attempt) timing?.mark('retries', attempt);
       if (entry.hls) {
+        let stage = 'segments';
         try {
           if (request.signal?.aborted) return new Response(null, { status: 499 });
           let list;
           if (entry.source === 'sc' && !this.hls.has(trackId)) {
+            stage = 'playlist';
             list = await this.manifest(entry);
+            stage = 'segments';
             timing?.mark('playlist');
             if (options.streaming && list.index && !entry.bufferOnly) {
               timing?.mark('format', 'hls-segments');
@@ -340,6 +349,7 @@ export class StreamService {
           if (request.signal?.aborted) return new Response(null, { status: 499 });
           console.warn(`[stream] ${trackId}: HLS не скачался (${e.message}), обновляю ссылку`);
           this.errors.set(trackId, `HLS: ${e.message}`);
+          timing?.mark('retryReason', stage);
           this.cache.delete(trackId);
           this.hls.delete(trackId);
           continue;
@@ -362,6 +372,7 @@ export class StreamService {
       }
       if (entry.source === 'yt') console.log(`[stream] ${trackId} ${headers.Range} → ${upstream.status}`);
       if (failureKind(upstream.status) === 'expired-or-denied') {
+        timing?.mark('retryReason', 'denied');
         console.warn(`[stream] ${trackId}: источник ответил ${upstream.status}, обновляю ссылку`);
         this.errors.set(trackId, `источник ответил HTTP ${upstream.status}`);
         this.cache.delete(trackId);

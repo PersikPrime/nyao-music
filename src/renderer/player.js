@@ -84,8 +84,7 @@ export class Player extends EventTarget {
     audio.addEventListener('playing', () => {
       if (!audio.paused && audio.currentSrc === audio.src) {
         if (this.hls) {
-          this.hls.played();
-          this.performance.network(this.performance.seq, { format: 'hls-js', cache: this.hls.cache });
+          this.performance.network(this.performance.seq, this.hls.played());
         }
         this.performance.media('playing');
       }
@@ -333,7 +332,8 @@ export class Player extends EventTarget {
     }
     // Coalesce drag/reorder events. SpotifySync supplies consecutive Spotify tracks itself.
     this.prepareTimer = setTimeout(() => {
-      if (!this.playing || this.queue[this.index + 1] !== next) return;
+      if (this.queue[this.index + 1] !== next) return;
+      if (!this.playing && !(this.hls?.attaching && next.source === 'sc')) return;
       const ids = this.queuePlan();
       api.plan?.(ids).catch(() => {});
       if (next.source === 'sp') {
@@ -366,8 +366,10 @@ export class Player extends EventTarget {
       if (this.options.adaptive) url.searchParams.set('adaptive', '1');
     }
     this.stopHls();
-    const ordinary = (pos = 0) => {
-      if (this.current !== t) return;
+    const seq = this.performance.seq;
+    const ordinary = (pos = 0, fallback) => {
+      if (this.current !== t || this.performance.seq !== seq) return;
+      if (fallback) this.performance.hlsFallback(seq, fallback);
       this.hls = null;
       this.audio.src = url.href;
       if (pos > 0) {

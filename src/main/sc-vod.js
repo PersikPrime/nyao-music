@@ -1,35 +1,62 @@
+import { failureKind } from './playback-policy.js';
+
 // Expose only a finite, plain SoundCloud audio playlist. The renderer never
 // supplies a URL to fetch. Signed URLs and provider headers stay in main.
-export function vod(text, base) {
-  if (!text.startsWith('#EXTM3U') || text.length > 1024 * 1024) return null;
+function segmentUrl(line, base) {
+  let url;
+  try { url = new URL(line, base); } catch { return null; }
+  if (url.protocol !== 'https:' || url.port || url.username || url.password ||
+      !url.hostname.endsWith('.sndcdn.com')) return null;
+  return url.href;
+}
+
+function parseVod(text, base) {
+  if (!text.startsWith('#EXTM3U') || text.length > 1024 * 1024) return { reason: 'invalid' };
   const urls = [], lines = [];
-  let ended = false, duration = false;
+  let ended = false, duration = false, segments = 0;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    if (ended) return null;
+    if (ended) return { reason: 'invalid' };
     if (line.startsWith('#')) {
       if (line === '#EXT-X-ENDLIST') ended = true;
-      else if (/^#EXTINF:\d+(\.\d+)?,/.test(line)) {
+      else if (line.startsWith('#EXT-X-MAP:')) {
+        // One standalone fMP4 init segment. Never forward provider attributes or byte ranges.
+        const map = /^#EXT-X-MAP:URI="([^"]+)"$/.exec(line);
+        if (!map || urls.length || duration) return { reason: 'map' };
+        const init = segmentUrl(map[1], base);
+        if (!init) return { reason: 'url' };
+        urls.push(init);
+        lines.push('#EXT-X-MAP:URI="https://nyao.invalid/0"');
+        continue;
+      } else if (/^#EXTINF:\d+(\.\d+)?(,|$)/.test(line)) {
+        if (duration) return { reason: 'invalid' };
         duration = true;
         lines.push(line.split(',')[0] + ',');
         continue;
       } else if (!/^#(EXTM3U$|EXT-X-((VERSION|TARGETDURATION|MEDIA-SEQUENCE):\d+$|PLAYLIST-TYPE:VOD$|ALLOW-CACHE:(YES|NO)$|INDEPENDENT-SEGMENTS$|DISCONTINUITY$))/.test(line)) {
-        if (line.startsWith('#EXT')) return null;
+        if (line.startsWith('#EXT-X-BYTERANGE:')) return { reason: 'range' };
+        if (line.startsWith('#EXT-X-STREAM-INF:')) return { reason: 'master' };
+        if (line.startsWith('#EXT')) return { reason: 'tag' };
         continue;
       }
       lines.push(line);
       continue;
     }
-    if (!duration || urls.length >= 4096) return null;
-    const url = new URL(line, base);
-    if (url.protocol !== 'https:' || url.port || url.username || url.password ||
-        !url.hostname.endsWith('.sndcdn.com')) return null;
+    if (!duration || urls.length >= 4096) return { reason: 'invalid' };
+    const url = segmentUrl(line, base);
+    if (!url) return { reason: 'url' };
     lines.push('https://nyao.invalid/' + urls.length);
-    urls.push(url.href);
+    urls.push(url);
+    segments++;
     duration = false;
   }
-  return ended && urls.length && !duration ? { urls, text: lines.join('\n') + '\n' } : null;
+  return ended && segments && !duration ? { urls, text: lines.join('\n') + '\n' } : { reason: 'invalid' };
+}
+
+export function vod(text, base) {
+  const list = parseVod(text, base);
+  return list.reason ? null : list;
 }
 
 export class ScVod {
@@ -41,24 +68,44 @@ export class ScVod {
     this.active = null;
   }
 
+  // A late rejection must not evict a newer link or another account's entry.
+  discardDenied(state, status) {
+    if (!state.entry || failureKind(status) !== 'expired-or-denied') return false;
+    if (this.active === state && this.service.cache.get(state.id) === state.entry) {
+      this.service.cache.delete(state.id);
+    }
+    return true;
+  }
+
   async open(key, id) {
     if (typeof key !== 'string' || !/^[a-f0-9-]{36}$/.test(key) ||
         typeof id !== 'string' || !/^sc:\d{1,24}$/.test(id)) return null;
     this.close();
     const s = this.service;
-    if (s.hls.has(id)) return null;
-    const state = this.active = { key, controller: new AbortController() };
-    const cache = s.cache.get(id)?.expires > Date.now() ? 'hit' : s.pending.has(id) ? 'pending' : 'miss';
+    if (s.hls.has(id)) return { reason: 'buffered' };
+    const state = this.active = { key, id, controller: new AbortController() };
+    const started = performance.now();
+    const elapsed = () => Math.round(performance.now() - started);
+    const metrics = { cache: s.cacheState(id) };
     s.planned.delete(id);
-    const entry = await s.resolve(id);
-    if (!entry.hls || this.active !== state) return null;
-    const list = await s.manifest(entry);
+    let entry, list;
+    try {
+      entry = await s.resolve(id);
+      state.entry = entry;
+      metrics.resolve = elapsed();
+      if (this.active !== state) return null;
+      if (!entry.hls) return { ...metrics, reason: 'progressive' };
+      list = await s.manifest(entry);
+      metrics.playlist = elapsed();
+    } catch (error) {
+      if (this.discardDenied(state, error?.status)) return { ...metrics, reason: 'denied' };
+      return { ...metrics, reason: entry ? 'playlist' : 'resolve' };
+    }
     if (this.active !== state) return null;
-    const parsed = vod(list.text, entry.url);
-    if (!parsed) return null;
+    const parsed = parseVod(list.text, entry.url);
+    if (parsed.reason) return { ...metrics, reason: parsed.reason };
     state.urls = parsed.urls;
-    state.headers = entry.headers;
-    return { text: parsed.text, cache };
+    return { ...metrics, text: parsed.text };
   }
 
   async segment(key, index) {
@@ -66,9 +113,10 @@ export class ScVod {
     if (!state || key !== state.key || !Number.isInteger(index) || !state.urls?.[index]) throw Error('Inactive segment');
     const signal = AbortSignal.any([state.controller.signal, AbortSignal.timeout(10000)]);
     const response = await this.service.fetchers.sc(state.urls[index], {
-      headers: state.headers, redirect: 'error', signal
+      headers: state.entry.headers, redirect: 'error', signal
     });
     if (!response.ok || !response.body) {
+      this.discardDenied(state, response.status);
       await response.body?.cancel();
       throw Error('HLS HTTP ' + response.status);
     }

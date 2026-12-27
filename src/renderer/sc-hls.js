@@ -4,7 +4,7 @@ const manifest = 'https://nyao.invalid/track.m3u8';
 export function ipcLoader(Base, text, read) {
   return class extends Base {
     abort() { this.stats.aborted = true; }
-    destroy() { this.abort(); super.destroy(); }
+    destroy() { if (!this.stats.loading.end) this.abort(); super.destroy(); }
 
     async load(context, config, callbacks) {
       this.context = context;
@@ -34,11 +34,18 @@ export function ipcLoader(Base, text, read) {
 
 export function startHls(audio, api, track, fallback) {
   const key = crypto.randomUUID();
-  let hls, stopped = false;
-  const timer = setTimeout(fail, 5000);
+  const started = performance.now();
+  const elapsed = () => Math.round(performance.now() - started);
+  const metrics = { format: 'hls-js' };
+  let hls, stopped = false, playing = false;
+  const timer = setTimeout(() => fail('timeout'), 5000);
   const session = {
     attaching: true,
-    played() { clearTimeout(timer); },
+    played() {
+      clearTimeout(timer);
+      playing = true;
+      return metrics;
+    },
     stop() {
       if (stopped) return;
       stopped = true;
@@ -48,30 +55,48 @@ export function startHls(audio, api, track, fallback) {
     },
     fail
   };
-  function fail() {
+  function fail(reason = 'media') {
     if (stopped) return;
     const pos = audio.currentTime || 0;
     session.stop();
-    fallback(pos);
+    // A later seek or playback error must not rewrite a successful start.
+    fallback(pos, playing ? null : { ...metrics, reason, ms: elapsed() });
+  }
+  async function read(index) {
+    const bytes = await api.segment(key, index);
+    metrics.firstChunk ??= elapsed();
+    return bytes;
   }
   async function attach() {
-    const [list, { default: Hls }] = await Promise.all([
-      api.open(key, track.id), api.module().then(url => import(url))
+    const [list, module] = await Promise.all([
+      api.open(key, track.id).catch(() => null),
+      api.module().then(url => import(url)).catch(() => fail('module'))
     ]);
     if (stopped) return;
-    if (!list || !Hls.isSupported()) return fail();
-    session.cache = list.cache;
+    if (list) {
+      const { cache, resolve, playlist } = list;
+      Object.assign(metrics, { cache, resolve, playlist });
+    }
+    if (!list?.text) return fail(list?.reason || 'open');
+    const Hls = module.default;
+    if (!Hls.isSupported()) return fail('mse');
     hls = new Hls({
       enableWorker: false, maxBufferLength: 20, maxMaxBufferLength: 40, backBufferLength: 15,
-      loader: ipcLoader(Hls.DefaultConfig.loader, list.text, i => api.segment(key, i))
+      loader: ipcLoader(Hls.DefaultConfig.loader, list.text, read)
     });
-    hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal || data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR) fail(); });
+    hls.on(Hls.Events.ERROR, (_, data) => {
+      if (data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR) return fail('segment');
+      if (!data.fatal) return;
+      if (data.details === Hls.ErrorDetails.MANIFEST_PARSING_ERROR) return fail('parse');
+      if (data.details === Hls.ErrorDetails.FRAG_PARSING_ERROR) return fail('decode');
+      fail(data.type === Hls.ErrorTypes.MEDIA_ERROR ? 'media' : 'engine');
+    });
     hls.loadSource(manifest);
     if (stopped) return;
     hls.attachMedia(audio);
     session.attaching = false;
     audio.play().catch(() => {});
   }
-  attach().catch(fail);
+  attach().catch(() => fail('engine'));
   return session;
 }

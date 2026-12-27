@@ -1,10 +1,12 @@
 import { experiments } from './playback-options.js';
+import { hlsReasons } from './playback-performance.js';
 
 const names = { sp: 'Spotify', sc: 'SoundCloud', ya: 'Яндекс Музыка', yt: 'YouTube Music', vk: 'VK' };
 const origins = { auto: 'авто', input: 'нажатие', load: 'загрузка' };
 const formats = { 'hls-js': 'HLS · hls.js', progressive: 'Progressive', 'hls-buffer': 'HLS · целиком', 'hls-segments': 'HLS · сегменты' };
 const caches = { hit: 'ссылка в кэше', pending: 'запрос уже шёл', miss: 'новая ссылка' };
-const parts = { dns: 'DNS', tcp: 'TCP', resolve: 'До ссылки', playlist: 'До плейлиста',
+const retryReasons = { denied: 'отказ сервера', playlist: 'плейлист', segments: 'сегменты' };
+const parts = { dns: 'DNS', tcp: 'TCP', resolve: 'До ссылки', refresh: 'До новой ссылки', playlist: 'До плейлиста',
   headers: 'До заголовков', firstChunk: 'До данных', api: 'Ответ API' };
 
 export function playbackFlags(opts) {
@@ -32,7 +34,11 @@ export function performancePanel(stats, esc) {
   if (!samples.length) return '<div class="hint">Включи трек, чтобы увидеть время запуска.</div>';
   const last = samples.at(-1);
   const net = last.network || {};
-  const data = [formats[net.format], caches[net.cache]];
+  const data = [];
+  const fallback = last.hlsFallback;
+  if (fallback) data.push('hls.js → ' + hlsReasons[fallback.reason] + ' за ' + fallback.ms + ' мс', caches[fallback.cache]);
+  data.push(formats[net.format], fallback?.cache ? null : caches[net.cache]);
+  if (net.retries) data.push('Повторов ' + net.retries, retryReasons[net.retryReason]);
   for (const [k, label] of Object.entries(parts)) {
     if (net[k] != null) data.push(label + ' ' + net[k] + ' мс');
   }
@@ -40,11 +46,19 @@ export function performancePanel(stats, esc) {
   const [name, stages] = stats.lines()[0];
   const cards = summary.map(g => {
     const rows = samples.filter(r => r.source === g.source && r.warm === g.warm && r.origin === g.origin);
-    const cache = rows.filter(r => r.network?.cache);
-    const hits = cache.filter(r => r.network.cache === 'hit').length;
+    const cache = rows.filter(r => r.hlsFallback?.cache || r.network?.cache);
+    const hits = cache.filter(r => (r.hlsFallback?.cache || r.network?.cache) === 'hit' &&
+      r.hlsFallback?.reason !== 'denied' && !r.network?.retries).length;
     const rates = rows.map(r => r.network?.kbps).filter(Boolean);
     const detail = [];
     if (cache.length) detail.push('Ссылка из кэша ' + hits + '/' + cache.length);
+    const played = rows.filter(r => r.network?.format === 'hls-js' && r.result === 'playing').length;
+    const fallbacks = rows.filter(r => r.hlsFallback);
+    if (played || fallbacks.length) detail.push('hls.js ' + played + '/' + (played + fallbacks.length));
+    if (fallbacks.length) {
+      const { reason, ms } = fallbacks.at(-1).hlsFallback;
+      detail.push('Последний переход на обычный плеер — ' + esc(hlsReasons[reason]) + ', ' + ms + ' мс');
+    }
     if (rates.length) detail.push('Средняя скорость сегмента ' + (rates.reduce((a,b) => a+b, 0) / rates.length / 1000).toFixed(2) + ' Мбит/с');
     const met = g.within == null ? '' : `<b class="${g.over ? 'warn' : 'pass'}">${g.within}% ≤ ${g.limit} мс</b>`;
     return `<section class="perf-tile">
