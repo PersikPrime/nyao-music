@@ -38,6 +38,22 @@ internal object CheckPlan {
         return pools
     }
 
+    /** Same Spotify sample per service, rotated so a pair need not replay the same track twice. */
+    fun compare(pools: Map<String, List<Track>>, selected: Set<String>, count: Int): List<Track> {
+        require(count in counts)
+        val targets = pools[SOURCE_SP].orEmpty().take(count)
+        val others = ALL_SOURCES.filter { it in selected }.mapNotNull { pools[it] }.filter { it.isNotEmpty() }
+        if (SOURCE_SP !in selected || targets.isEmpty() || others.isEmpty()) return emptyList()
+        return buildList {
+            repeat(count) { i ->
+                others.forEachIndexed { index, pool ->
+                    add(pool[i % pool.size])
+                    add(targets[((i + index * maxOf(1, targets.size / 2)) % count) % targets.size])
+                }
+            }
+        }
+    }
+
     fun build(pools: Map<String, List<Track>>, selected: Set<String>, count: Int): List<Track> {
         require(count in counts)
         val active = sources.filter { it in selected }.mapNotNull { pools[it] }.filter { it.isNotEmpty() }

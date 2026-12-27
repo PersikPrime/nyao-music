@@ -80,7 +80,7 @@ internal class PlaybackCheck(
                         Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAYER_ERROR)) stop(restore = false)
             }
         }
-        val recorder = StartRecorder(true)
+        val recorder = StartRecorder(true, listenMs = duration)
         var probe: ExoPlayer? = null
         var preparation: Job? = null
         var completed = 0
@@ -222,7 +222,7 @@ internal class PlaybackCheck(
         currentCoroutineContext().ensureActive()
         suspend fun confirmed(since: Long) = engine.playback.filterNotNull().first {
             it.at >= since && it.isTrack(track.srcId) && !it.paused && !it.loading
-        }
+        }.also { recorder.sdkConfirmed(track.id, it.at) }
         if (next) {
             val advanced = withTimeoutOrNull(2000L) {
                 val sent = SystemClock.elapsedRealtime()

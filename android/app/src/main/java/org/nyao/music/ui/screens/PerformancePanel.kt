@@ -44,6 +44,7 @@ import org.nyao.music.data.Playlist
 import org.nyao.music.data.Net
 import org.nyao.music.data.Repo
 import org.nyao.music.data.SOURCE_SC
+import org.nyao.music.data.SOURCE_SP
 import org.nyao.music.data.StreamPolicy
 import org.nyao.music.data.Track
 import org.nyao.music.data.sourceName
@@ -87,6 +88,8 @@ internal fun PerformancePanel(graph: Boolean) {
     var failed by remember { mutableStateOf(false) }
     var duration by remember { mutableStateOf(5000L) }
     var selected by remember { mutableStateOf<Set<String>?>(null) }
+    var compare by remember { mutableStateOf(false) }
+    var byRoute by remember { mutableStateOf(false) }
     var count by remember { mutableStateOf(5) }
     val small = MaterialTheme.typography.bodySmall
     val list = selectedList
@@ -112,8 +115,14 @@ internal fun PerformancePanel(graph: Boolean) {
     val sources = CheckPlan.sources.filter { it in pools && Repo.canCheck(it) }
     val chosen = selected?.intersect(sources.toSet()) ?: if (ordered) sources.toSet()
         else setOfNotNull(sources.firstOrNull { it == SOURCE_SC } ?: sources.firstOrNull())
-    val plan = remember(pools, tracks, chosen, count, ordered) {
-        if (ordered) CheckPlan.ordered(tracks, chosen) else CheckPlan.build(pools, chosen, count)
+    val canCompare = !ordered && SOURCE_SP in chosen && chosen.size >= 3
+    val comparing = compare && canCompare
+    val plan = remember(pools, tracks, chosen, count, ordered, comparing) {
+        when {
+            ordered -> CheckPlan.ordered(tracks, chosen)
+            comparing -> CheckPlan.compare(pools, chosen, count)
+            else -> CheckPlan.build(pools, chosen, count)
+        }
     }
     val view = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(progress.running, view) {
@@ -185,7 +194,13 @@ internal fun PerformancePanel(graph: Boolean) {
                     }
                 }
                 if (!ordered) {
-                    Text("Запусков на сервис", style = small, color = NyaoColors.Muted)
+                    if (canCompare) {
+                        FilterChip(selected = comparing, onClick = { compare = !compare },
+                            label = { Text("Сравнить переходы в Spotify") })
+                        if (comparing) Text("После каждого сервиса запускаем Spotify. Набор треков Spotify одинаковый для каждого сервиса.",
+                            style = small, color = NyaoColors.Muted)
+                    }
+                    Text(if (comparing) "Запусков Spotify после каждого сервиса" else "Запусков на сервис", style = small, color = NyaoColors.Muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CheckPlan.counts.forEach { n ->
                             FilterChip(selected = n == count, onClick = { count = n }, label = { Text("$n") })
@@ -206,7 +221,7 @@ internal fun PerformancePanel(graph: Boolean) {
                 if (metered) Text("Сеть лимитная. На проверку уйдёт трафик.", style = small, color = MaterialTheme.colorScheme.error)
                 Button(
                     onClick = { checker?.start(plan, duration) },
-                    enabled = checker != null && chosen.isNotEmpty(),
+                    enabled = checker != null && plan.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Запустить · ${plan.size}") }
             }
@@ -233,15 +248,24 @@ internal fun PerformancePanel(graph: Boolean) {
         TextButton(onClick = { clip.setText(AnnotatedString(PlaybackPerformance.report(rows))) }) { Text("Текст") }
         TextButton(enabled = !progress.running, onClick = { PlaybackPerformance.clear() }) { Text("Очистить") }
     }
-    val groups = remember(rows) { PlaybackPerformance.groups(rows) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = !byRoute, onClick = { byRoute = false }, label = { Text("По сервисам") })
+        FilterChip(selected = byRoute, onClick = { byRoute = true }, label = { Text("По переходам") })
+    }
+    val groups = remember(rows, byRoute) {
+        if (byRoute) PlaybackPerformance.transitions(rows) else PlaybackPerformance.groups(rows)
+    }
+    if (byRoute) Text(if (groups.isEmpty()) "Пока нет переходов между треками."
+        else "Пауза Spotify считается от подтверждённой паузы SDK до выбора трека. Если начало неизвестно, замер пропускаем.",
+        style = small, color = NyaoColors.Muted)
     for (group in groups) {
         Column(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(18.dp)).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(group.title, style = MaterialTheme.typography.labelLarge)
+            Text(if (byRoute) group.transitionTitle else group.title, style = MaterialTheme.typography.labelLarge)
             if (graph) PerformanceBars(group)
-            Text(group.details(), style = small, color = NyaoColors.Text)
+            Text(if (byRoute) group.transitionDetails() else group.details(), style = small, color = NyaoColors.Text)
         }
     }
 }
