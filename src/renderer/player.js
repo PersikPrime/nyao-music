@@ -608,6 +608,7 @@ export class Player extends EventTarget {
     const order = this.mode === 'wave' ? ['off', 'one'] : ['off', 'all', 'one'];
     const i = order.indexOf(this.repeat);
     this.repeat = order[(i + 1) % order.length];
+    this.emit('repeat');
     this.prepareNext();
     this.emit('state');
     return this.repeat;

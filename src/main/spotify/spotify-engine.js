@@ -71,8 +71,11 @@ export class SpotifyEngine {
       try {
         token = await this.sp.accessToken();
       } catch (err) {
+        if (!own(e)) return;
         this.fail('auth', err.message || 'Нужно войти в Spotify');
       }
+      if (!own(e)) return;
+      this.sdkExpires = this.sp.tokens?.expires;
       this.exec(`window.__engine.resolveToken(${Number(id)}, ${JSON.stringify(token)})`);
     });
     ipcMain.on('sp:result', (e, id, ok, payload) => {
@@ -174,17 +177,19 @@ export class SpotifyEngine {
     this.win.webContents.on('console-message', (_e, level, message) => {
       if (level >= 2) this.note(`console: ${message}`);
     });
+    const owner = this.win;
     this.win.webContents.on('did-fail-load', (_e, code, desc, url, isMain) => {
-      if (isMain) this.fail('engine', `Страница плеера не загрузилась: ${desc}`);
+      if (isMain && this.win === owner) this.fail('engine', `Страница плеера не загрузилась: ${desc}`);
     });
     this.win.on('closed', () => {
-      this.win = null;
+      if (this.win === owner) this.win = null;
     });
     this.win.loadURL(PLAYER_URL);
   }
 
   release(status = { state: 'idle' }) {
     this.generation++;
+    this.sdkExpires = null;
     this.startPromise = null;
     for (const waiter of this.readyWaiters.splice(0)) waiter({ state: 'failed', message: status.message || 'Плеер Spotify остановлен' });
     if (this.started) {
@@ -240,7 +245,18 @@ export class SpotifyEngine {
   }
 
   pause() { return this.call('pause'); }
-  resume() { return this.call('resume'); }
+  needsReconnect() {
+    // Prewarming can already have refreshed Web API credentials while the SDK slept.
+    return this.refreshRequired || this.status.state === 'not_ready' ||
+      (this.sdkExpires && Date.now() >= this.sdkExpires - 60_000);
+  }
+
+  async resume() {
+    if (this.status.state !== 'ready' || this.needsReconnect()) {
+      throw new Error('Требуется переподключение Spotify');
+    }
+    return this.call('resume');
+  }
   seek(ms) { return this.call('seek', Math.max(0, Math.round(ms))); }
   nextTrack() { return this.call('nextTrack'); }
   setVolume(v) { return this.call('setVolume', Math.min(1, Math.max(0, v))); }
@@ -259,8 +275,21 @@ export class SpotifyEngine {
   }
 
   async playUris(uris, positionMs = 0, playback) {
-    const dev = await this.awaitReady();
+    // After sleep the SDK can still report ready with an expired session.
+    const generation = this.generation;
+    const tokens = this.sp.tokens;
+    if (this.needsReconnect() || (tokens?.refresh && Date.now() >= tokens.expires - 60_000)) {
+      await this.sp.accessToken(!!this.refreshRequired);
+      playback?.signal.throwIfAborted();
+      if (generation !== this.generation) throw new Error('Сеанс Spotify изменился');
+      this.refreshRequired = false;
+      this.release();
+    }
+    const ready = this.awaitReady();
+    const owner = this.generation;
+    const dev = await ready;
     playback?.signal.throwIfAborted();
+    if (owner !== this.generation) throw new Error('Сеанс Spotify изменился');
     await this.sp.playUris(dev, uris, positionMs, playback);
   }
 
@@ -310,6 +339,7 @@ export class SpotifyEngine {
         this.fail('init', `Spotify не запустил плеер: ${message}`);
         break;
       case 'authentication_error':
+        this.refreshRequired = true;
         this.fail('auth', `Spotify не принял вход — войди заново (${message})`);
         break;
       case 'account_error':

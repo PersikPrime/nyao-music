@@ -2421,7 +2421,7 @@ function pushRpc() {
       track: { title: t.title, artist: t.artist, album: t.album, cover: t.cover, source: t.source, srcId: t.srcId, albumId: t.albumId, url: t.url },
       playing: player.playing,
       position: a.currentTime || 0,
-      duration: Number.isFinite(a.duration) ? a.duration : t.duration || 0
+      duration: Number.isFinite(spotifySync.duration()) ? spotifySync.duration() : t.duration || 0
     } : null;
     api.rpc.update(info).catch(() => {});
   }, 400);
@@ -2442,7 +2442,7 @@ function pushControl() {
     const st = {
       playing: player.playing,
       position: a.currentTime || 0,
-      duration: Number.isFinite(a.duration) ? a.duration : (t && t.duration) || 0,
+      duration: Number.isFinite(spotifySync.duration()) ? spotifySync.duration() : (t && t.duration) || 0,
       live: !!player.live,
       liked: !!(t && player.liked.has(t.id)),
       volume: a.volume,
@@ -3897,7 +3897,7 @@ async function handleAction(el, e) {
       toast('Поток сломан — смотрим, как плеер восстановится');
       break;
     case 'dev-seek-end': {
-      const d = player.audio.duration;
+      const d = spotifySync.duration();
       if (Number.isFinite(d) && d > 8) player.seek(d - 6);
       break;
     }
@@ -4466,8 +4466,8 @@ function renderBar() {
 }
 let seeking = false;
 function updateTime() {
-  const a = player.audio;
-  const dur = Number.isFinite(a.duration) ? a.duration : (player.current && player.current.duration) || 0;
+  const duration = spotifySync.duration();
+  const dur = Number.isFinite(duration) ? duration : (player.current && player.current.duration) || 0;
   if (player.live) {
     $('#pb-cur').textContent = 'В эфире';
     const t = player.current;
@@ -4568,8 +4568,8 @@ seekEl.addEventListener('input', () => {
   setRangeFill(seekEl);
 });
 seekEl.addEventListener('change', () => {
-  const dur = player.audio.duration;
-  if (Number.isFinite(dur)) player.seek((seekEl.value / 1000) * dur);
+  const dur = spotifySync.duration();
+  if (Number.isFinite(dur) && dur > 0) player.seek((seekEl.value / 1000) * dur);
   seeking = false;
 });
 const volEl = $('#pb-vol');
@@ -4583,10 +4583,11 @@ volEl.addEventListener('input', () => {
 // колёсико: над полоской — перемотка (5 с, с Shift — 15 с), над громкостью — по 5%
 seekEl.addEventListener('wheel', (e) => {
   const a = player.audio;
-  if (!player.current || player.live || !Number.isFinite(a.duration)) return;
+  const duration = spotifySync.duration();
+  if (!player.current || player.live || !Number.isFinite(duration) || duration <= 0) return;
   e.preventDefault();
   const step = (e.shiftKey ? 15 : 5) * (e.deltaY < 0 ? 1 : -1);
-  player.seek(Math.max(0, Math.min(a.duration - 1, a.currentTime + step)));
+  player.seek(Math.max(0, Math.min(duration - 1, a.currentTime + step)));
 }, { passive: false });
 $('.vol').addEventListener('wheel', (e) => {
   e.preventDefault();

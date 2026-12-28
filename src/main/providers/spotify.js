@@ -60,6 +60,7 @@ export class SpotifyProvider {
     this.redirectUri = redirectUri;
     this.blockedUntil = 0;
     this.log = [];
+    this.session = 0;
     this.refreshing = null;
     this.server = null;
   }
@@ -72,7 +73,7 @@ export class SpotifyProvider {
     if (v === this.clientId) return;
     // токены выданы другому приложению — с новым Client ID они не годятся
     this.store.set('spClientId', v);
-    this.store.set('spTokens', null);
+    this.logout();
   }
   get hasClientId() {
     return CLIENT_RE.test(this.clientId);
@@ -102,6 +103,7 @@ export class SpotifyProvider {
   async login() {
     if (!this.hasClientId) throw new SpotifyError('Сначала впиши Client ID');
     if (this.server) throw new SpotifyError('Вход Spotify уже открыт — заверши его в браузере');
+    const session = this.session;
     const verifier = b64url(crypto.randomBytes(64));
     const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
     const state = b64url(crypto.randomBytes(16));
@@ -136,11 +138,20 @@ export class SpotifyProvider {
         this.openUrl(`${AUTHORIZE}?${q}`);
       });
     });
+    this.checkSession(session);
     const t = await this.tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: this.redirectUri, client_id: this.clientId, code_verifier: verifier });
+    this.checkSession(session);
+    this.logout();
     this.saveTokens(t);
   }
 
+  checkSession(session) {
+    if (session !== this.session) throw new SpotifyError('Сеанс Spotify изменился');
+  }
+
   logout() {
+    this.session++;
+    this.refreshing = null;
     this.store.set('spTokens', null);
   }
 
@@ -155,6 +166,7 @@ export class SpotifyProvider {
   }
 
   async tokenRequest(form) {
+    const session = this.session;
     const res = await this.fetch(TOKEN, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -163,7 +175,7 @@ export class SpotifyProvider {
     });
     const text = await res.text();
     if (!res.ok) {
-      if (res.status === 400 && text.includes('invalid_grant')) this.logout();
+      if (session === this.session && form.grant_type === 'refresh_token' && res.status === 400 && text.includes('invalid_grant')) this.logout();
       throw new SpotifyError(`Spotify не выдал доступ (${res.status}): ${text.slice(0, 200)}`, res.status);
     }
     return JSON.parse(text);
@@ -173,13 +185,18 @@ export class SpotifyProvider {
   async accessToken(force = false) {
     const t = this.tokens;
     if (!t || !t.refresh) throw new SpotifyError('Нужно войти в Spotify');
-    if (!force && t.access && Date.now() < t.expires - 60_000) return t.access;
+    const session = this.session;
+    if (!this.refreshing && !force && t.access && Date.now() < t.expires - 60_000) return t.access;
     if (!this.refreshing) {
       this.refreshing = this.tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: this.clientId })
-        .then((r) => this.saveTokens(r))
-        .finally(() => { this.refreshing = null; });
+        .then(r => {
+          this.checkSession(session);
+          this.saveTokens(r);
+        })
+        .finally(() => { if (session === this.session) this.refreshing = null; });
     }
     await this.refreshing;
+    this.checkSession(session);
     return this.tokens.access;
   }
 
@@ -187,10 +204,13 @@ export class SpotifyProvider {
 
   async request(method, path, query = {}, body = null, playback) {
     if (this.regionBlocked) throw new SpotifyError(REGION_MSG, 451);
+    const session = this.session;
     let refresh = false;
     for (let attempt = 1; attempt <= 3; attempt++) {
       playback?.signal.throwIfAborted();
+      this.checkSession(session);
       const token = await this.accessToken(refresh);
+      this.checkSession(session);
       playback?.signal.throwIfAborted();
       refresh = false;
       const url = `${BASE}/${path}${Object.keys(query).length ? '?' + new URLSearchParams(query) : ''}`;
@@ -202,6 +222,7 @@ export class SpotifyProvider {
         signal: playback ? AbortSignal.any([playback.signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs)
       });
       const text = await res.text();
+      this.checkSession(session);
       if (playback) playback.apiMs = Math.round(performance.now() - start);
       if (res.ok) return text ? JSON.parse(text) : null;
       const kind = failureKind(res.status);
