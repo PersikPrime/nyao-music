@@ -2,6 +2,7 @@ import { powerMonitor, app, BrowserWindow, ipcMain, protocol, net, shell, sessio
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { allowedSocialRequest } from './social-request.js';
 import { renderCover } from './cover-art.js';
 import { PendingLikes } from './pending-likes.js';
 import { parseDeepLink } from './deeplink.js';
@@ -1050,10 +1051,8 @@ function registerIpc() {
   handle('cloud:googleUnlink', () => cloud.request('DELETE', '/auth/google/link'));
   handle('cloud:me', () => cloud.me());
   // мини-соцсеть: профиль, друзья, приглашения, входящие — только эти адреса сервера
-  // весь путь целиком: без «..», «//» и чужих адресов вроде /friends/../devices/5
-  const SOCIAL_PATH = /^\/(profile|nick\/check|users\/search|users\/(?!\.)[A-Za-z0-9_.]{1,24}|friends|friends\/request|friends\/\d+(\/(accept|invite|react|match|mix))?|invites|invites\/[a-z0-9]{6,16}(\/use)?|share|inbox|inbox\/read|blocks|blocks\/\d+)(\?[A-Za-z0-9_.~%=&@+-]*)?$/;
   handle('social:api', (method, p, body) => {
-    if (!['GET', 'POST', 'PUT', 'DELETE'].includes(method) || typeof p !== 'string' || !SOCIAL_PATH.test(p)) throw new Error('Нельзя');
+    if (!allowedSocialRequest(method, p)) throw new Error('Нельзя');
     return cloud.request(method, p, body);
   });
   handle('cloud:removeDevice', (id) => cloud.removeDevice(id));

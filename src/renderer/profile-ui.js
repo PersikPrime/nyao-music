@@ -128,25 +128,22 @@ export function linkIcon(kind, size = 18) {
 
 /** Баннер: обрезка по центру до 3:1, не больше 1500×500, JPEG до ~360 КБ → base64 без префикса */
 export async function prepareBanner(file, maxBytes = 360 * 1024) {
-  const url = URL.createObjectURL(file);
+  // Декодируем локальный файл без blob: URL — img-src в приложении их не разрешает.
+  const img = await createImageBitmap(file).catch(() => {
+    throw new Error('Не получилось открыть картинку');
+  });
   try {
-    const img = await new Promise((resolve, reject) => {
-      const i = new Image();
-      i.onload = () => resolve(i);
-      i.onerror = () => reject(new Error('Не получилось открыть картинку'));
-      i.src = url;
-    });
     const want = 3;
-    let sw = img.naturalWidth;
-    let sh = Math.round(sw / want);
-    if (sh > img.naturalHeight) {
-      sh = img.naturalHeight;
+    let sw = img.width;
+    let sh = Math.max(1, Math.round(sw / want));
+    if (sh > img.height) {
+      sh = img.height;
       sw = Math.round(sh * want);
     }
-    const sx = Math.round((img.naturalWidth - sw) / 2);
-    const sy = Math.round((img.naturalHeight - sh) / 2);
+    const sx = Math.round((img.width - sw) / 2);
+    const sy = Math.round((img.height - sh) / 2);
     const w = Math.min(1500, sw);
-    const h = Math.round(w / want);
+    const h = Math.max(1, Math.round(w / want));
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -157,7 +154,7 @@ export async function prepareBanner(file, maxBytes = 360 * 1024) {
     }
     throw new Error('Картинка не сжимается до нужного размера — попробуй другую');
   } finally {
-    URL.revokeObjectURL(url);
+    img.close();
   }
 }
 

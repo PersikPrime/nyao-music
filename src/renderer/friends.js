@@ -1,5 +1,5 @@
 import { profileLink } from './social.js';
-import { avatarSvg, badgeSvg, cookiePath, tintOf, inkOn, cleanColor, linkIcon, linkLabel, prepareBanner, groupInbox, AVATAR_SHAPES, PROFILE_COLORS } from './profile-ui.js';
+import { avatarSvg, badgeSvg, cookiePath, tintOf, inkOn, cleanColor, linkIcon, linkLabel, prepareBanner, AVATAR_SHAPES, PROFILE_COLORS } from './profile-ui.js';
 // Мини-соцсеть на ПК: друзья и что они слушают, профиль, заявки, входящие, приглашения,
 // совпадение вкусов и «Микс на двоих». Экран собирается из HTML-строк, как и остальное приложение.
 // ctx — то, что даёт app.js: api, state, view, esc, coverHtml, badge, toast, go, player, copyText, ago.
@@ -73,9 +73,8 @@ export function createFriends(ctx) {
     const inv = s.invite;
     const me = myCard();
     const listening = s.friends.filter((f) => f.now);
-    const lab = ctx.socialLab?.();
-    const groups = (lab ? reactionSummary(s.inbox) : groupInbox(s.inbox)).slice(0, 8);
-    const previous = lab ? view.querySelector('.social-lab') : null;
+    const groups = reactionSummary(s.inbox).slice(0, 8);
+    const previous = view.querySelector('.social-lab');
     const filter = previous?.querySelector('[data-filter]');
     const focused = filter && document.activeElement === filter;
     const pos = previous?.scrollTop;
@@ -111,7 +110,6 @@ export function createFriends(ctx) {
         </aside>
       </div>
     </div>`;
-    if (!lab) return;
     const root = view.querySelector('.fr2');
     root.classList.add('social-lab');
     const list = root.querySelector('.fr2-list');
@@ -176,7 +174,7 @@ export function createFriends(ctx) {
       <div class="fr2-live-meta">
         <button class="fr2-live-who link-plain" data-action="fr-open" data-id="${esc(f.id)}">${avatar(f, 28)}<span>${esc(display(f))}</span></button>
         <div class="t">${esc(n.track.title)}</div><div class="s">${badge(n.track.source)}${esc(n.track.artist)}</div>
-        <div class="fr2-live-acts"><span class="muted">${n.playing ? 'слушает сейчас' : 'слушал ' + ago(n.updatedAt)}</span><button class="btn" data-action="fr-play-friend" data-id="${esc(f.id)}">Включить себе</button>${ctx.socialLab?.() ? `<button class="btn" data-action="fr-live-room" data-id="${esc(f.id)}">Слушать вместе</button>` : ''}</div>
+        <div class="fr2-live-acts"><span class="muted">${n.playing ? 'слушает сейчас' : 'слушал ' + ago(n.updatedAt)}</span><button class="btn" data-action="fr-play-friend" data-id="${esc(f.id)}">Включить себе</button><button class="btn" data-action="fr-live-room" data-id="${esc(f.id)}">Слушать вместе</button></div>
       </div>
     </div>`;
   }
@@ -327,15 +325,18 @@ export function createFriends(ctx) {
     const p = s.profile;
     if (!p) {
       view.innerHTML = '<div class="scroll friends"><div class="skeleton" style="height:240px;border-radius:28px"></div></div>';
-      call('GET', '/profile').then((x) => { s.profile = x; renderProfile(); }).catch((e) => toast(e.message, true));
+      call('GET', '/profile').then((x) => {
+        if (state.route !== 'profile' || s.profile) return;
+        s.profile = x;
+        renderProfile();
+      }).catch((e) => toast(e.message, true));
       return;
     }
     const color = cleanColor(p.color);
     const chip = (id, label) => `<button class="chip ${p.visibility === id ? 'on' : ''}" data-action="fr-vis" data-v="${id}">${label}</button>`;
     const sw = (key, title, hint) => `<label class="fr-switch"><span><b>${title}</b><span class="hint">${hint}</span></span><input type="checkbox" data-action="fr-toggle" data-k="${key}" ${p[key] ? 'checked' : ''}></label>`;
     const me = { ...myCard(), shape: p.avatarShape, color: p.color };
-    const lab = ctx.socialLab?.();
-    const old = lab && view.querySelector('.lab-editor');
+    const old = view.querySelector('.lab-editor');
     const draft = old && !reset && old.querySelector('form');
     const links = s.linkDraft || (draft && [...draft.querySelectorAll('[name=link]')].map(i => i.value)) || (p.links || []).map((l) => l.url);
     const cur = player.current;
@@ -344,19 +345,19 @@ export function createFriends(ctx) {
       <h1 class="page">Мой профиль</h1>
       <section class="pf-preview">${bannerHtml(p, color)}<div class="pf-preview-row">${avatarSvg(me, 96, esc, { ring: 6 })}<div><b>${esc(display(me))}</b><span>@${esc(p.nick)}</span></div></div></section>
 
-      <section class="card" data-pane="1"><div class="eyebrow">Баннер</div>
+      <section data-pane="1"><div class="eyebrow">Баннер</div>
         <span class="hint">Картинка 3:1 над профилем — обрежем по центру. Видна сразу, модераторы Nyao могут её снять.</span>
         <div class="pf-row"><button class="btn primary" data-action="fr-banner-pick">${p.banner ? 'Заменить' : 'Загрузить'}</button>${p.banner ? '<button class="btn" data-action="fr-banner-remove">Убрать</button>' : ''}<input type="file" accept="image/png,image/jpeg,image/webp" hidden data-banner-file></div></section>
 
-      <section class="card" data-pane="1"><div class="eyebrow">Цвет профиля</div>
+      <section data-pane="1"><div class="eyebrow">Цвет профиля</div>
         <span class="hint">Красит шапку, аватар и кнопки у тех, кто открывает твой профиль.</span>
         <div class="pf-swatches">${PROFILE_COLORS.map((c) => `<button class="pf-swatch ${c === color ? 'on' : ''}" style="background:${c}" data-action="fr-color" data-v="${c}" aria-label="Цвет ${c}"></button>`).join('')}
           <label class="pf-swatch custom ${PROFILE_COLORS.includes(color) ? '' : 'on'}" title="Свой цвет"><input type="color" value="${color.toLowerCase()}" data-color-custom><span>+</span></label></div></section>
 
-      <section class="card" data-pane="1"><div class="eyebrow">Форма аватара</div>
+      <section data-pane="1"><div class="eyebrow">Форма аватара</div>
         <div class="pf-shapes">${AVATAR_SHAPES.map(([id, label]) => `<button class="pf-shape ${(p.avatarShape || 'cookie') === id ? 'on' : ''}" data-action="fr-shape" data-v="${id}">${avatarSvg({ ...me, shape: id }, 72, esc)}<span>${label}</span></button>`).join('')}</div></section>
 
-      <section class="card" data-pane="0"><form data-form="fr-profile" class="fr-form">
+      <section data-pane="0"><form data-form="fr-profile" class="fr-form">
         <label>Ник<div class="fr-nick"><span>@</span><input name="nick" value="${esc(p.nick)}" maxlength="24" autocomplete="off" spellcheck="false"></div><span class="hint">Латиница, цифры, точка и _ · по нему тебя найдут</span></label>
         <label>О себе<textarea name="bio" maxlength="160" rows="2">${esc(p.bio)}</textarea></label>
         <div class="fr-form-links"><span class="lbl">Ссылки · до 6</span>
@@ -365,11 +366,11 @@ export function createFriends(ctx) {
           <span class="hint">Telegram, ВК, YouTube, SoundCloud, Spotify, Instagram, TikTok, X, Twitch, GitHub, Discord или свой сайт.</span></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary">Сохранить</button>${p.nickSet ? '<button class="btn" type="button" data-action="fr-share-profile">Поделиться профилем</button>' : ''}</div></form></section>
 
-      <section class="card" data-pane="0"><div class="eyebrow">Профильный трек</div>
+      <section data-pane="0"><div class="eyebrow">Профильный трек</div>
         ${p.statusTrack ? trackCard(p.statusTrack, 'Сейчас на профиле', 'fr-play-mystatus', color) : '<span class="hint">Трек, который видят на твоём профиле — как песня на странице.</span>'}
         <div class="pf-row">${cur ? `<button class="btn primary" data-action="fr-status-set">Поставить «${esc(cur.title)}»</button>` : '<span class="hint">Включи трек — и его можно будет поставить сюда.</span>'}${p.statusTrack ? '<button class="btn" data-action="fr-status-clear">Убрать</button>' : ''}</div></section>
 
-      <section class="card" data-pane="2"><div class="eyebrow">Кто видит профиль</div>
+      <section data-pane="2"><div class="eyebrow">Кто видит профиль</div>
         <div class="chips">${chip('all', 'Все')}${chip('friends', 'Друзья')}${chip('nobody', 'Никто')}</div>
         <span class="hint">${p.visibility === 'all' ? 'Профиль и статистику видят все, кто тебя найдёт. Что ты слушаешь сейчас — только друзья.' : p.visibility === 'nobody' ? 'Тебя находят только по точному нику, профиль закрыт даже для друзей.' : 'Профиль открыт только друзьям. Остальные видят ник и аватар.'}</span>
         ${sw('showNow', 'Показывать, что слушаю сейчас', 'Друзья видят трек в реальном времени')}
@@ -378,52 +379,50 @@ export function createFriends(ctx) {
         ${sw('invisible', 'Невидимка', 'Пока включено, никто не видит, что ты слушаешь')}
         ${sw('friendPopups', 'Окошки от друзей', 'Всплывают в углу экрана, когда Nyao свёрнут')}
       </section>
-      ${s.blocked && s.blocked.length ? `<section class="card" data-pane="2"><div class="eyebrow">Заблокированные</div>${s.blocked.map((u) => `<div class="fr-req">${avatar(u, 36)}<span class="fr-name"><b>${esc(display(u))}</b></span><button class="btn" data-action="fr-unblock" data-id="${esc(u.id)}">Разблокировать</button></div>`).join('')}</section>` : ''}
+      ${s.blocked && s.blocked.length ? `<section data-pane="2"><div class="eyebrow">Заблокированные</div>${s.blocked.map((u) => `<div class="fr-req">${avatar(u, 36)}<span class="fr-name"><b>${esc(display(u))}</b></span><button class="btn" data-action="fr-unblock" data-id="${esc(u.id)}">Разблокировать</button></div>`).join('')}</section>` : ''}
     </div>`;
-    if (lab) {
-      const root = view.querySelector('.pf-edit');
-      root.classList.add('lab-editor');
-      const preview = root.querySelector('.pf-preview');
-      const form = root.querySelector('form');
-      if (draft) {
-        for (const name of ['nick', 'bio']) form.elements[name].value = draft.elements[name].value;
-      }
-      preview.insertAdjacentHTML('beforeend', `
-        <button class="btn lab-banner" data-action="fr-banner-pick">Изменить баннер</button>
-        <div class="lab-bio"></div><div class="lab-links"></div>
-        ${p.statusTrack ? trackCard(p.statusTrack, 'Трек профиля', 'fr-play-mystatus', color) : ''}`);
-      function refresh() {
-        preview.querySelector('.pf-preview-row div span').textContent = '@' + form.elements.nick.value.replace(/^@/, '');
-        preview.querySelector('.lab-bio').textContent = form.elements.bio.value;
-        preview.querySelector('.lab-links').textContent = formLinks(form).join(' · ');
-      }
-      form.oninput = refresh;
-      refresh();
-      const pane = document.createElement('div');
-      pane.className = 'lab-pane card';
-      pane.innerHTML = '<div class="lab-tabs"></div>';
-      pane.append(...root.querySelectorAll('[data-pane]'));
-      const layout = document.createElement('div');
-      layout.className = 'lab-layout';
-      layout.append(preview, pane);
-      root.append(layout);
-      const tabs = pane.firstElementChild;
-      function select(value) {
-        root.dataset.tab = value;
-        for (const button of tabs.children) button.setAttribute('aria-pressed', String(button.value === value));
-        for (const card of pane.querySelectorAll('[data-pane]')) card.hidden = card.dataset.pane !== value;
-      }
-      ['Основное', 'Оформление', 'Приватность'].forEach((label, index) => {
-        const button = document.createElement('button');
-        button.textContent = label;
-        button.value = String(index);
-        button.onclick = () => select(button.value);
-        tabs.append(button);
-      });
-      select(old?.dataset.tab || '0');
-      root.scrollTop = old?.scrollTop || 0;
-      s.linkDraft = null;
+    const root = view.querySelector('.pf-edit');
+    root.classList.add('lab-editor');
+    const preview = root.querySelector('.pf-preview');
+    const form = root.querySelector('form');
+    if (draft) {
+      for (const name of ['nick', 'bio']) form.elements[name].value = draft.elements[name].value;
     }
+    preview.insertAdjacentHTML('beforeend', `
+      <button class="btn lab-banner" data-action="fr-banner-pick">Изменить баннер</button>
+      <div class="lab-bio"></div><div class="lab-links"></div>
+      ${p.statusTrack ? trackCard(p.statusTrack, 'Трек профиля', 'fr-play-mystatus', color) : ''}`);
+    function refresh() {
+      preview.querySelector('.pf-preview-row div span').textContent = '@' + form.elements.nick.value.replace(/^@/, '');
+      preview.querySelector('.lab-bio').textContent = form.elements.bio.value;
+      preview.querySelector('.lab-links').textContent = formLinks(form).join(' · ');
+    }
+    form.oninput = refresh;
+    refresh();
+    const pane = document.createElement('div');
+    pane.className = 'lab-pane card';
+    pane.innerHTML = '<div class="lab-tabs"></div>';
+    pane.append(...root.querySelectorAll('[data-pane]'));
+    const layout = document.createElement('div');
+    layout.className = 'lab-layout';
+    layout.append(preview, pane);
+    root.append(layout);
+    const tabs = pane.firstElementChild;
+    function select(value) {
+      root.dataset.tab = value;
+      for (const button of tabs.children) button.setAttribute('aria-pressed', String(button.value === value));
+      for (const card of pane.querySelectorAll('[data-pane]')) card.hidden = card.dataset.pane !== value;
+    }
+    ['Основное', 'Оформление', 'Приватность'].forEach((label, index) => {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.value = String(index);
+      button.onclick = () => select(button.value);
+      tabs.append(button);
+    });
+    select(old?.dataset.tab || '0');
+    root.scrollTop = old?.scrollTop || 0;
+    s.linkDraft = null;
     // окошки — локальная настройка компьютера, не сервера
     const pop = view.querySelector('[data-k="friendPopups"]');
     if (pop) pop.checked = !state.settings || state.settings.friendPopups !== false;
@@ -543,7 +542,7 @@ export function createFriends(ctx) {
       }
       case 'fr-live-room': {
         const friend = s.friends.find(f => f.id === id);
-        if (!friend || !ctx.socialLab?.()) return true;
+        if (!friend) return true;
         if (!state.room) await ctx.createRoom();
         if (state.room) {
           await call('POST', `/friends/${encodeURIComponent(id)}/invite`);
@@ -581,12 +580,21 @@ export function createFriends(ctx) {
         return true;
       case 'fr-toggle': {
         const k = el.dataset.k;
-        if (k === 'friendPopups') {
-          state.settings = await api.settings.set({ friendPopups: el.checked });
-          return true;
+        const checked = el.checked;
+        el.disabled = true;
+        try {
+          if (k === 'friendPopups') {
+            state.settings = await api.settings.set({ friendPopups: checked });
+          } else {
+            s.profile = await call('PUT', '/profile', { [k]: checked });
+            if (k === 'invisible' && s.profile.invisible) toast('Невидимка включена');
+          }
+        } catch (error) {
+          el.checked = !checked;
+          throw error;
+        } finally {
+          el.disabled = false;
         }
-        s.profile = await call('PUT', '/profile', { [k]: el.checked });
-        if (k === 'invisible' && el.checked) toast('Невидимка включена');
         return true;
       }
       case 'fr-play-friend': {
