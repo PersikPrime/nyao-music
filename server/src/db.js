@@ -46,6 +46,9 @@ export const SCHEMA = [
     played_at TIMESTAMPTZ NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS plays_user_time ON plays (user_id, played_at)`,
+  // Старые повторы остаются в истории с NULL. Новые отправки одного события уникальны.
+  `ALTER TABLE plays ADD COLUMN IF NOT EXISTS dedup_v1 BOOLEAN`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS plays_event_v1 ON plays (user_id, track_id, played_at, dedup_v1)`,
   `CREATE TABLE IF NOT EXISTS state (
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     key TEXT NOT NULL,

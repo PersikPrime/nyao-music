@@ -38,11 +38,16 @@ export function summarize(rows, { tz = 0 } = {}) {
   let plays = 0;
   let skips = 0;
   let first = null;
+  const seen = new Set();
   for (const r of rows) {
     const at = new Date(r.played_at).getTime();
     if (!Number.isFinite(at)) continue;
     const listened = Math.max(0, Math.min(Number(r.listened) || 0, Number(r.duration) > 0 ? Number(r.duration) : Infinity));
+    const event = at + ':' + r.track_id;
+    if (seen.has(event)) continue;
+    seen.add(event);
     if (r.skipped) skips++;
+    if (!listened) continue;
     if (r.skipped && listened < 30) continue;
     plays++;
     seconds += listened;
