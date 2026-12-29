@@ -10,8 +10,11 @@ const base = 'https://cf-media.sndcdn.com/playlist';
 const manifest = '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,secret\n/part?secret=123\n#EXT-X-ENDLIST';
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-test('SoundCloud experiment is opt-in and accepts a finite VOD without byte offsets', () => {
-  assert.equal(options().hlsJs, false);
+test('SoundCloud hls.js defaults on and accepts a finite VOD without byte offsets', () => {
+  assert.equal(options().hlsJs, true);
+  assert.equal(options({ fast: false }).hlsJs, true);
+  assert.equal(options({ hlsJs: false }).hlsJs, false);
+  assert.equal(options().persist, false);
   const list = vod(manifest, base);
   assert.deepEqual(list.urls, ['https://cf-media.sndcdn.com/part?secret=123']);
   assert.doesNotMatch(list.text, /secret|sndcdn/);

@@ -1,6 +1,6 @@
 export const experiments = {
   smart: ['Smart Preloading', 'Готовить ссылки SoundCloud для очереди и открытого плейлиста.'],
-  hlsJs: ['SoundCloud · hls.js', 'Эксперимент для следующих треков. Если формат не подходит, включится обычный плеер.'],
+  hlsJs: ['SoundCloud · hls.js', 'Воспроизводить HLS по сегментам. Если формат не подходит, включится обычный плеер.'],
   streaming: ['SoundCloud Streaming v2', 'Начинать с первого сегмента HLS, если известны точные границы.'],
   adaptive: ['Adaptive Buffering', 'Подстраивать число сегментов в работе под скорость загрузки.'],
   fast: ['Spotify Fast Start', 'Заранее подключаться к Spotify и проверять запуск по состоянию SDK.'],
@@ -9,7 +9,7 @@ export const experiments = {
 };
 
 export function options(saved = {}) {
-  return Object.fromEntries(Object.keys(experiments).map(k => [k, saved?.[k] ?? (k !== 'persist' && k !== 'hlsJs')]));
+  return Object.fromEntries(Object.keys(experiments).map(k => [k, saved?.[k] ?? (k !== 'persist')]));
 }
 
 export function ahead(tracks, connection, smart) {

@@ -33,6 +33,7 @@ body.mac {
 /* Фон окрашивается в цвет источника текущего трека */
 .mac.src-yt .b1 { background: #b3261e; }
 .mac.src-ya .b3 { background: #d4a000; }
+.mac.src-sp .b3 { background: var(--sp); }
 
 .mac .app { background: transparent; }
 .mac .titlebar { display: none; }

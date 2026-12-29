@@ -398,7 +398,7 @@ function renderRail() {
   let extra = '';
   if (IS_MAC) {
     const pls = (state.lib.lists || []).slice(0, 7);
-    const colors = { ya: '#FFD60A', yt: '#FF453A', sc: '#FF5500', vk: '#0077FF', mix: '#7A6CFF' };
+    const colors = { ya: '#FFD60A', yt: '#FF453A', sc: '#FF5500', vk: '#0077FF', sp: 'var(--sp)', mix: '#7A6CFF' };
     extra = `<div class="side-extra">
       ${pls.length ? '<div class="side-title">Плейлисты</div>' : ''}
       ${pls.map((p) => `<button class="side-pl" data-open-pl="${esc(p.id)}"><span class="sw" style="background:${colors[p.source] || '#7A6CFF'}"></span><span class="nm">${esc(p.title)}</span></button>`).join('')}
@@ -628,7 +628,7 @@ const Q_ICON = {
   list: 'M5 7h14M5 12h14M5 17h9',
   wave: 'M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0'
 };
-const SRC_TINT = { ya: ['#2A2208', '#FFD60A'], yt: ['#2A0E0C', '#FF6A5C'], sc: ['#2A1408', '#FF8A3D'], vk: ['#0A1E36', '#5AA9FF'], mix: ['#141220', 'var(--accent)'] };
+const SRC_TINT = { ya: ['#2A2208', '#FFD60A'], yt: ['#2A0E0C', '#FF6A5C'], sc: ['#2A1408', '#FF8A3D'], vk: ['#0A1E36', '#5AA9FF'], sp: ['#0B2E1A', 'var(--sp)'], mix: ['#141220', 'var(--accent)'] };
 /** Плитки «Мне нравится»: общая и, если включено, по сервисам */
 function likedEntries() {
   const c = state.lib.counts || {};
@@ -4462,6 +4462,7 @@ function renderBar() {
   $('#pb-repeat').classList.toggle('on', player.repeat !== 'off');
   document.body.classList.toggle('src-ya', !!t && t.source === 'ya');
   document.body.classList.toggle('src-yt', !!t && t.source === 'yt');
+  document.body.classList.toggle('src-sp', !!t && t.source === 'sp');
   Ribbon.setPlaying(player.playing);
 }
 let seeking = false;
