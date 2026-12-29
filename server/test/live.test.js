@@ -180,3 +180,28 @@ test('Очередь в «сейчас играет»: хранится, пер�
     server.close();
   }
 });
+
+test('Повторная доставка истории, реальные повторы и быстрые пропуски', async () => {
+  const { server, call } = await setup();
+  try {
+    const a = { token: (await login(call, 'ПК')).token };
+    const at = Date.now() - 600000;
+    const play = { trackId: 'sp:1', source: 'sp', artist: 'A', title: 'One', duration: 180, listened: 180, playedAt: at };
+    const old = { ...play, track_id: play.trackId, played_at: new Date(at) };
+    assert.equal(summarize(Array(58).fill(old)).plays, 1);
+    const send = plays => call('POST', '/history', { ...a, body: { plays } });
+    await send([play]);
+    await send([...Array(57).fill(play), { ...play, playedAt: at + 180000 },
+      { ...play, playedAt: at + 181000, skipped: true, listened: 1 },
+      { ...play, playedAt: at + 182000, listened: 0 }]);
+    assert.equal((await call('GET', '/history', a)).json.plays.length, 4);
+    const { nick } = (await call('GET', '/profile', a)).json;
+    const profile = (await call('GET', '/users/' + nick, a)).json;
+    const stats = (await call('GET', '/stats?period=week', a)).json;
+    for (const s of [stats, profile.stats]) {
+      assert.equal(s.plays, 2);
+      assert.equal(s.minutes, 6);
+      assert.equal(s.topTracks[0].plays, 2);
+    }
+  } finally { server.close(); }
+});

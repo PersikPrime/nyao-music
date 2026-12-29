@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -166,7 +164,7 @@ fun TrackRow(
     shape: Shape = RoundedCornerShape(6.dp),
     coverSize: Dp = 48.dp,
 ) {
-    var menu by remember { mutableStateOf(false) }
+    var menu by remember(track.id) { mutableStateOf(false) }
     val alpha = if (track.available) 1f else 0.4f
     Row(
         modifier
@@ -180,9 +178,10 @@ fun TrackRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box {
-            Cover(track.cover, Modifier.size(coverSize), RoundedCornerShape(14.dp))
+            val art = org.nyao.music.ui.theme.coverShape(14.dp)
+            Cover(track.cover, Modifier.size(coverSize), art)
             if (current) {
-                Box(Modifier.size(coverSize).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(coverSize).clip(art).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                     Icon(NyaoIcons.Equalizer, null, tint = NyaoColors.Lavender)
                 }
             }
@@ -207,18 +206,12 @@ fun TrackRow(
                 )
             }
         }
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(NyaoIcons.MoreVert, "Ещё", tint = NyaoColors.Muted) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Играть следующим") }, onClick = { menu = false; onPlayNext() })
-                DropdownMenuItem(text = { Text("В конец очереди") }, onClick = { menu = false; org.nyao.music.playback.PlayerConnection.addToQueue(track) })
-                DropdownMenuItem(text = { Text("Похожее · радио по треку") }, onClick = { menu = false; org.nyao.music.playback.PlayerConnection.startRadio(track) })
-                if (org.nyao.music.data.Repo.cloud.loggedIn) DropdownMenuItem(text = { Text("Отправить другу") }, onClick = { menu = false; org.nyao.music.playback.Friends.shareRequest.value = track })
-                if (onArtist != null) DropdownMenuItem(text = { Text("Исполнитель") }, onClick = { menu = false; onArtist() })
-                if (onAlbum != null) DropdownMenuItem(text = { Text("Альбом") }, onClick = { menu = false; onAlbum() })
-                DropdownMenuItem(text = { Text(if (liked) "Убрать из «Мне нравится»" else "Мне нравится") }, onClick = { menu = false; onLike(!liked) })
-            }
+        IconButton(onClick = { menu = true }) {
+            Icon(NyaoIcons.MoreVert, "Ещё", tint = if (current) NyaoColors.OnPrimary else NyaoColors.Muted)
         }
+    }
+    if (menu) {
+        TrackActionsSheet(track, liked, onPlayNext, onLike, onArtist, onAlbum, onDismiss = { menu = false })
     }
 }
 

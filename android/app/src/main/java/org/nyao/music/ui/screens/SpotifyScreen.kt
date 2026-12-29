@@ -49,7 +49,6 @@ import org.nyao.music.spotify.Spotify
 import org.nyao.music.spotify.SpotifyAuth
 import org.nyao.music.spotify.SpotifyEngine
 import org.nyao.music.ui.AppModel
-import org.nyao.music.ui.components.PolarShape
 import org.nyao.music.ui.components.sourceColor
 import org.nyao.music.ui.theme.NyaoColors
 
@@ -89,7 +88,7 @@ fun SpotifyCard(model: AppModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(Modifier.size(76.dp).clip(PolarShape(9, 0.06f)).background(color), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(76.dp).clip(org.nyao.music.ui.theme.smallButtonShape()).background(color), contentAlignment = Alignment.Center) {
                     Text("SP", color = Color.Black, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleLarge)
                 }
                 Text(if (loggedIn) "Spotify подключён" else "Подключить Spotify", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))

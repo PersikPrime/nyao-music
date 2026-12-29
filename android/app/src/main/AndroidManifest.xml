@@ -57,6 +57,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="music.withnyao.app" android:pathPrefix="/share/" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nyao" android:host="soundcloud" android:path="/callback" />
+            </intent-filter>
             <!-- ответ входа в Spotify (OAuth PKCE): Redirect URI в Spotify Dashboard -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

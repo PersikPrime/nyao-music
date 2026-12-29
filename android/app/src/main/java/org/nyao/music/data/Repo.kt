@@ -360,7 +360,7 @@ object Repo {
     }
 
     suspend fun setScToken(token: String?) {
-        prefs.scToken = token?.trim()?.takeIf { it.isNotEmpty() }
+        sc.oauth.clear(token?.trim()?.takeIf { it.isNotEmpty() })
         sc.reset()
         refreshAccounts()
     }
@@ -565,6 +565,8 @@ object Repo {
 
     // ---------- «Слушать вместе» и перенос плейлистов ----------
 
+    internal fun canCheck(source: String) = if (source == SOURCE_SP) up(source) && spotifyPlayable() else usable(source)
+
     private fun usable(s: String) = up(s) && when (s) {
         SOURCE_YT, SOURCE_SC -> true
         SOURCE_YA -> ya.loggedIn
@@ -641,7 +643,7 @@ object Repo {
     private val scLikes by lazy {
         PendingLikes(
             read = { prefs.scPendingLikes }, write = { prefs.scPendingLikes = it },
-            account = { prefs.scToken?.let {
+            account = { sc.oauth.account?.uid?.let { "uid:$it" } ?: prefs.scToken?.let {
                 val key = java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).hex()
                 val identity = prefs.scIdentity?.split('|')
                 if (identity?.getOrNull(0) == key) "uid:${identity?.getOrNull(1)}" else key
@@ -672,7 +674,7 @@ object Repo {
     /** Досылает отложенные лайки SoundCloud */
     suspend fun flushScLikes(interactive: Boolean = false): PendingLikes.Result {
         if (!sc.loggedIn) return PendingLikes.Result(0, 0)
-        val token = prefs.scToken
+        val token = sc.sessionKey
         val result = scLikes.flush { item -> sc.like(item.id, item.on, interactive, expectedToken = token) }
         if (result.sent > 0) org.nyao.music.playback.PlaybackEvents.emit("SoundCloud: отправлено изменений — ${result.sent}")
         return result
@@ -715,7 +717,7 @@ object Repo {
     /** Пересобирает MediaItem по id (контроллер передаёт в сервис элементы без ссылки) */
     fun mediaItemById(id: String): MediaItem? = tracks[id]?.let { mediaItem(it) }
 
-    data class Resolved(val url: String, val userAgent: String?, val contentLength: Long)
+    data class Resolved(val url: String, val userAgent: String?, val contentLength: Long, val linkAgeMs: Long? = null)
 
     /** nyao://ya/123 или nyao://yt/videoId → настоящая ссылка. Блокирующий: зовётся из потока загрузки. */
     fun resolve(uri: Uri): Resolved {
@@ -735,7 +737,7 @@ object Repo {
             else runBlocking { ya.streamUrl(id) }.also { yaStreamCache[id] = it to System.currentTimeMillis() + 50 * 60_000L }
             Resolved(url, null, -1)
         } else if (source == SOURCE_SC) {
-            Resolved(sc.hlsUrl(id), ScApi.UA, -1)
+            sc.hlsLink(id).let { Resolved(it.url, ScApi.UA, -1, it.ageMs) }
         } else if (source == SOURCE_VK) {
             Resolved(vk.streamUrl(id), VkApi.UA, -1)
         } else {

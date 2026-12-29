@@ -1,3 +1,4 @@
+import { failureKind, retryDelay } from '../playback-policy.js';
 import { safeDiagnostic } from '../diagnostics.js';
 // Spotify (официальный путь): вход OAuth PKCE со своим Client ID, Web API для поиска, библиотеки и
 // управления воспроизведением на устройстве Nyao (Web Playback SDK в скрытом окне, см. spotify-engine.js).
@@ -59,6 +60,7 @@ export class SpotifyProvider {
     this.redirectUri = redirectUri;
     this.blockedUntil = 0;
     this.log = [];
+    this.session = 0;
     this.refreshing = null;
     this.server = null;
   }
@@ -71,7 +73,7 @@ export class SpotifyProvider {
     if (v === this.clientId) return;
     // токены выданы другому приложению — с новым Client ID они не годятся
     this.store.set('spClientId', v);
-    this.store.set('spTokens', null);
+    this.logout();
   }
   get hasClientId() {
     return CLIENT_RE.test(this.clientId);
@@ -101,6 +103,7 @@ export class SpotifyProvider {
   async login() {
     if (!this.hasClientId) throw new SpotifyError('Сначала впиши Client ID');
     if (this.server) throw new SpotifyError('Вход Spotify уже открыт — заверши его в браузере');
+    const session = this.session;
     const verifier = b64url(crypto.randomBytes(64));
     const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
     const state = b64url(crypto.randomBytes(16));
@@ -135,11 +138,20 @@ export class SpotifyProvider {
         this.openUrl(`${AUTHORIZE}?${q}`);
       });
     });
+    this.checkSession(session);
     const t = await this.tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: this.redirectUri, client_id: this.clientId, code_verifier: verifier });
+    this.checkSession(session);
+    this.logout();
     this.saveTokens(t);
   }
 
+  checkSession(session) {
+    if (session !== this.session) throw new SpotifyError('Сеанс Spotify изменился');
+  }
+
   logout() {
+    this.session++;
+    this.refreshing = null;
     this.store.set('spTokens', null);
   }
 
@@ -154,6 +166,7 @@ export class SpotifyProvider {
   }
 
   async tokenRequest(form) {
+    const session = this.session;
     const res = await this.fetch(TOKEN, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -162,7 +175,7 @@ export class SpotifyProvider {
     });
     const text = await res.text();
     if (!res.ok) {
-      if (res.status === 400 && text.includes('invalid_grant')) this.logout();
+      if (session === this.session && form.grant_type === 'refresh_token' && res.status === 400 && text.includes('invalid_grant')) this.logout();
       throw new SpotifyError(`Spotify не выдал доступ (${res.status}): ${text.slice(0, 200)}`, res.status);
     }
     return JSON.parse(text);
@@ -172,36 +185,54 @@ export class SpotifyProvider {
   async accessToken(force = false) {
     const t = this.tokens;
     if (!t || !t.refresh) throw new SpotifyError('Нужно войти в Spotify');
-    if (!force && t.access && Date.now() < t.expires - 60_000) return t.access;
+    const session = this.session;
+    if (!this.refreshing && !force && t.access && Date.now() < t.expires - 60_000) return t.access;
     if (!this.refreshing) {
       this.refreshing = this.tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: this.clientId })
-        .then((r) => this.saveTokens(r))
-        .finally(() => { this.refreshing = null; });
+        .then(r => {
+          this.checkSession(session);
+          this.saveTokens(r);
+        })
+        .finally(() => { if (session === this.session) this.refreshing = null; });
     }
     await this.refreshing;
+    this.checkSession(session);
     return this.tokens.access;
   }
 
   // ---------- Web API ----------
 
-  async request(method, path, query = {}, body = null) {
+  async request(method, path, query = {}, body = null, playback) {
     if (this.regionBlocked) throw new SpotifyError(REGION_MSG, 451);
+    const session = this.session;
+    let refresh = false;
     for (let attempt = 1; attempt <= 3; attempt++) {
-      const token = await this.accessToken(attempt === 2);
+      playback?.signal.throwIfAborted();
+      this.checkSession(session);
+      const token = await this.accessToken(refresh);
+      this.checkSession(session);
+      playback?.signal.throwIfAborted();
+      refresh = false;
       const url = `${BASE}/${path}${Object.keys(query).length ? '?' + new URLSearchParams(query) : ''}`;
+      const start = performance.now();
       const res = await this.fetch(url, {
         method,
         headers: { Authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : method === 'GET' ? undefined : '',
-        signal: AbortSignal.timeout(this.timeoutMs)
+        signal: playback ? AbortSignal.any([playback.signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs)
       });
       const text = await res.text();
+      this.checkSession(session);
+      if (playback) playback.apiMs = Math.round(performance.now() - start);
       if (res.ok) return text ? JSON.parse(text) : null;
-      if (res.status === 401 && attempt === 1) continue;
-      if (res.status === 429 && attempt <= 2) {
-        const wait = Math.min(5, Number(res.headers.get('retry-after')) || 1);
-        await new Promise((r) => setTimeout(r, wait * 1000));
-        continue;
+      const kind = failureKind(res.status);
+      if (kind === 'auth' && attempt === 1) { refresh = true; continue; }
+      if (kind === 'rate-limit' && attempt <= 2) {
+        const wait = retryDelay(attempt - 1, res.headers.get('retry-after') || '1');
+        if (wait <= 5000) {
+          await new Promise((r) => setTimeout(r, wait));
+          continue;
+        }
       }
       let msg = text.slice(0, 160);
       try {
@@ -303,8 +334,8 @@ export class SpotifyProvider {
 
   // ---------- Воспроизведение на устройстве Nyao ----------
 
-  playUris(deviceId, uris, positionMs = 0) {
-    return this.request('PUT', 'me/player/play', { device_id: deviceId }, { uris, position_ms: Math.max(0, Math.round(positionMs)) });
+  playUris(deviceId, uris, positionMs = 0, playback) {
+    return this.request('PUT', 'me/player/play', { device_id: deviceId }, { uris, position_ms: Math.max(0, Math.round(positionMs)) }, playback);
   }
   setShuffle(deviceId, on) {
     return this.request('PUT', 'me/player/shuffle', { state: String(!!on), device_id: deviceId });

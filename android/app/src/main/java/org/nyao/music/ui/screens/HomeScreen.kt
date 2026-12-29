@@ -105,7 +105,7 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
     val mono = org.nyao.music.ui.theme.Look.current.mono
     LazyColumn(Modifier.fillMaxSize(), contentPadding = BottomInset) {
         if (mono) item { MonoWaveHero(model, trailing = { HomeSearchButton(model) }) }
-        // Верхняя строка: бейдж приложения, поиск, аватар-печенька
+        // Верхняя строка: бейдж приложения, поиск, аватар
         if (!mono) item {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 14.dp),
@@ -126,7 +126,7 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
                     contentAlignment = Alignment.Center,
                 ) { Icon(NyaoIcons.Search, "Поиск", tint = NyaoColors.Text) }
                 Box(
-                    Modifier.size(44.dp).bouncy().clip(PolarShape(7, 0.08f)).background(NyaoColors.Primary).clickable { model.go(Route.Settings) },
+                    Modifier.size(44.dp).bouncy().clip(org.nyao.music.ui.theme.smallButtonShape()).background(NyaoColors.Primary).clickable { model.go(Route.Settings) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text((name?.firstOrNull() ?: 'N').uppercase(), style = MaterialTheme.typography.titleMedium, color = NyaoColors.OnPrimary)
@@ -185,15 +185,15 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
             }
             // Быстрые миксы: «Мне нравится» + первые плейлисты Яндекса
             item {
-                val quick = listOf<Pair<String, () -> Unit>>("Мне нравится" to { model.go(Route.Library) }) +
+                val quick = listOf<Pair<String, () -> Unit>>("Мне нравится" to { model.library.tab = 0; model.go(Route.Library) }) +
                     h.yaPlaylists.take(3).map { p -> p.title to { model.go(Route.PlaylistPage(p)) } }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     quick.take(4).forEachIndexed { i, (title, open) ->
                         val st = MIX_STYLES[i % MIX_STYLES.size]
                         Column(Modifier.width(76.dp).bouncy().clickable(onClick = open), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            // Mono: те же фигуры, но серые с белой точкой
+                            // Круглые метки миксов в Mono, фигурные в Expressive
                             val mono = org.nyao.music.ui.theme.Look.current.mono
-                            Box(Modifier.size(72.dp).clip(st.shape).background(if (mono) NyaoColors.S3 else st.bg), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(72.dp).clip(if (mono) CircleShape else st.shape).background(if (mono) NyaoColors.S3 else st.bg), contentAlignment = Alignment.Center) {
                                 Box(Modifier.size(20.dp).clip(CircleShape).background(if (mono) NyaoColors.Text else st.fg))
                             }
                             Text(title, style = MaterialTheme.typography.labelSmall, color = NyaoColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -246,7 +246,6 @@ fun WaveHero(model: AppModel, modifier: Modifier = Modifier) {
     ) {
         FlowLines(Modifier.fillMaxSize(), lines = 10, animate = active, amplitude = 0.15f, spread = 0.17f, center = 0.61f)
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Я + YOUTUBE MUSIC", style = MaterialTheme.typography.labelMedium, color = NyaoColors.Lavender)
             Text("Моя волна", style = MaterialTheme.typography.headlineMedium, color = NyaoColors.OnPrimary)
             if (waveOn) Text("${current?.title} · ${current?.artist}", style = MaterialTheme.typography.bodySmall, color = NyaoColors.OnPrimary.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(220.dp))
         }
@@ -309,7 +308,7 @@ fun TrackTile(t: Track, onClick: () -> Unit) {
 
 /** Плитка плейлиста для сеток (медиатека): обложка в форме, подпись снизу */
 @Composable
-fun PlaylistTile(p: Playlist, shape: Shape = RoundedCornerShape(28.dp), size: Int = 152, onClick: () -> Unit) {
+fun PlaylistTile(p: Playlist, shape: Shape = org.nyao.music.ui.theme.coverShape(28.dp), size: Int = 152, onClick: () -> Unit) {
     Column(Modifier.width(size.dp).bouncy().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(bottom = 6.dp)) {
         Box {
             Cover(p.cover, Modifier.size(size.dp), shape)

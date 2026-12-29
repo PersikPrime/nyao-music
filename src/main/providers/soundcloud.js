@@ -2,6 +2,7 @@
 // client_id достаём из скриптов сайта (он публичный и иногда меняется), вход — OAuth-токен из cookie oauth_token.
 // Звук: progressive mp3 (прямая ссылка) или HLS (список кусков), см. streamUrl.
 
+import { failureKind, retryDelay } from '../playback-policy.js';
 import { recencyPick } from '../freshness.js';
 
 const API = 'https://api-v2.soundcloud.com';
@@ -60,6 +61,7 @@ export class SoundCloudProvider {
   }
 
   setToken(token) {
+    if (token !== this.token) this.raw.clear();
     this.token = token;
     this.account = null;
   }
@@ -67,6 +69,13 @@ export class SoundCloudProvider {
   /** client_id из JS-бандлов soundcloud.com */
   async getClientId(force = false) {
     if (this.clientId && !force) return this.clientId;
+    if (!this.clientRequest) {
+      this.clientRequest = this.loadClientId().finally(() => { this.clientRequest = null; });
+    }
+    return this.clientRequest;
+  }
+
+  async loadClientId() {
     const page = await (await this.fetch('https://soundcloud.com/', { headers: { 'User-Agent': UA } })).text();
     const scripts = [...page.matchAll(/<script[^>]+src="(https:\/\/a-v2\.sndcdn\.com\/assets\/[^"]+\.js)"/g)].map((m) => m[1]).reverse();
     for (const src of scripts) {
@@ -84,7 +93,7 @@ export class SoundCloudProvider {
     throw new Error('SoundCloud: не удалось получить client_id (сайт поменялся?)');
   }
 
-  async request(method, path, { query = {}, retry = true } = {}) {
+  async request(method, path, { query = {}, retry = true, signal } = {}) {
     const token = this.token;
     const clientId = await this.getClientId();
     if (token !== this.token) throw new Error('Аккаунт SoundCloud изменился — повтори запрос');
@@ -95,18 +104,21 @@ export class SoundCloudProvider {
     const headers = { Accept: 'application/json', Origin: 'https://soundcloud.com', Referer: 'https://soundcloud.com/' };
     if (!write) headers['User-Agent'] = UA; // в сессии браузера свой User-Agent — не подменяем его
     if (this.token) headers.Authorization = `OAuth ${this.token}`;
-    const res = await (write ? this.writeFetch : this.fetch)(url.toString(), { method, headers, signal: AbortSignal.timeout(12_000) });
+    const res = await (write ? this.writeFetch : this.fetch)(url.toString(), { method, headers, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12_000)]) : AbortSignal.timeout(12_000) });
+    // Drain the response before retry so the shared fetch pool can reuse the connection.
+    const text = await res.text();
+    if (token !== this.token) throw new Error('Аккаунт SoundCloud изменился — повтори запрос');
     if ((res.status === 401 || res.status === 403) && retry && !this.token) {
       // client_id протух — берём свежий и повторяем
-      await this.getClientId(true);
-      return this.request(method, path, { query, retry: false });
+      if (clientId === this.clientId) await this.getClientId(true);
+      if (token !== this.token) throw new Error('Аккаунт SoundCloud изменился — повтори запрос');
+      return this.request(method, path, { query, retry: false, signal });
     }
-    const text = await res.text();
     if (res.status === 403) {
       const m = text.match(/https:\/\/[a-z.]*captcha-delivery\.com\/[^"\s]+/);
       if (m) throw new CaptchaError(m[0].replace(/\\u0026/g, '&'));
     }
-    if (!res.ok) throw Object.assign(new Error(`SoundCloud ${method}: HTTP ${res.status}`), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(`SoundCloud ${method}: HTTP ${res.status}`), { status: res.status, retryAfter: res.headers?.get?.('retry-after') });
     return text ? JSON.parse(text) : null;
   }
 
@@ -267,23 +279,28 @@ export class SoundCloudProvider {
    * Ссылка на звук. Предпочтение: progressive mp3 → HLS mp3 → HLS AAC. Зашифрованный HLS (Go+) не поддерживаем.
    * Возвращает { url, hls, mime, ttl }.
    */
-  async streamUrl(srcId) {
+  async streamUrl(srcId, { signal } = {}) {
     // SoundCloud иногда отвечает 404 на рабочие треки (протухший track_authorization, сбой CDN):
     // берём трек заново, пробуем другие форматы, потом свежий client_id
+    const token = this.token;
     let last = new Error('SoundCloud не отдал ссылку');
     for (let round = 0; round < 4; round++) {
+      signal?.throwIfAborted();
       if (round > 0) {
         this.raw.delete(String(srcId));
-        await new Promise((r) => setTimeout(r, 300 * round));
+        const delay = retryDelay(round - 1, last.retryAfter);
+        if (delay > 5000) throw last;
+        await new Promise((r) => setTimeout(r, delay));
       }
       if (round === 2) await this.getClientId(true).catch(() => {});
+      if (token !== this.token) throw new Error('Аккаунт SoundCloud изменился — повтори запрос');
       let t = this.raw.get(String(srcId));
       if (!t || !t.media) {
         try {
-          t = (await this.request('GET', '/tracks', { query: { ids: srcId } }))[0];
+          t = (await this.request('GET', '/tracks', { signal, query: { ids: srcId } }))[0];
         } catch (e) {
           last = e;
-          if (e instanceof CaptchaError) throw e;
+          if (e instanceof CaptchaError || (e.status && failureKind(e.status) === 'other')) throw e;
           continue;
         }
         if (t) this.raw.set(String(srcId), t);
@@ -295,7 +312,7 @@ export class SoundCloudProvider {
       if (!list.length) throw new Error(t.policy === 'SNIP' ? 'Трек доступен только с подпиской SoundCloud Go+' : 'У трека нет доступного потока');
       for (const best of list) {
         try {
-          const res = await this.request('GET', best.url, { query: t.track_authorization ? { track_authorization: t.track_authorization } : {} });
+          const res = await this.request('GET', best.url, { signal, query: t.track_authorization ? { track_authorization: t.track_authorization } : {} });
           if (!res || !res.url) continue;
           const hls = best.format.protocol !== 'progressive';
           return { url: res.url, hls, mime: hls ? (/mpeg/.test(best.format.mime_type) ? 'audio/mpeg' : 'audio/mp4') : 'audio/mpeg', headers: { 'User-Agent': UA }, ttl: 20 * 60_000 };
@@ -303,7 +320,8 @@ export class SoundCloudProvider {
           last = e;
           // по коду ответа (текст ошибки менялся — проверка по нему уже ломалась)
           const st = e.status || Number((/\b(?:HTTP |: )(\d{3})\b/.exec(e.message || '') || [])[1]) || 0;
-          if (e instanceof CaptchaError || !(st === 401 || st === 403 || st === 404 || st === 429 || st >= 500)) throw e;
+          if (e instanceof CaptchaError || failureKind(st) === 'other') throw e;
+          if (st === 429) break;
         }
       }
     }

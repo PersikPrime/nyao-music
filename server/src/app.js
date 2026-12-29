@@ -380,6 +380,7 @@ export function createApp({ db, tg, google = null, mirror = null, log = console.
     ['POST', /^\/history$/, async ({ s, req }) => {
       const body = await readJson(req);
       const plays = (Array.isArray(body.plays) ? body.plays : []).slice(0, 200);
+      let saved = 0;
       for (const p of plays) {
         if (!p || !p.trackId) continue;
         const at = new Date(p.playedAt || Date.now());
@@ -394,13 +395,14 @@ export function createApp({ db, tg, google = null, mirror = null, log = console.
           );
           if (rows.length) continue;
         }
-        await q(
-          `INSERT INTO plays (user_id, session_id, track_id, source, title, artist, cover, duration, listened, skipped, played_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        const inserted = await q(
+          `INSERT INTO plays (user_id, session_id, track_id, source, title, artist, cover, duration, listened, skipped, played_at, dedup_v1)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true) ON CONFLICT (user_id, track_id, played_at, dedup_v1) DO NOTHING`,
           [s.uid, s.sid, clip(p.trackId, 128), clip(p.source, 8), clip(p.title, 256), clip(p.artist, 256), clip(p.cover, 512) || null, Math.max(0, Math.round(Number(p.duration) || 0)), Math.max(0, Math.round(Number(p.listened) || 0)), !!p.skipped, at]
         );
+        saved += inserted.rowCount;
       }
-      return { ok: true, saved: plays.length };
+      return { ok: true, saved };
     }, true],
     ['GET', /^\/history$/, async ({ s, url }) => {
       const days = Math.min(365, Math.max(1, Number(url.searchParams.get('days')) || 7));

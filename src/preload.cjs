@@ -98,7 +98,7 @@ contextBridge.exposeInMainWorld('nyao', {
     setClientId: (id) => call('spotify:setClientId', id),
     login: () => call('spotify:login'),
     logout: () => call('spotify:logout'),
-    prewarm: () => call('spotify:prewarm'),
+    prewarm: (fast) => call('spotify:prewarm', !!fast),
     play: (uris, positionMs) => call('spotify:play', uris, positionMs),
     pause: () => call('spotify:pause'),
     resume: () => call('spotify:resume'),
@@ -188,6 +188,15 @@ contextBridge.exposeInMainWorld('nyao', {
     retune: (ids) => call('wave:retune', ids),
     stats: () => call('wave:stats')
   },
+  vod: {
+    module: () => call('vod:module'),
+    open: (key, id) => call('vod:open', key, id),
+    segment: (key, index) => call('vod:segment', key, index),
+    close: key => call('vod:close', key)
+  },
+  plan: ids => call('stream:plan', ids),
+  onStreamTiming: fn => on('stream:timing', fn),
+  onPlaybackWake: fn => on('playback:wake', fn),
   prepare: (id) => call('stream:prepare', id),
   loudness: (id) => call('stream:loudness', id),
   streamError: (id) => call('stream:error', id),

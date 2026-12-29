@@ -51,6 +51,10 @@ import org.nyao.music.ui.theme.NyaoColors
 @Composable
 fun DevSettings() {
     val ctx = LocalContext.current
+    val flags = remember(ctx) { ctx.getSharedPreferences("playback-experiments", android.content.Context.MODE_PRIVATE) }
+    var smart by remember { mutableStateOf(flags.getBoolean("smart", true)) }
+    var fast by remember { mutableStateOf(flags.getBoolean("fast", true)) }
+    var graph by remember { mutableStateOf(flags.getBoolean("graph", true)) }
     val scope = rememberCoroutineScope()
     val clip = LocalClipboardManager.current
     val current by PlayerConnection.current.collectAsState()
@@ -102,6 +106,8 @@ fun DevSettings() {
             val rt = Runtime.getRuntime()
             Kv("Память", "${(rt.totalMemory() - rt.freeMemory()) / 1048576} из ${rt.maxMemory() / 1048576} МБ")
         }
+
+        Group("Performance") { PerformancePanel(graph) }
 
         Group("Тексты песен") {
             val t = current
@@ -236,7 +242,20 @@ fun DevSettings() {
         }
 
         Group("Флаги") {
-            Text("Экспериментальных флагов пока нет — новые фичи сначала будут появляться здесь.", style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted)
+            Buttons(
+                "Smart Preloading · ${if (smart) "вкл" else "выкл"}" to {
+                    smart = !smart
+                    flags.edit().putBoolean("smart", smart).apply()
+                },
+                "Spotify Fast Start · ${if (fast) "вкл" else "выкл"}" to {
+                    fast = !fast
+                    flags.edit().putBoolean("fast", fast).apply()
+                },
+                "Графики · ${if (graph) "вкл" else "выкл"}" to {
+                    graph = !graph
+                    flags.edit().putBoolean("graph", graph).apply()
+                }
+            )
         }
     }
 }

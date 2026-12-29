@@ -190,7 +190,7 @@ fun NowPlayingScreen(model: AppModel, asPane: Boolean, onClose: () -> Unit) {
                             heart++
                         })
                     }) {
-                        Cover(if (live) onAir?.cover ?: tr.cover else tr.cover, Modifier.fillMaxSize().graphicsLayer { scaleX = coverScale; scaleY = coverScale }, if (mono) coverShape(32.dp) else PolarShape(12, 0.035f),
+                        Cover(if (live) onAir?.cover ?: tr.cover else tr.cover, Modifier.fillMaxSize().graphicsLayer { scaleX = coverScale; scaleY = coverScale }, coverShape(32.dp),
                             bg = station?.let { Color(it.bg) }, fallback = if (live) tr.cover else null)
                         HeartBurst(heart, Modifier.align(Alignment.Center))
                     }
@@ -427,7 +427,7 @@ private fun QueueRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.graphicsLayer { alpha = if (past) 0.55f else 1f }) { Cover(q.cover, Modifier.size(44.dp), RoundedCornerShape(12.dp)) }
+        Box(Modifier.graphicsLayer { alpha = if (past) 0.55f else 1f }) { Cover(q.cover, Modifier.size(44.dp), coverShape(12.dp)) }
         Column(Modifier.weight(1f)) {
             Text(q.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, color = if (past) pal.onContainer.copy(alpha = 0.6f) else pal.onContainer)
             Text(q.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = pal.sub.copy(alpha = if (past) 0.7f else 1f))

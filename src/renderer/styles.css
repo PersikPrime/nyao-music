@@ -1683,3 +1683,21 @@ dialog.na-dialog::backdrop { background:#0009; backdrop-filter:blur(4px); }
 .recap-entry strong { font:700 16px Unbounded,sans-serif; }
 .recap-entry span { font:600 14px Onest,sans-serif; }
 .recap-entry:hover { background:#c6b8ff; }
+
+/* Playback diagnostics */
+.perf-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(242px,100%),1fr)); gap:10px; }
+.perf-tile,.perf-latest { padding:14px; border-radius:16px; background:color-mix(in srgb,currentColor 5%,transparent); font-size:13px; font-variant-numeric:tabular-nums; }
+.perf-latest { margin-bottom:10px; line-height:1.55; }
+.perf-tile { display:grid; align-content:start; gap:8px; }
+.perf-head,.perf-numbers { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.perf-head b { font-size:12px; }
+.perf-head .warn { color:#efa14f; }
+.perf-head .pass { color:#42bb94; }
+.perf-bars { position:relative; height:48px; display:flex; align-items:end; gap:3px; margin-block:6px; border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent); }
+.perf-bars i { flex:1; max-width:18px; border-radius:3px 3px 0 0; background:var(--accent); }
+.perf-bars i.over { background:#efa14f; }
+.perf-bars i.bad { background:#e46578; }
+.perf-bars span { position:absolute; width:100%; border-top:1px dashed currentColor; opacity:.5; pointer-events:none; }
+.perf-numbers span { display:block; font-size:11px; color:var(--muted); }
+.perf-numbers b { font-size:17px; }
+.toast.show .btn { pointer-events:auto; margin-inline-start:6px; }

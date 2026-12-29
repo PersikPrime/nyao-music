@@ -1,5 +1,7 @@
 import { accountPage, accountDialog } from './account.js';
 import { playlistMatches } from './playlist-search.js';
+import { performancePanel, playbackFlags } from './performance-panel.js';
+import { options, experiments } from './playback-options.js';
 import { Player } from './player.js';
 import { spMode } from './sp-mode.js';
 import { librespotCard } from './librespot-ui.js';
@@ -81,6 +83,18 @@ const state = {
   version: ''
 };
 let friendsBadge = 0; // заявки + непрочитанные входящие — цифра на вкладке «Друзья»
+let hoverTimer;
+document.addEventListener('pointerover', e => {
+  const row = e.target.closest?.('[data-action="play-row"]');
+  if (!row || (e.relatedTarget instanceof Node && row.contains(e.relatedTarget))) return;
+  clearTimeout(hoverTimer);
+  const t = lists[row.dataset.list]?.[Number(row.dataset.i)];
+  if (t && t.available !== false && ['sc', 'sp'].includes(t.source)) {
+    hoverTimer = setTimeout(() => {
+      if (row.isConnected && row.matches(':hover') && player.current?.id !== t.id) player.hint([t]);
+    }, 170);
+  }
+});
 const lists = {}; // списки на экране: клики по строкам берут трек отсюда
 const artistCache = new Map();
 
@@ -384,7 +398,7 @@ function renderRail() {
   let extra = '';
   if (IS_MAC) {
     const pls = (state.lib.lists || []).slice(0, 7);
-    const colors = { ya: '#FFD60A', yt: '#FF453A', sc: '#FF5500', vk: '#0077FF', mix: '#7A6CFF' };
+    const colors = { ya: '#FFD60A', yt: '#FF453A', sc: '#FF5500', vk: '#0077FF', sp: 'var(--sp)', mix: '#7A6CFF' };
     extra = `<div class="side-extra">
       ${pls.length ? '<div class="side-title">Плейлисты</div>' : ''}
       ${pls.map((p) => `<button class="side-pl" data-open-pl="${esc(p.id)}"><span class="sw" style="background:${colors[p.source] || '#7A6CFF'}"></span><span class="nm">${esc(p.title)}</span></button>`).join('')}
@@ -614,7 +628,7 @@ const Q_ICON = {
   list: 'M5 7h14M5 12h14M5 17h9',
   wave: 'M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0'
 };
-const SRC_TINT = { ya: ['#2A2208', '#FFD60A'], yt: ['#2A0E0C', '#FF6A5C'], sc: ['#2A1408', '#FF8A3D'], vk: ['#0A1E36', '#5AA9FF'], mix: ['#141220', 'var(--accent)'] };
+const SRC_TINT = { ya: ['#2A2208', '#FFD60A'], yt: ['#2A0E0C', '#FF6A5C'], sc: ['#2A1408', '#FF8A3D'], vk: ['#0A1E36', '#5AA9FF'], sp: ['#0B2E1A', 'var(--sp)'], mix: ['#141220', 'var(--accent)'] };
 /** Плитки «Мне нравится»: общая и, если включено, по сервисам */
 function likedEntries() {
   const c = state.lib.counts || {};
@@ -2120,6 +2134,15 @@ async function saveLyricsPrefs(patch) {
 const nativeVisible = () => !!(isDev() && state.spotify?.native?.permitted && state.spotify.native.flag);
 const isDev = () => !!(state.cloud.loggedIn && state.cloud.user && state.cloud.user.dev && api.dev);
 const devState = { info: null, probe: null, ping: null, offline: false, fps: false };
+function playbackStats() {
+  if (player.options.dashboard) return performancePanel(player.performance, esc);
+  return player.performance.lines().map(([k, v]) => `<div class="dev-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('') ||
+    '<div class="hint">Выбери трек, чтобы начать замер.</div>';
+}
+player.performance.onChange = () => {
+  const panel = document.getElementById('playback-stats');
+  if (panel && isDev()) panel.innerHTML = playbackStats();
+};
 function devCardHtml() {
   const i = devState.info;
   const hot = i && i.hot;
@@ -2138,6 +2161,9 @@ function devCardHtml() {
       hot && hot.state.bad.length ? kv('Плохие версии', hot.state.bad.join(', ')) : '',
       `<div class="dev-btns">${btn('dev-open', 'Открыть папку данных', 'data-v="data"')}${hot && hot.state.bad.length ? btn('dev-hot-clear', 'Забыть плохие версии') : ''}${hot && hot.running != null ? btn('update-reset-hot', 'Вернуть код установщика') : ''}</div>`
     ].join('') : '<div class="hint">Загружаю…</div>'),
+    group('Performance', `<div class="hint">До старта по данным плеера или Spotify, мс. График за 30 попыток, пунктир — цель. Отчёт за 200 попыток${player.options.persist ? ' · сохраняется на устройстве' : ' · в памяти окна'}.</div>
+      <div id="playback-stats">${playbackStats()}</div>
+      <div class="dev-btns">${btn('dev-performance-copy', 'Скопировать JSON')}${btn('dev-performance-clear', 'Очистить')}</div>`),
     group('Тексты песен', `<div class="hint">${t ? `Текущий трек: ${esc(t.artist)} — ${esc(t.title)}` : 'Включи трек, чтобы проверить источники'}</div>
       ${Array.isArray(devState.probe) ? `<div class="dev-table">${devState.probe.map((r) => `<div class="dev-row"><b>${esc(LYRIC_PROVIDERS[r.id].name)}</b><span>${r.ms} мс</span><span class="${r.found ? 'ok' : 'bad'}">${r.found ? `${r.synced ? (r.words ? 'по словам' : 'с таймингами') : 'без таймингов'} · ${r.lines} стр.` : r.skipped ? 'пропущен' : 'не нашёл'}</span><span class="hint">${esc(r.skipped || r.error || (r.found ? r.source : r.diag) || '')}</span></div>`).join('')}</div>` : ''}
       <div class="dev-btns">${btn('dev-probe', devState.probe === 'busy' ? 'Проверяю…' : 'Прогнать все источники', t ? '' : 'disabled')}${btn('dev-lyrics-reload', 'Искать текст заново')}</div>`),
@@ -2159,7 +2185,7 @@ function devCardHtml() {
       ${pranks.active().length ? '<div class="dev-btns"><button class="btn" data-action="dev-prank-reset">Сбросить все приколы</button></div>' : ''}`),
     group('Итоги Nyao', `<div class="hint">Сторис за сезон (с 8 октября) по твоей истории. Видно только в этом разделе — для всех включим через nAutomator.</div>
       <div class="dev-btns">${btn('dev-recap', 'Открыть итоги')}</div>`),
-    group('Флаги', `${socialLabAvailable() ? `<div class="pref-row"><span><b>Друзья и редактор профиля</b><span class="hint">Фильтры друзей, сводка реакций и предпросмотр при редактировании.</span></span><button class="switch ${state.settings.socialLab ? 'on' : ''}" role="switch" aria-checked="${!!state.settings.socialLab}" aria-label="Друзья и редактор профиля" data-action="dev-social-lab"><span></span></button></div>` : ''}<div class="pref-row"><span><b>Новый интерфейс</b><span class="hint">Пробный вид главной, исполнителя, альбома и настроек, плавающий плеер и новый вход (аккаунт или гость). Данные и плеер те же — выключил, и всё как было.</span></span><button class="switch ${ui2.on() ? 'on' : ''}" role="switch" aria-checked="${ui2.on()}" aria-label="Новый интерфейс" data-action="dev-ui2"><span></span></button></div>${ui2.on() ? '<div class="dev-btns"><button class="btn" data-action="dev-ui2-welcome">Показать новый вход</button></div>' : ''}<div class="pref-row"><span><b>Spotify (librespot)</b><span class="hint">Экспериментальный нативный плеер. Добавляет отдельную привязку Spotify в сервисах. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.native?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.native?.flag}" aria-label="Spotify (librespot)" data-action="dev-librespot-flag"><span></span></button></div>${state.spotify?.native?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-native">Открыть Spotify (librespot)</button>' : ''}<div class="pref-row"><span><b>Spotify (go-librespot)</b><span class="hint">Эксперимент с отдельным локальным плеером. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.go?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.go?.flag}" aria-label="Spotify (go-librespot)" data-action="dev-go-flag"><span></span></button></div>${state.spotify?.go?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-go">Открыть Spotify (go-librespot)</button>' : ''}`)
+    group('Флаги', `${playbackFlags(player.options)}${socialLabAvailable() ? `<div class="pref-row"><span><b>Друзья и редактор профиля</b><span class="hint">Фильтры друзей, сводка реакций и предпросмотр при редактировании.</span></span><button class="switch ${state.settings.socialLab ? 'on' : ''}" role="switch" aria-checked="${!!state.settings.socialLab}" aria-label="Друзья и редактор профиля" data-action="dev-social-lab"><span></span></button></div>` : ''}<div class="pref-row"><span><b>Новый интерфейс</b><span class="hint">Пробный вид главной, исполнителя, альбома и настроек, плавающий плеер и новый вход (аккаунт или гость). Данные и плеер те же — выключил, и всё как было.</span></span><button class="switch ${ui2.on() ? 'on' : ''}" role="switch" aria-checked="${ui2.on()}" aria-label="Новый интерфейс" data-action="dev-ui2"><span></span></button></div>${ui2.on() ? '<div class="dev-btns"><button class="btn" data-action="dev-ui2-welcome">Показать новый вход</button></div>' : ''}<div class="pref-row"><span><b>Spotify (librespot)</b><span class="hint">Экспериментальный нативный плеер. Добавляет отдельную привязку Spotify в сервисах. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.native?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.native?.flag}" aria-label="Spotify (librespot)" data-action="dev-librespot-flag"><span></span></button></div>${state.spotify?.native?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-native">Открыть Spotify (librespot)</button>' : ''}<div class="pref-row"><span><b>Spotify (go-librespot)</b><span class="hint">Эксперимент с отдельным локальным плеером. Только nightly на ПК.</span></span><button class="switch ${state.spotify?.go?.flag ? 'on' : ''}" role="switch" aria-checked="${!!state.spotify?.go?.flag}" aria-label="Spotify (go-librespot)" data-action="dev-go-flag"><span></span></button></div>${state.spotify?.go?.flag ? '<button class="btn" data-action="set-sec" data-sec="svc:sp-go">Открыть Spotify (go-librespot)</button>' : ''}`)
   ].join('');
 }
 async function loadDevInfo() {
@@ -2395,7 +2421,7 @@ function pushRpc() {
       track: { title: t.title, artist: t.artist, album: t.album, cover: t.cover, source: t.source, srcId: t.srcId, albumId: t.albumId, url: t.url },
       playing: player.playing,
       position: a.currentTime || 0,
-      duration: Number.isFinite(a.duration) ? a.duration : t.duration || 0
+      duration: Number.isFinite(spotifySync.duration()) ? spotifySync.duration() : t.duration || 0
     } : null;
     api.rpc.update(info).catch(() => {});
   }, 400);
@@ -2416,7 +2442,7 @@ function pushControl() {
     const st = {
       playing: player.playing,
       position: a.currentTime || 0,
-      duration: Number.isFinite(a.duration) ? a.duration : (t && t.duration) || 0,
+      duration: Number.isFinite(spotifySync.duration()) ? spotifySync.duration() : (t && t.duration) || 0,
       live: !!player.live,
       liked: !!(t && player.liked.has(t.id)),
       volume: a.volume,
@@ -2505,6 +2531,7 @@ function syncSpMode() {
   spMode.fallback = !(s && s.loggedIn && !s.regionBlocked && a && !a.error && a.premium !== false);
   // Spotify снова может играть сам — значки «SP → Я» и пометки о копиях больше не нужны
   if (!spMode.fallback) spMode.subs.clear();
+  if (!spMode.fallback && (was || previousNative !== spMode.native || previousGo !== spMode.go)) spotifySync.prewarm();
   if ((was !== spMode.fallback || previousNative !== spMode.native || previousGo !== spMode.go) && player.current && player.current.source === 'sp') { spotifySync.resetBackend(); player.reload(); }
 }
 async function loadStatus() {
@@ -2607,6 +2634,7 @@ async function selectPlaylist(id) {
     const tracks = id === 'liked' ? await loadLiked() : id.startsWith('liked:') ? (await loadLiked()).filter((t) => t.source === id.slice(6)) : await api.library.tracks(id);
     if (state.lib !== lib || lib.selected !== id || lib.selectionRequest !== request) return;
     lib.tracks = tracks;
+    if (Array.isArray(tracks) && state.route === 'library') player.hint(tracks);
   } catch (e) {
     if (state.lib !== lib || lib.selected !== id || lib.selectionRequest !== request) return;
     lib.tracks = [];
@@ -3843,13 +3871,33 @@ async function handleAction(el, e) {
       if (fullscreen.open) fullscreen.reloadLyrics();
       toast('Текст текущего трека будет найден заново');
       break;
+    case 'dev-playback-option': {
+      const key = el.dataset.v;
+      if (!isDev() || !Object.hasOwn(experiments, key)) break;
+      const next = { ...player.options, [key]: !player.options[key] };
+      state.settings = await api.settings.set({ playbackOptions: next });
+      player.options = next;
+      if (key === 'persist') player.performance.history(next.persist);
+      if (key === 'smart') player.prepareNext();
+      renderSettings();
+      break;
+    }
+    case 'dev-performance-copy':
+      if (isDev()) {
+        await navigator.clipboard.writeText(JSON.stringify(player.performance.report(), null, 2));
+        toast('Отчёт скопирован');
+      }
+      break;
+    case 'dev-performance-clear':
+      if (isDev()) player.performance.clear();
+      break;
     case 'dev-break-stream':
       // поток «обрывается» — плеер должен сам восстановиться (переподключиться или взять копию)
       player.audio.src = 'https://127.0.0.1:9/nyao-broken-stream';
       toast('Поток сломан — смотрим, как плеер восстановится');
       break;
     case 'dev-seek-end': {
-      const d = player.audio.duration;
+      const d = spotifySync.duration();
       if (Number.isFinite(d) && d > 8) player.seek(d - 6);
       break;
     }
@@ -4281,6 +4329,10 @@ view.addEventListener('submit', async (e) => {
   }
   const q = new FormData(form).get('q').toString().trim();
   if (!q) return;
+  await searchTracks(q);
+});
+
+async function searchTracks(q) {
   state.search = { q, res: null, filter: 'all', loading: true };
   go('search');
   try {
@@ -4293,7 +4345,7 @@ view.addEventListener('submit', async (e) => {
   }
   state.search.loading = false;
   if (state.route === 'search') renderSearch();
-});
+}
 
 view.addEventListener('input', (e) => {
   if (e.target.dataset.input === 'lib-track-q') {
@@ -4410,12 +4462,13 @@ function renderBar() {
   $('#pb-repeat').classList.toggle('on', player.repeat !== 'off');
   document.body.classList.toggle('src-ya', !!t && t.source === 'ya');
   document.body.classList.toggle('src-yt', !!t && t.source === 'yt');
+  document.body.classList.toggle('src-sp', !!t && t.source === 'sp');
   Ribbon.setPlaying(player.playing);
 }
 let seeking = false;
 function updateTime() {
-  const a = player.audio;
-  const dur = Number.isFinite(a.duration) ? a.duration : (player.current && player.current.duration) || 0;
+  const duration = spotifySync.duration();
+  const dur = Number.isFinite(duration) ? duration : (player.current && player.current.duration) || 0;
   if (player.live) {
     $('#pb-cur').textContent = 'В эфире';
     const t = player.current;
@@ -4516,8 +4569,8 @@ seekEl.addEventListener('input', () => {
   setRangeFill(seekEl);
 });
 seekEl.addEventListener('change', () => {
-  const dur = player.audio.duration;
-  if (Number.isFinite(dur)) player.seek((seekEl.value / 1000) * dur);
+  const dur = spotifySync.duration();
+  if (Number.isFinite(dur) && dur > 0) player.seek((seekEl.value / 1000) * dur);
   seeking = false;
 });
 const volEl = $('#pb-vol');
@@ -4531,10 +4584,11 @@ volEl.addEventListener('input', () => {
 // колёсико: над полоской — перемотка (5 с, с Shift — 15 с), над громкостью — по 5%
 seekEl.addEventListener('wheel', (e) => {
   const a = player.audio;
-  if (!player.current || player.live || !Number.isFinite(a.duration)) return;
+  const duration = spotifySync.duration();
+  if (!player.current || player.live || !Number.isFinite(duration) || duration <= 0) return;
   e.preventDefault();
   const step = (e.shiftKey ? 15 : 5) * (e.deltaY < 0 ? 1 : -1);
-  player.seek(Math.max(0, Math.min(a.duration - 1, a.currentTime + step)));
+  player.seek(Math.max(0, Math.min(duration - 1, a.currentTime + step)));
 }, { passive: false });
 $('.vol').addEventListener('wheel', (e) => {
   e.preventDefault();
@@ -4762,6 +4816,17 @@ setInterval(() => player.playing && pushNow(), 30_000);
 player.audio.addEventListener('seeked', pushRpc);
 player.audio.addEventListener('durationchange', pushRpc);
 player.addEventListener('error', (e) => toast(e.detail, true));
+player.addEventListener('alternative', ({ detail: t }) => {
+  if (!t.title || navigator.onLine === false) return;
+  const button = document.createElement('button');
+  button.className = 'btn sm';
+  button.textContent = 'Найти в других сервисах';
+  button.onclick = () => {
+    $('#toast').className = 'toast';
+    searchTracks([t.artist, t.title].filter(Boolean).join(' '));
+  };
+  $('#toast').append(' ', button);
+});
 player.addEventListener('info', (e) => toast(e.detail));
 if (api.sc) api.sc.onSent((r) => toast(`SoundCloud: отложенные лайки доставлены (${r.sent})`));
 player.addEventListener('loading', (e) => {
@@ -5067,6 +5132,8 @@ async function pullFlags(force) {
 
 (async function init() {
   state.settings = await api.settings.get();
+  player.options = options(state.settings.playbackOptions);
+  player.performance.history(player.options.persist);
   ui2.apply();
   // флаги функций из Автоматора: пришли позже — перерисуем, если поменялся вид
   pullFlags(false);

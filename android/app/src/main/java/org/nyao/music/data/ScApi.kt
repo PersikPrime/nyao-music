@@ -1,5 +1,7 @@
 package org.nyao.music.data
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -42,7 +44,10 @@ class ScApi(private val prefs: Prefs) {
         }
     }
 
-    val loggedIn: Boolean get() = !prefs.scToken.isNullOrBlank()
+    internal val oauth = ScOAuth(prefs)
+    internal val connected = kotlinx.coroutines.flow.MutableStateFlow(false)
+    internal val sessionKey get() = oauth.account?.uid?.let { "uid:$it" } ?: prefs.scToken
+    val loggedIn: Boolean get() = !sessionKey.isNullOrBlank()
 
     /** Ссылка на проверку DataDome, если SoundCloud её попросил (окно показывает NyaoRoot) */
     val captcha = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
@@ -53,7 +58,17 @@ class ScApi(private val prefs: Prefs) {
     var onAccount: (String, String?) -> Unit = { _, _ -> }
     private val raw = ConcurrentHashMap<String, JSONObject>()
 
+    private val clientLock = Mutex()
+    private data class Prepared(val url: String, val created: Long, val expires: Long)
+    data class Link(val url: String, val ageMs: Long? = null)
+    private val prepared = object : LinkedHashMap<String, Prepared>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Prepared>?): Boolean = size > 3
+    }
+    private val locks = Array(16) { Mutex() }
+
     fun reset() {
+        synchronized(prepared) { prepared.clear() }
+        raw.clear()
         account = null
     }
 
@@ -65,7 +80,14 @@ class ScApi(private val prefs: Prefs) {
 
     /** client_id из JS-бандлов soundcloud.com */
     private suspend fun clientId(force: Boolean = false): String {
-        if (!force) clientId?.let { return it }
+        val prior = clientId
+        if (!force && prior != null) return prior
+        return clientLock.withLock {
+            clientId?.takeIf { !force || it != prior } ?: loadClientId()
+        }
+    }
+
+    private suspend fun loadClientId(): String {
         val page = getText("https://soundcloud.com/")
         val scripts = Regex("<script[^>]+src=\"(https://a-v2\\.sndcdn\\.com/assets/[^\"]+\\.js)\"").findAll(page).map { it.groupValues[1] }.toList().reversed()
         for (src in scripts) {
@@ -98,7 +120,7 @@ class ScApi(private val prefs: Prefs) {
         }
         val (code, text) = Net.call(rb.build())
         if ((code == 401 || code == 403) && retry && !loggedIn) {
-            clientId(force = true)
+            if (clientId == url.queryParameter("client_id")) clientId(force = true)
             return request(method, path, query, retry = false, interactive = interactive, expectedToken = token)
         }
         if (code == 403 && text.contains("captcha-delivery.com")) {
@@ -126,6 +148,7 @@ class ScApi(private val prefs: Prefs) {
     }
 
     suspend fun account(): Account {
+        oauth.account?.let { return it }
         val token = prefs.scToken
         account?.takeIf { it.first == token }?.let { return it.second }
         val me = obj("/me")
@@ -147,6 +170,7 @@ class ScApi(private val prefs: Prefs) {
     }
 
     suspend fun likedTracks(limit: Int = 5000): List<Track> {
+        oauth.account?.uid?.let { return oauth.pages(it, "/me/likes/tracks", limit).mapNotNull { t -> mapTrack(t) } }
         val out = ArrayList<JSONObject>()
         val dates = HashMap<String, Long>()
         var res = obj("/users/${uid()}/track_likes", mapOf("limit" to "200"))
@@ -164,8 +188,10 @@ class ScApi(private val prefs: Prefs) {
         return remember(out.take(limit)).map { it.copy(likedAt = dates[it.srcId] ?: 0L) }
     }
 
-    suspend fun playlists(): List<Playlist> =
-        obj("/users/${uid()}/playlists", mapOf("limit" to "50")).arr("collection").objects().map { p ->
+    suspend fun playlists(): List<Playlist> {
+        val lists = oauth.account?.uid?.let { oauth.pages(it, "/me/playlists", 500) }
+            ?: obj("/users/${uid()}/playlists", mapOf("limit" to "50")).arr("collection").objects()
+        return lists.map { p ->
             Playlist(
                 id = "sc:${p.opt("id")}",
                 source = SOURCE_SC,
@@ -175,7 +201,13 @@ class ScApi(private val prefs: Prefs) {
             )
         }
 
+    }
+
     suspend fun playlistTracks(id: String): List<Track> {
+        oauth.account?.uid?.let {
+            val key = id.removePrefix("sc:").toLong()
+            return oauth.pages(it, "/playlists/soundcloud%3Aplaylists%3A$key/tracks", 5000).mapNotNull { t -> mapTrack(t) }
+        }
         val p = obj("/playlists/${id.removePrefix("sc:")}")
         return remember(fullTracks(p.arr("tracks").objects()))
     }
@@ -184,11 +216,15 @@ class ScApi(private val prefs: Prefs) {
 
     suspend fun related(srcId: String): List<Track> = remember(obj("/tracks/$srcId/related", mapOf("limit" to "30")).arr("collection").objects())
 
-    suspend fun like(srcId: String, on: Boolean, interactive: Boolean = false, expectedToken: String? = prefs.scToken) {
+    suspend fun like(srcId: String, on: Boolean, interactive: Boolean = false, expectedToken: String? = sessionKey) {
         val token = expectedToken
-        if (token != prefs.scToken) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
+        if (token != sessionKey) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
+        oauth.account?.uid?.let {
+            if (token != "uid:$it") throw ApiException("Сменился аккаунт SoundCloud")
+            return oauth.like(it, srcId, on)
+        }
         val me = uid()
-        if (token != prefs.scToken) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
+        if (token != sessionKey) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
         request(if (on) "PUT" else "DELETE", "/users/$me/track_likes/$srcId", interactive = interactive, expectedToken = token)
     }
 
@@ -224,6 +260,7 @@ class ScApi(private val prefs: Prefs) {
 
     /** Забыть сохранённый трек: при следующем запросе возьмём свежий (с новым track_authorization) */
     fun forget(srcId: String) {
+        synchronized(prepared) { prepared.remove(srcId) }
         raw.remove(srcId)
     }
 
@@ -236,9 +273,35 @@ class ScApi(private val prefs: Prefs) {
      * SoundCloud время от времени отвечает 404 на рабочие треки (протухший track_authorization, сбой CDN) —
      * тогда берём трек заново, пробуем другие форматы, обновляем client_id и пробуем ещё раз.
      */
-    fun hlsUrl(srcId: String): String = kotlinx.coroutines.runBlocking {
+    fun hlsUrl(srcId: String): String = hlsLink(srcId).url
+    fun hlsLink(srcId: String): Link = kotlinx.coroutines.runBlocking { resolveHls(srcId, false) }
+
+    suspend fun prepareHls(srcId: String) { resolveHls(srcId, true) }
+
+    private suspend fun resolveHls(srcId: String, ahead: Boolean): Link =
+        locks[srcId.hashCode() and 15].withLock {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val cached = synchronized(prepared) {
+                prepared.values.removeAll { it.expires <= now }
+                if (ahead) prepared[srcId] else prepared.remove(srcId)
+            }
+            if (cached != null) return@withLock Link(cached.url, now - cached.created)
+            val token = sessionKey
+            val url = loadHls(srcId, ahead)
+            if (token != sessionKey) throw ApiException("Аккаунт SoundCloud изменился — повтори запрос")
+            if (ahead) {
+                val created = android.os.SystemClock.elapsedRealtime()
+                val ttl = StreamPolicy.lifetimeMs(url, System.currentTimeMillis())
+                if (ttl > 0) synchronized(prepared) {
+                    if (token == sessionKey) prepared[srcId] = Prepared(url, created, created + ttl)
+                }
+            }
+            Link(url)
+        }
+
+    private suspend fun loadHls(srcId: String, ahead: Boolean): String {
         var last: Exception = ApiException("SoundCloud не отдал ссылку")
-        for (round in 0 until 4) {
+        for (round in 0 until (if (ahead) 1 else 4)) {
             if (round > 0) {
                 raw.remove(srcId)
                 kotlinx.coroutines.delay(300L * round)
@@ -261,7 +324,7 @@ class ScApi(private val prefs: Prefs) {
             for (tr in list) {
                 try {
                     val url = (request("GET", tr.optString("url"), q) as? JSONObject)?.str("url")
-                    if (url != null) return@runBlocking url
+                    if (url != null) return url
                 } catch (e: ApiException) {
                     last = e
                     // 404/401/403/429/5xx — повторяем, остальное (капча и т.п.) сразу наверх

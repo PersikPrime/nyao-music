@@ -63,6 +63,7 @@ class SpotifyEngine(context: Context, private val auth: SpotifyAuth, private val
         val position: Long,
         val duration: Long,
         val at: Long,
+        val loading: Boolean = false,
     ) {
         fun positionAt(now: Long): Long {
             if (paused) return position
@@ -76,6 +77,7 @@ class SpotifyEngine(context: Context, private val auth: SpotifyAuth, private val
     private val _status = MutableStateFlow<Status>(Status.Idle)
     val status: StateFlow<Status> = _status
 
+    internal val pauseClock = SpotifyPause()
     private val _playback = MutableStateFlow<Snapshot?>(null)
     val playback: StateFlow<Snapshot?> = _playback
 
@@ -157,6 +159,7 @@ class SpotifyEngine(context: Context, private val auth: SpotifyAuth, private val
         webView = null
         pendingCalls.values.forEach { it.completeExceptionally(IllegalStateException("Плеер Spotify остановлен")) }
         pendingCalls.clear()
+        pauseClock.reset()
         _status.value = Status.Idle
         _playback.value = null
     }
@@ -212,6 +215,7 @@ class SpotifyEngine(context: Context, private val auth: SpotifyAuth, private val
     private fun fail(kind: String, message: String) {
         Log.w(TAG, Diagnostics.safe("$kind: $message"))
         note("ошибка $kind: $message")
+        pauseClock.reset()
         _status.value = Status.Failed(kind, message)
         _errors.tryEmit(kind to message)
     }
@@ -220,6 +224,9 @@ class SpotifyEngine(context: Context, private val auth: SpotifyAuth, private val
         val o = payload as? JSONObject
         val message = o?.optString("message").orEmpty()
         if (type != "player_state_changed") note("событие $type" + (if (message.isNotEmpty()) ": $message" else ""))
+        if (type == "not_ready" || type == "ready" || (type == "player_state_changed" && o == null)) {
+            pauseClock.reset()
+        }
         when (type) {
             "diag" -> note("браузер: ${o?.optString("ua")} · secure=${o?.optBoolean("secure")} · EME=${o?.optBoolean("eme")} · Widevine=${o?.optString("widevine")} · SW_SECURE_CRYPTO=${o?.optString("widevineSw")}")
             "sdk_ready" -> {
@@ -233,11 +240,14 @@ class SpotifyEngine(context: Context, private val auth: SpotifyAuth, private val
                 Snapshot(
                     uri = it.optString("uri").ifEmpty { null },
                     linked = it.optString("linked").ifEmpty { null },
+                    loading = it.optBoolean("loading", false),
                     paused = it.optBoolean("paused", true),
                     position = it.optLong("position"),
                     duration = it.optLong("duration"),
                     at = SystemClock.elapsedRealtime(),
-                )
+                ).also { state ->
+                    if (_status.value is Status.Ready) pauseClock.observe(state.paused, state.loading, state.at)
+                }
             }
             "autoplay_failed" -> _errors.tryEmit("autoplay" to "Android не дал звуку стартовать сам — нажми «играть»")
             "initialization_error" -> fail("init", "В WebView нет Widevine — обнови Android System WebView ($message)")

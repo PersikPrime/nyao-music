@@ -1,5 +1,8 @@
 // Плеер: очередь, режимы «волна» и «список», перемотка, Media Session (медиаклавиши Windows).
 const api = window.nyao;
+import { startHls } from './sc-hls.js';
+import { ahead, options } from './playback-options.js';
+import { PlaybackPerformance } from './playback-performance.js';
 import { spMode } from './sp-mode.js';
 import { fillCover } from './covers.js';
 
@@ -29,6 +32,27 @@ export class Player extends EventTarget {
   constructor(audio) {
     super();
     this.audio = audio;
+    this.performance = new PlaybackPerformance();
+    this.options = options();
+    this.wantPlayback = false;
+    audio.addEventListener('play', () => { this.wantPlayback = true; });
+    api.onStreamTiming?.(({ seq, metrics }) => this.performance.network(seq, metrics));
+    const wake = () => {
+      if (this.waitingForNetwork) this.recover();
+      if (this.options.fast && !spMode.fallback) api.spotify?.prewarm(true).catch(() => {});
+    };
+    api.onPlaybackWake?.(wake);
+    window.addEventListener?.('online', wake);
+    this.addEventListener('queue', () => this.prepareNext());
+    audio.addEventListener('loadedmetadata', () => this.performance.media('metadata'));
+    audio.addEventListener('canplay', () => this.performance.media('buffer'));
+    audio.addEventListener('pause', () => {
+      if (audio.paused && !audio.error && !this.hls?.attaching) {
+        this.wantPlayback = false;
+        this.cancelRecovery();
+        this.performance.cancel();
+      }
+    });
     this.queue = [];
     this.index = -1;
     this.mode = null; // 'wave' | 'list' | 'radio' (похожее) | 'live' (эфир станции)
@@ -58,6 +82,13 @@ export class Player extends EventTarget {
       this.next(false);
     });
     audio.addEventListener('playing', () => {
+      if (!audio.paused && audio.currentSrc === audio.src) {
+        if (this.hls) {
+          this.performance.network(this.performance.seq, this.hls.played());
+        }
+        this.performance.media('playing');
+      }
+      this.prepareNext();
       this.errors = 0;
       this.emit('state');
     });
@@ -260,10 +291,13 @@ export class Player extends EventTarget {
 
   /** Тот же трек заново с того же места (например, переключились на копию из другого сервиса) */
   reload() {
+    this.performance.cancel();
+    this.cancelRecovery();
     const t = this.current;
     if (!t) return;
     const pos = this.audio.currentTime;
     const play = !this.audio.paused;
+    this.stopHls();
     this.audio.src = streamSrc(t);
     if (pos > 1) {
       const once = () => {
@@ -275,13 +309,80 @@ export class Player extends EventTarget {
     if (play) this.audio.play().catch(() => {});
   }
 
+  queuePlan() {
+    if ((!this.playing && !this.hls?.attaching) || this.live || this.repeat === 'one') return [];
+    const next = this.queue.slice(this.index + 1, this.index + 4);
+    return ahead(next, navigator.connection, this.options.smart);
+  }
+
+  hint(tracks) {
+    if (!this.options.smart || navigator.onLine === false) return;
+    const ids = ahead(tracks, navigator.connection, true);
+    // A hover or library preview can only use spare slots in the current plan.
+    if (ids.length) api.plan?.([...new Set([...this.queuePlan(), ...ids])].slice(0, 3)).catch(() => {});
+    if (this.options.fast && tracks[0]?.source === 'sp' && !spMode.fallback) api.spotify?.prewarm(true).catch(() => {});
+  }
+
+  prepareNext() {
+    clearTimeout(this.prepareTimer);
+    const next = this.queue[this.index + 1];
+    if ((!this.playing && !this.hls?.attaching) || this.live || this.repeat === 'one' || !next || next.available === false) {
+      api.plan?.([]).catch(() => {});
+      return;
+    }
+    // Coalesce drag/reorder events. SpotifySync supplies consecutive Spotify tracks itself.
+    this.prepareTimer = setTimeout(() => {
+      if (this.queue[this.index + 1] !== next) return;
+      if (!this.playing && !(this.hls?.attaching && next.source === 'sc')) return;
+      const ids = this.queuePlan();
+      api.plan?.(ids).catch(() => {});
+      if (next.source === 'sp') {
+        if (!spMode.fallback && this.current?.source !== 'sp') api.spotify?.prewarm(this.options.fast).catch(() => {});
+      } else if (next.source !== 'sc' || !api.plan) api.prepare(next.id).catch(() => {});
+    }, 180);
+  }
+
+  stopHls() {
+    this.hls?.stop();
+    this.hls = null;
+  }
+
   load() {
     const t = this.current;
     if (!t) return;
+    this.cancelRecovery();
+    this.retried = false;
+    this.wantPlayback = true;
+    const input = window.event;
+    this.performance.begin(t, { fallback: spMode.fallback, ready: this.spotifyReady,
+      auto: this.lastAuto, input: input?.isTrusted && ['click', 'keydown', 'pointerup', 'dblclick'].includes(input.type) ? input.timeStamp : null });
+    this.performance.mark('request');
     // трек без обложки (VK) — шаблонный диск: его же покажут плеер, полноэкранный режим и шторка Windows
     fillCover(t);
-    this.audio.src = streamSrc(t);
-    this.audio.play().catch(() => {});
+    const url = new URL(streamSrc(t));
+    if (t.source === 'sc') {
+      url.searchParams.set('seq', this.performance.seq);
+      if (this.options.streaming) url.searchParams.set('seg', '1');
+      if (this.options.adaptive) url.searchParams.set('adaptive', '1');
+    }
+    this.stopHls();
+    const seq = this.performance.seq;
+    const ordinary = (pos = 0, fallback) => {
+      if (this.current !== t || this.performance.seq !== seq) return;
+      if (fallback) this.performance.hlsFallback(seq, fallback);
+      this.hls = null;
+      this.audio.src = url.href;
+      if (pos > 0) {
+        this.restorePosition = () => { if (this.current === t) this.seek(pos); };
+        this.audio.addEventListener('loadedmetadata', this.restorePosition, { once: true });
+      }
+      if (this.wantPlayback) this.audio.play().catch(() => {});
+    };
+    if (t.source === 'sc' && this.options.hlsJs && api.vod) {
+      this.audio.removeAttribute('src');
+      this.audio.load();
+      this.hls = startHls(this.audio, api.vod, t, ordinary);
+    } else ordinary();
     this.startedAt = Date.now();
     if (this.live) {
       this.updateSession();
@@ -291,8 +392,6 @@ export class Player extends EventTarget {
     }
     if (this.mode === 'wave') api.wave.feedback('trackStarted', t, 0).catch(() => {});
     if (this.mode === 'radio') api.radio.feedback('trackStarted', t, 0).catch(() => {});
-    const nxt = this.queue[this.index + 1];
-    if (nxt) api.prepare(nxt.id).catch(() => {});
     this.updateSession();
     this.emit('track');
     this.emit('queue');
@@ -407,6 +506,7 @@ export class Player extends EventTarget {
     this.repeat = ['off', 'all', 'one'].includes(s.repeat) ? s.repeat : 'off';
     this.original = this.mode === 'list' ? s.tracks.slice() : undefined;
     const t = this.current;
+    this.stopHls();
     this.audio.src = streamSrc(t);
     const pos = Number(s.position) || 0;
     if (pos > 2) {
@@ -483,7 +583,15 @@ export class Player extends EventTarget {
   }
 
   toggle() {
+    if (this.hls?.attaching) {
+      this.wantPlayback = false;
+      this.performance.cancel();
+      this.hls.fail();
+      this.emit('state');
+      return;
+    }
     if (!this.current) return;
+    if (this.retry) { this.wantPlayback = false; this.cancelRecovery(); this.audio.pause(); this.emit('state'); return; }
     // эфир после паузы — с живого края, а не с места остановки
     if (this.live && this.audio.paused) { this.load(); return; }
     if (this.audio.paused) this.audio.play().catch(() => {});
@@ -500,6 +608,8 @@ export class Player extends EventTarget {
     const order = this.mode === 'wave' ? ['off', 'one'] : ['off', 'all', 'one'];
     const i = order.indexOf(this.repeat);
     this.repeat = order[(i + 1) % order.length];
+    this.emit('repeat');
+    this.prepareNext();
     this.emit('state');
     return this.repeat;
   }
@@ -543,9 +653,42 @@ export class Player extends EventTarget {
     }
   }
 
+  cancelRecovery() {
+    clearTimeout(this.retryTimer);
+    this.retry = null;
+    this.waitingForNetwork = false;
+    if (this.restorePosition) this.audio.removeEventListener('loadedmetadata', this.restorePosition);
+    this.restorePosition = null;
+  }
+
+  recover() {
+    const retry = this.retry;
+    if (!retry || !this.wantPlayback || retry.track !== this.current || navigator.onLine === false) return;
+    this.cancelRecovery();
+    this.retried = true;
+    // Retry once through the buffered route; never redo playList or duplicate feedback.
+    this.audio.src = streamSrc(retry.track);
+    if (retry.pos > 0) {
+      this.restorePosition = () => { if (this.current === retry.track) this.seek(retry.pos); };
+      this.audio.addEventListener('loadedmetadata', this.restorePosition, { once: true });
+    }
+    this.audio.play().catch(() => {});
+  }
+
   onError() {
+    if (this.hls) { this.hls.fail(); return; }
+    this.performance.finish('error');
     const t = this.current;
     if (!t || !this.audio.src) return;
+    if (!this.wantPlayback && !this.live) return;
+    if (!this.live && t.source !== 'sp' && !this.retried &&
+        (navigator.onLine === false || this.audio.error?.code === 2 || (t.source === 'sc' && this.audio.src.includes('seg=1')))) {
+      this.retry = { track: t, pos: this.audio.currentTime || 0 };
+      this.waitingForNetwork = true;
+      if (navigator.onLine !== false) this.retryTimer = setTimeout(() => this.recover(), 400);
+      else this.emit('info', 'Нет сети. Продолжим с этого места после подключения.');
+      return;
+    }
     this.errors++;
     if (this.live) {
       // эфир оборвался — переподключаемся к той же станции, после трёх неудач останавливаемся
@@ -556,9 +699,12 @@ export class Player extends EventTarget {
       return;
     }
     const stop = this.errors >= 3;
+    const failedAt = this.startedAt;
     api.streamError(t.id).catch(() => null).then((reason) => {
+      if (t !== this.current || failedAt !== this.startedAt) return;
       const why = reason ? `: ${reason.length > 220 ? reason.slice(0, 220) + '…' : reason}` : '';
       this.emit('error', `Не играет «${t.title}»${why}${stop ? '' : ' — пропускаю'}`);
+      this.emit('alternative', t);
     });
     // После трёх ошибок подряд останавливаемся, чтобы не пролистать всю очередь
     if (!stop) { const startedAt = this.startedAt; setTimeout(() => { if (this.current === t && this.startedAt === startedAt) this.next(true); }, 1500); }

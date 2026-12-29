@@ -1,3 +1,4 @@
+import { summarize } from './stats.js';
 // Мини-соцсеть Nyao: ник и профиль, друзья, приглашения (ссылка / QR / касание телефонов),
 // «друзья сейчас», присланные треки, приглашения в комнату и реакции. Без переписки — только музыка.
 // Приватность по умолчанию: профиль видят только друзья, «невидимка» прячет всё сразу.
@@ -92,25 +93,15 @@ export function socialRoutes({ q, hub, push, HttpError, readJson, clip, cleanTra
   async function topOf(uid) {
     const since = new Date(Date.now() - 30 * 86_400_000);
     const { rows } = await q(
-      `SELECT track_id, title, artist, cover, listened FROM plays WHERE user_id = $1 AND played_at >= $2 ORDER BY played_at DESC LIMIT 5000`,
-      [uid, since]
+      `SELECT track_id, source, title, artist, cover, duration, listened, skipped, played_at
+       FROM plays WHERE user_id = $1 AND played_at >= $2 AND played_at < $3 ORDER BY played_at DESC LIMIT 20000`,
+      [uid, since, new Date()]
     );
-    const artists = new Map();
-    const tracks = new Map();
-    let seconds = 0;
-    for (const r of rows) {
-      seconds += Number(r.listened) || 0;
-      const main = String(r.artist || '').split(/,|&| feat\.? | ft\.? /i)[0].trim();
-      if (main) artists.set(main, (artists.get(main) || 0) + 1);
-      const t = tracks.get(r.track_id) || { trackId: r.track_id, title: r.title, artist: r.artist, cover: r.cover, plays: 0 };
-      t.plays++;
-      tracks.set(r.track_id, t);
-    }
+    const { minutes, plays, topArtists, topTracks } = summarize(rows);
     return {
-      minutes: Math.round(seconds / 60),
-      plays: rows.length,
-      topArtists: [...artists].sort((x, y) => y[1] - x[1]).slice(0, 5).map(([name, plays]) => ({ name, plays })),
-      topTracks: [...tracks.values()].sort((x, y) => y.plays - x.plays).slice(0, 5)
+      minutes, plays,
+      topArtists: topArtists.slice(0, 5).map(({ name, plays }) => ({ name, plays })),
+      topTracks: topTracks.slice(0, 5).map(({ trackId, title, artist, cover, plays }) => ({ trackId, title, artist, cover, plays }))
     };
   }
 

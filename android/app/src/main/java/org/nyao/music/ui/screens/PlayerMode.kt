@@ -571,7 +571,7 @@ fun MixBuilderDialog(model: AppModel) {
                 rows.forEach { (t, n) ->
                     Row(Modifier.fillMaxWidth().clickable { off = if (t.id in off) off - t.id else off + t.id }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(t.id !in off, { off = if (t.id in off) off - t.id else off + t.id }, colors = CheckboxDefaults.colors(checkedColor = NyaoColors.Lavender, checkmarkColor = NyaoColors.OnLavender))
-                        Cover(t.cover, Modifier.size(40.dp), RoundedCornerShape(12.dp))
+                        Cover(t.cover, Modifier.size(40.dp), org.nyao.music.ui.theme.coverShape(12.dp))
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                             Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(t.artist, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -23,10 +23,11 @@ import kotlinx.coroutines.delay
  * Ставится в начало цепочки модификаторов; касание не перехватывает, clickable дальше работает как обычно.
  */
 fun Modifier.bouncy(pressedScale: Float = 0.93f): Modifier = composed {
+    val mono = org.nyao.music.ui.theme.Look.current.mono
     var pressed by remember { mutableStateOf(false) }
     val s by animateFloatAsState(
-        if (pressed) pressedScale else 1f,
-        spring(dampingRatio = 0.42f, stiffness = 650f),
+        if (pressed) (if (mono) pressedScale.coerceAtLeast(0.96f) else pressedScale) else 1f,
+        spring(dampingRatio = if (mono) 1f else 0.42f, stiffness = if (mono) 950f else 650f),
         label = "bouncy",
     )
     this

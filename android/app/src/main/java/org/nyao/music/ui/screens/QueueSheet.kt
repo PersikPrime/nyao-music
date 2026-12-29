@@ -190,7 +190,7 @@ internal fun QueueSheet(model: AppModel, pal: CoverPalette, onClose: () -> Unit)
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Cover(t.cover, Modifier.size(48.dp), RoundedCornerShape(14.dp))
+                Cover(t.cover, Modifier.size(48.dp), org.nyao.music.ui.theme.coverShape(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, color = pal.onContainer)
                     Text(t.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = pal.sub)
@@ -371,7 +371,7 @@ private fun SheetRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.graphicsLayer { alpha = if (past) 0.55f else 1f }) { Cover(q.cover, Modifier.size(44.dp), RoundedCornerShape(12.dp)) }
+        Box(Modifier.graphicsLayer { alpha = if (past) 0.55f else 1f }) { Cover(q.cover, Modifier.size(44.dp), org.nyao.music.ui.theme.coverShape(12.dp)) }
         Column(Modifier.weight(1f)) {
             Text(q.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, color = if (past) pal.onContainer.copy(alpha = 0.6f) else pal.onContainer)
             Text(q.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = pal.sub.copy(alpha = if (past) 0.7f else 1f))

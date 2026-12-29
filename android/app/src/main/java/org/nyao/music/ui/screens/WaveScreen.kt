@@ -288,7 +288,7 @@ fun WaveSettings(onChanged: () -> Unit, modifier: Modifier = Modifier, showMood:
             ConnectedGroup(DIVERSITY.map { it.second }, idx, { i ->
                 Repo.prefs.setDiversity(DIVERSITY[i].first)
                 onChanged()
-            })
+            }, expressive = true)
             Text(DIVERSITY[idx].third, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, modifier = Modifier.padding(start = 4.dp))
         }
         if (showMood) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -38,12 +39,34 @@ sealed interface Route {
 }
 
 /** Состояние экранов: живёт, пока живёт окно, чтобы вкладки не грузились заново при каждом переходе. */
-class AppModel(private val scope: CoroutineScope) {
+class AppModel(private val scope: CoroutineScope, val library: LibraryState) {
 
     // ---- навигация ----
     val stack = mutableStateListOf<Route>(Route.Home)
     val route: Route get() = stack.last()
     var nowPlayingOpen by mutableStateOf(false)
+    var openingSc by mutableStateOf(false)
+        private set
+
+    fun connectSc(context: android.content.Context) {
+        if (openingSc) return
+        openingSc = true
+        scope.launch {
+            try {
+                val url = Repo.sc.oauth.begin()
+                androidx.browser.customtabs.CustomTabsIntent.Builder().build()
+                    .launchUrl(context, android.net.Uri.parse(url))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                message("Вход через браузер недоступен. Открываю встроенное окно.")
+                loginFor = org.nyao.music.data.SOURCE_SC
+            } finally {
+                openingSc = false
+            }
+        }
+    }
+
     var loginFor by mutableStateOf<String?>(null)
     /** Шторка Nyao Connect и перенос плейлиста */
     var connectOpen by mutableStateOf(false)
@@ -53,7 +76,10 @@ class AppModel(private val scope: CoroutineScope) {
     var spotlightOpen by mutableStateOf(false)
     var transferFor by mutableStateOf<Pair<Playlist, List<Track>>?>(null)
 
+    private var playlistsJob: Job? = null
+
     fun invalidatePlaylists() {
+        playlistsJob?.cancel()
         playlists = null
     }
 
@@ -171,10 +197,14 @@ class AppModel(private val scope: CoroutineScope) {
     }
 
     fun loadPlaylists(force: Boolean = false) {
-        if (playlists != null && !force) return
-        scope.launch {
+        // A quick swipe can compose the playlists page several times during a single load.
+        if (!force && (playlists != null || playlistsJob?.isActive == true)) return
+        playlistsJob?.cancel()
+        playlistsJob = scope.launch {
             playlists = try {
                 Repo.playlists()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 message(e.message ?: "Не удалось загрузить плейлисты")
                 emptyList()
@@ -215,10 +245,12 @@ class AppModel(private val scope: CoroutineScope) {
 
     /** После входа/выхода всё перезагружаем */
     fun accountsChanged() {
+        library.likedQuery = ""
+        library.filter = "all"
         home = null
         releases = null
         liked = null
-        playlists = null
+        invalidatePlaylists()
         playlistTracks = emptyMap()
         scope.launch {
             Repo.refreshAccounts()

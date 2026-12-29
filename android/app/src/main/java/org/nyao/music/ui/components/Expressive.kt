@@ -13,9 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,7 +40,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -130,7 +127,19 @@ fun groupShape(index: Int, count: Int, big: Dp = 24.dp, small: Dp = 6.dp): Shape
     else -> RoundedCornerShape(small)
 }
 
-/** Пучок линий «волны»: жёлтый (Яндекс) → лавандовый → красный (YouTube) */
+/** Общие оттенки линий карточки волны и аккаунта, включая системный акцент. */
+@Composable
+internal fun rememberWaveBrush(): Brush {
+    val accent = NyaoColors.Lavender
+    return androidx.compose.runtime.remember(accent) {
+        Brush.horizontalGradient(listOf(
+            accent.copy(alpha = 0.65f),
+            androidx.compose.ui.graphics.lerp(accent, Color.White, 0.35f),
+            accent,
+        ))
+    }
+}
+
 @Composable
 fun FlowLines(
     modifier: Modifier = Modifier,
@@ -139,15 +148,14 @@ fun FlowLines(
     amplitude: Float = 0.16f,
     spread: Float = 0.18f,
     center: Float = 0.6f,
-    middle: Color = NyaoColors.OnPrimary,
 ) {
     val t = rememberInfiniteTransition(label = "flow")
     val phase by t.animateFloat(0f, TAU, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "flowPhase")
+    val brush = rememberWaveBrush()
     val ph = if (animate) phase else 0f
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val brush = Brush.horizontalGradient(listOf(NyaoColors.Ya, middle, NyaoColors.Yt))
         for (i in 0 until lines) {
             val tt = i / (lines - 1f) - 0.5f
             val p = Path()
@@ -242,53 +250,6 @@ fun NyaoMark(modifier: Modifier = Modifier, alpha: Float = 1f) {
         painter = androidx.compose.ui.res.painterResource(org.nyao.music.R.drawable.ic_launcher_foreground),
         contentDescription = null, modifier = modifier, alpha = alpha,
     )
-}
-
-/**
- * Группа соединённых кнопок (button group) из макета: выбранная шире и полностью скруглена,
- * соседние — с маленькими внутренними углами.
- */
-@Composable
-fun ConnectedGroup(
-    items: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    height: Dp = 52.dp,
-) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        items.forEachIndexed { i, label ->
-            val on = i == selected
-            val w by animateFloatAsState(if (on) 1.35f else 1f, spring(dampingRatio = 0.7f), label = "w")
-            val big = height / 2
-            val small = 8.dp
-            val shape = when {
-                on -> RoundedCornerShape(big)
-                i == 0 -> RoundedCornerShape(big, small, small, big)
-                i == items.lastIndex -> RoundedCornerShape(small, big, big, small)
-                else -> RoundedCornerShape(small)
-            }
-            Box(
-                Modifier
-                    .weight(w)
-                    .height(height)
-                    .bouncy().clip(shape)
-                    .background(if (on) NyaoColors.Lavender else NyaoColors.Tonal)
-                    .clickable { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    // четыре кнопки в ряд на телефоне — шрифт помельче, чтобы слова влезали
-                    style = if (items.size >= 4) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-                    color = if (on) NyaoColors.OnLavender else NyaoColors.Text,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip,
-                )
-            }
-        }
-    }
 }
 
 /** Баланс источников: слева жёлтая часть (Яндекс), справа красная (YouTube), между ними ползунок */
