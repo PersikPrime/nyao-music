@@ -11,6 +11,7 @@ import { placeholderCover } from '../cover-art.js';
 // VK время от времени всё это меняет — тогда смотрим vk-debug.log.
 import { recencyPick } from '../freshness.js';
 
+const URL_TTL = 20 * 60_000;
 const BASE = 'https://vk.com';
 const B64 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN0PQRSTUVWXYZO123456789+/=';
 
@@ -190,7 +191,7 @@ export class VKProvider {
    * fetch — запросы через сессию окна входа VK (cookie); getUserId — async () => id или null;
    * debug — запись сырых ответов в vk-debug.log, чтобы чинить, когда VK что-то поменяет
    */
-  constructor({ fetch, getUserId, getBase = () => BASE, refreshSession = async () => null, debug = () => {} }) {
+  constructor({ fetch, getUserId, getBase = () => BASE, refreshSession = async () => null, onAccountChange = () => {}, debug = () => {} }) {
     this.fetch = fetch;
     this.getUserId = getUserId;
     this.getBase = getBase;
@@ -198,6 +199,9 @@ export class VKProvider {
     this.refreshSession = refreshSession;
     this.recovering = null;
     this.sessionEpoch = 0;
+    this.accountEpoch = 0;
+    this.onAccountChange = onAccountChange;
+    this.urlExpiry = new Map();
     this.uid = null;
     this.account = null;
     this.works = {}; // какой способ поиска/рекомендаций сработал
@@ -210,19 +214,36 @@ export class VKProvider {
   }
 
   async refresh() {
-    this.uid = await this.getUserId().catch(() => null);
-    if (!this.uid) this.account = null;
+    const epoch = this.accountEpoch;
+    const uid = await this.getUserId().catch(() => this.uid);
+    if (epoch === this.accountEpoch && uid !== this.uid) this.changeAccount(uid);
     return this.uid;
   }
 
+  changeAccount(uid) {
+    const previous = this.uid;
+    this.uid = uid;
+    this.accountEpoch++;
+    this.sessionEpoch++;
+    this.account = this.token = this.recovering = null;
+    this.works = {};
+    this.raw.clear();
+    this.urlExpiry.clear();
+    if (previous || !uid) this.onAccountChange();
+  }
+
   setLoggedOut() {
-    this.uid = null;
-    this.account = null;
+    this.changeAccount(null);
+  }
+
+  checkAccount(epoch) {
+    if (epoch !== this.accountEpoch) throw new Error('Аккаунт VK изменился — повтори запрос');
   }
 
   async post(act, params = {}, retry = true) {
-    const epoch = this.sessionEpoch;
     if (!this.uid) await this.refresh();
+    const epoch = this.sessionEpoch;
+    const account = this.accountEpoch;
     if (!this.uid) throw new Error('Нужен вход во VK');
     const body = new URLSearchParams({ al: '1', act, ...params });
     const base = this.getBase() || BASE;
@@ -237,6 +258,7 @@ export class VKProvider {
       body: body.toString()
     });
     const text = decodeVk(Buffer.from(await res.arrayBuffer()), res.headers.get('content-type'));
+    this.checkAccount(account);
     let json;
     try {
       json = JSON.parse(text.replace(/^\s*<!--/, ''));
@@ -257,15 +279,16 @@ export class VKProvider {
             const uid = this.uid;
             this.recovering = Promise.resolve().then(() => this.refreshSession(uid, base))
               .then(result => {
-                if (this.uid !== uid) throw new Error('Аккаунт VK изменился — повтори запрос');
+                this.checkAccount(account);
                 if (result === false) { this.setLoggedOut(); throw new Error('Сессия VK закончилась — войди заново'); }
                 if (result !== true) throw new Error('VK не ответил при восстановлении входа — попробуй позже');
                 this.token = null;
                 this.sessionEpoch++;
-              }).finally(() => { this.recovering = null; });
+              }).finally(() => { if (account === this.accountEpoch) this.recovering = null; });
           }
           await this.recovering;
         }
+        this.checkAccount(account);
         return this.post(act, params, false);
       }
       this.setLoggedOut();
@@ -275,6 +298,15 @@ export class VKProvider {
     return payload[1];
   }
 
+  cacheItem(id, item) {
+    const previous = this.raw.get(id);
+    const copy = item.slice();
+    if (!copy[I.hashes] && previous) copy[I.hashes] = previous[I.hashes];
+    if (copy[I.url]) this.urlExpiry.set(id, Date.now() + URL_TTL);
+    else this.urlExpiry.delete(id);
+    this.raw.set(id, copy);
+  }
+
   remember(list) {
     const seen = new Set();
     const out = [];
@@ -282,7 +314,7 @@ export class VKProvider {
       const t = mapAudio(a);
       if (seen.has(t.id)) continue;
       seen.add(t.id);
-      this.raw.set(t.srcId, a);
+      this.cacheItem(t.srcId, a);
       out.push(t);
     }
     return out;
@@ -304,10 +336,13 @@ export class VKProvider {
 
   /** Треки плейлиста (playlist_id -1 — «Моя музыка») */
   async loadPlaylist(ownerId, playlistId, accessHash = '', limit = 5000) {
+    if (!this.uid) await this.refresh();
+    const epoch = this.accountEpoch;
     const out = [];
     let offset = 0;
     for (let page = 0; page < 60 && out.length < limit; page++) {
       const data = await this.post('load_section', { owner_id: ownerId, playlist_id: playlistId, offset, type: 'playlist', access_hash: accessHash || '', is_loading_all: 1 });
+      this.checkAccount(epoch);
       const pl = findPlaylist(data);
       const items = collectAudios(pl ? pl.list : data);
       if (!items.length) {
@@ -373,6 +408,7 @@ export class VKProvider {
    * Живёт только в памяти, никуда не сохраняется и не уходит.
    */
   async webToken() {
+    const epoch = this.accountEpoch;
     if (this.token && this.token.until > Date.now()) return this.token.value;
     const base = this.getBase() || BASE;
     const host = base.includes('vk.ru') ? 'https://login.vk.ru' : 'https://login.vk.com';
@@ -389,14 +425,17 @@ export class VKProvider {
       throw new Error(`web_token: HTTP ${res.status}, не JSON: [ответ скрыт]`);
     }
     const t = j && j.data && j.data.access_token;
-    if (!t) throw new Error(`web_token: нет токена: ${text.slice(0, 300)}`);
+    this.checkAccount(epoch);
+    if (!t) throw new Error('web_token: нет токена');
     const exp = Number(j.data.expires) || 0;
     this.token = { value: t, until: exp > 1e9 ? exp * 1000 - 60_000 : Date.now() + 30 * 60_000 };
     return t;
   }
 
   async api(method, params = {}) {
+    const epoch = this.accountEpoch;
     const token = await this.webToken();
+    this.checkAccount(epoch);
     const base = this.getBase() || BASE;
     const host = base.includes('vk.ru') ? 'https://api.vk.ru' : 'https://api.vk.com';
     const res = await this.fetch(`${host}/method/${method}?v=5.199&client_id=6287487`, {
@@ -405,6 +444,7 @@ export class VKProvider {
       body: new URLSearchParams({ access_token: token, ...params }).toString()
     });
     const j = JSON.parse(decodeVk(Buffer.from(await res.arrayBuffer()), res.headers.get('content-type')));
+    this.checkAccount(epoch);
     if (j.error) {
       if (j.error.error_code === 5) this.token = null;
       throw new Error(`${method}: ${j.error.error_code} ${j.error.error_msg}`);
@@ -419,9 +459,11 @@ export class VKProvider {
 
   /** Мобильная версия отдаёт треки прямо в HTML (data-audio) */
   async mobile(path) {
+    const epoch = this.accountEpoch;
     const base = (this.getBase() || BASE).replace('://', '://m.');
     const res = await this.fetch(`${base}${path}`, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
     const text = decodeVk(Buffer.from(await res.arrayBuffer()), res.headers.get('content-type'));
+    this.checkAccount(epoch);
     const items = collectAudios(text.replace(/^\s*<!--/, ''));
     if (!items.length) this.debug(`mobile: треков не нашлось (HTTP ${res.status}, ответ скрыт)`);
     return this.remember(items);
@@ -509,42 +551,48 @@ export class VKProvider {
   }
 
   /** Ссылка на звук: reload_audio по полному id → снять маску → HLS или прямой mp3 */
-  async streamUrl(srcId) {
+  async streamUrl(srcId, { force = false } = {}) {
     if (!this.uid) await this.refresh();
-    let a = this.raw.get(String(srcId));
-    let url = a && a[I.url];
+    if (!this.uid) throw new Error('Нужен вход во VK');
+    const epoch = this.accountEpoch;
+    srcId = String(srcId);
+    const a = this.raw.get(srcId);
+    const expires = this.urlExpiry.get(srcId) || 0;
+    let url = !force && expires > Date.now() && a?.[I.url];
     if (!url) {
+      this.urlExpiry.delete(srcId);
       const h = a ? String(a[I.hashes] || '').split('/') : [];
       const full = h.length > 5 ? `${srcId}_${h[2]}_${h[5]}` : String(srcId);
       let found = null;
-      let data = null;
       try {
-        data = await this.post('reload_audio', { ids: full });
-        found = collectAudios(data).find((x) => `${x[I.owner]}_${x[I.id]}` === String(srcId)) || collectAudios(data)[0];
+        const data = await this.post('reload_audio', { ids: full });
+        found = collectAudios(data).find((x) => `${x[I.owner]}_${x[I.id]}` === srcId && x[I.url]);
       } catch (e) {
+        this.checkAccount(epoch);
         this.debug(`reload_audio: ${e.message}`);
       }
       if (!found || !found[I.url]) {
         // трек пришёл из api.vk.com без хешей — спрашиваем ссылку там же
         try {
           const r = await this.api('audio.getById', { audios: String(srcId) });
-          const o = (Array.isArray(r) ? r : (r && r.items) || [])[0];
+          const o = (Array.isArray(r) ? r : r?.items || []).find(x => x?.url && `${x.owner_id}_${x.id}` === srcId);
           if (o && o.url) found = apiAudioToItem(o);
         } catch (e) {
-          this.debug(`audio.getById ${srcId}: ${e.message}`);
+          this.checkAccount(epoch);
+          this.debug(`audio.getById: ${e.message}`);
         }
       }
       if (!found || !found[I.url]) {
         this.debug('reload_audio: ссылки нет (ответ скрыт)');
         throw new Error('VK не дал ссылку на трек (возможно, он недоступен в твоей стране или нужна подписка)');
       }
-      a = found;
-      this.raw.set(String(srcId), found);
+      this.checkAccount(epoch);
+      this.cacheItem(srcId, found);
       url = found[I.url];
     }
     const real = unmaskUrl(url, this.uid);
     const hls = /\.m3u8(\?|$)/.test(real);
     const base = this.getBase() || BASE;
-    return { url: real, hls, mime: 'audio/mpeg', headers: { Referer: `${base}/`, Origin: base }, ttl: 20 * 60_000 };
+    return { url: real, hls, mime: 'audio/mpeg', headers: { Referer: `${base}/`, Origin: base }, ttl: Math.max(1, this.urlExpiry.get(srcId) - Date.now()) };
   }
 }

@@ -17,6 +17,7 @@ export const hlsReasons = {
 };
 function safeMetrics(data) {
   const clean = {};
+  if (['resolve', 'network', 'http', 'retry'].includes(data?.failure)) clean.failure = data.failure;
   if (['progressive', 'hls-js', 'hls-buffer', 'hls-segments'].includes(data?.format)) clean.format = data.format;
   if (['hit', 'miss', 'pending'].includes(data?.cache)) clean.cache = data.cache;
   if (['hit', 'miss', 'pending'].includes(data?.audioCache)) clean.audioCache = data.audioCache;

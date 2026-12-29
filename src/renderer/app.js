@@ -1,6 +1,6 @@
 import { accountPage, accountDialog } from './account.js';
 import { playlistMatches } from './playlist-search.js';
-import { performancePanel, playbackFlags } from './performance-panel.js';
+import { performancePanel, playbackFlags, sourcePanel } from './performance-panel.js';
 import { options, experiments } from './playback-options.js';
 import { Player } from './player.js';
 import { spMode } from './sp-mode.js';
@@ -2135,7 +2135,7 @@ const nativeVisible = () => !!(isDev() && state.spotify?.native?.permitted && st
 const isDev = () => !!(state.cloud.loggedIn && state.cloud.user && state.cloud.user.dev && api.dev);
 const devState = { info: null, probe: null, ping: null, offline: false, fps: false };
 function playbackStats() {
-  if (player.options.dashboard) return performancePanel(player.performance, esc);
+  if (player.options.dashboard) return sourcePanel(state.status, svcStatus, navigator.onLine !== false) + performancePanel(player.performance, esc);
   return player.performance.lines().map(([k, v]) => `<div class="dev-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('') ||
     '<div class="hint">Выбери трек, чтобы начать замер.</div>';
 }
@@ -2342,6 +2342,7 @@ function applyStatus(s, verify = true) {
   const was = svcStatus.maintenance && svcStatus.maintenance.active;
   const wasBlocked = (svcStatus.blocked || []).join();
   svcStatus = { maintenance: (s && s.maintenance) || { active: false }, outages: (s && s.outages) || [], blocked: (s && s.blocked) || [] };
+  if (document.getElementById('playback-stats')) player.performance.onChange?.();
   if (wasBlocked !== svcStatus.blocked.join()) { $('.outage.wl', view)?.remove(); const box = $('.scroll', view); if (box) injectWhitelist(box); }
   const m = svcStatus.maintenance;
   const key = m.active ? JSON.stringify([m.title, m.text, m.until]) : '';
@@ -2542,6 +2543,7 @@ async function loadStatus() {
   }
   syncSpMode();
   renderAccounts();
+  player.performance.onChange?.();
 }
 function releasesHtml() {
   const r = state.releases;
@@ -5199,7 +5201,7 @@ async function pullFlags(force) {
   // трек Spotify заиграл копией из другого сервиса — показываем «SP → Я»
   if (api.spotify && api.spotify.onSubstitute) {
     api.spotify.onSubstitute(({ id, track } = {}) => {
-      if (!id || !track) return;
+      if (!id || !track || player.current?.id !== id) return;
       spMode.subs.set(id, track);
       // сервер отдал копию сам (например, Spotify не пускает из региона) — значит, Spotify сейчас не играет
       spMode.fallback = true;

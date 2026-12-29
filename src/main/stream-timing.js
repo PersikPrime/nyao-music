@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { subscribe } from 'node:diagnostics_channel';
 
-// Keep connection events local to the SoundCloud request that opened the socket.
+// Keep connection events local to the stream request that opened the socket.
 // Reused connections have no lookup/handshake sample. No URLs, IPs or headers are recorded.
 const active = new AsyncLocalStorage();
 subscribe('net.client.socket', ({ socket }) => {
@@ -26,15 +26,19 @@ export function streamTiming(send, fn) {
   const mark = (key, value = Math.round(performance.now() - started)) => {
     if (!row.closed) row[key] = value;
   };
-  const publish = (bytes, elapsed) => {
+  const flush = () => {
     if (row.closed) return;
-    mark('firstChunk');
-    if (elapsed > 0) mark('kbps', Math.round(bytes * 8 / elapsed));
     const { closed, ...data } = row;
     row.closed = true;
     try { send(data); } catch { /* Window may have closed during the fetch. */ }
   };
-  return active.run(row, () => fn({ mark, publish }));
+  const publish = (bytes, elapsed) => {
+    mark('firstChunk');
+    if (elapsed > 0) mark('kbps', Math.round(bytes * 8 / elapsed));
+    flush();
+  };
+  const fail = stage => { mark('failure', stage); flush(); };
+  return active.run(row, () => fn({ mark, publish, fail }));
 }
 
 export function firstChunk(body, timing) {

@@ -20,6 +20,7 @@ export function mapTrack(t) {
   const firstArtist = (t.artists || [])[0];
   return {
     id: `ya:${t.id}`,
+    isrc: typeof t.isrc === 'string' ? t.isrc : null,
     source: 'ya',
     srcId: String(t.id),
     albumId: album.id != null ? String(album.id) : null,

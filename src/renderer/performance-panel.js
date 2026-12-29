@@ -31,12 +31,25 @@ function timeline(rows, limit) {
     ${bars.join('')}${limit ? `<span style="bottom:${100 * limit / ceiling}%"></span>` : ''}</div>`;
 }
 
+const failures = { resolve: 'нет ссылки', network: 'ошибка сети', http: 'ошибка HTTP', retry: 'повторы исчерпаны' };
+
+export function sourcePanel(accounts, status, online) {
+  return Object.entries(names).map(([id, name]) => {
+    const acc = accounts?.[id];
+    const auth = !acc ? 'без входа' : acc.error ? 'ошибка аккаунта' : acc.cached ? 'сохранённый вход' : 'вход выполнен';
+    const network = !online ? 'нет сети' : status?.blocked?.includes(id) ? 'сеть недоступна' :
+      status?.outages?.includes(id) ? 'сбой сервиса' : 'нет известных сбоев';
+    return `<div class="dev-kv"><span>${name}</span><b>${auth} · ${network}</b></div>`;
+  }).join('');
+}
+
 export function performancePanel(stats, esc) {
   const { samples, summary } = stats.report();
   if (!samples.length) return '<div class="hint">Включи трек, чтобы увидеть время запуска.</div>';
   const last = samples.at(-1);
   const net = last.network || {};
   const data = [];
+  if (net.failure) data.push(failures[net.failure]);
   const fallback = last.hlsFallback;
   if (fallback && fallback.reason !== 'buffered') {
     const part = { init: 'начальный фрагмент', media: 'аудиофрагмент' }[fallback.urlPart];

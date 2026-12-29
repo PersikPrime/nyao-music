@@ -74,10 +74,30 @@ object Match {
         return score.coerceIn(0.0, 1.0)
     }
 
+    // Сохраняем пометки версии, даже когда поиск по norm() их удаляет.
+    private val official = Regex("\\bofficial (music )?(video|audio)\\b")
+    private fun key(value: String) = translit(value).replace(official, " ")
+        .replace(NON_WORD, " ").trim().replace(Regex("\\s+"), " ")
+
+    fun playbackScore(src: Track, cand: Track): Double {
+        if (!cand.available || src.id == cand.id) return 0.0
+        val title = key(src.title)
+        val artist = key(artists(src.artist).firstOrNull().orEmpty())
+        if (title.isEmpty() || artist.isEmpty()) return 0.0
+        val direct = key(cand.title) == title && key(artists(cand.artist).firstOrNull().orEmpty()) == artist
+        val video = cand.source == SOURCE_YT && key(cand.title) == "$artist $title"
+        if (!direct && !video) return 0.0
+        if (!src.isrc.isNullOrBlank() && !cand.isrc.isNullOrBlank() && !src.isrc.equals(cand.isrc, true)) return 0.0
+        val known = src.duration > 0 && cand.duration > 0
+        val delta = if (known) kotlin.math.abs(src.duration - cand.duration) else 0
+        if (delta > (src.duration * 0.04).coerceIn(4.0, 12.0)) return 0.0
+        return (if (direct) 1.0 else 0.95) - (if (known) delta / 200.0 else 0.07)
+    }
+
     fun query(t: Track): String = "${artists(t.artist).firstOrNull() ?: ""} ${norm(t.title)}".trim()
 
     /** Лучшее совпадение через search(query); null — если ничего достаточно похожего */
-    suspend fun find(t: Track, minScore: Double = 0.62, search: suspend (String) -> List<Track>): Track? {
+    suspend fun find(t: Track, minScore: Double = 0.62, playback: Boolean = false, search: suspend (String) -> List<Track>): Track? {
         val queries = mutableListOf(query(t))
         if (norm(t.title) != t.title.lowercase()) queries += "${t.artist} ${t.title}"
         var best: Pair<Track, Double>? = null
@@ -85,7 +105,7 @@ object Match {
             val list = runCatching { search(q) }.getOrDefault(emptyList())
             for (c in list.take(15)) {
                 if (!c.available) continue
-                val s = similarity(t, c)
+                val s = if (playback) playbackScore(t, c) else similarity(t, c)
                 if (best == null || s > best.second) best = c to s
             }
             if ((best?.second ?: 0.0) >= 0.85) break

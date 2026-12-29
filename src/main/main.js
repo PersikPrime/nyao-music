@@ -37,6 +37,7 @@ import { ControlServer } from './control-server.js';
 import { Popups, popupFor } from './popup.js';
 import { mergeArtists as mergeFavArtists } from './freshness.js';
 import { transferPlaylist, TARGETS } from './transfer.js';
+import { createSpotifyMatcher } from './spotify/substitute.js';
 import { findMatch } from './match.js';
 import { Spotlight } from './spotlight.js';
 import { mergeArtists } from '../renderer/search.js';
@@ -421,6 +422,7 @@ function initProviders() {
   const vkLog = path.join(app.getPath('userData'), 'vk-debug.log');
   vk = new VKProvider({
     fetch: vkSessionFetch,
+    onAccountChange: () => streams?.resetVK(),
     // id и домен (vk.com / vk.ru) запоминаем при входе — это не токен, сама сессия живёт в cookie окна входа
     getUserId: async () => Number(secrets.get('vkUid')) || null,
     getBase: () => secrets.get('vkOrigin') || 'https://vk.com',
@@ -1168,14 +1170,14 @@ function registerIpc() {
   const usable = (s) => up(s) && (s === 'yt' || s === 'sc' || (s === 'ya' && ya.loggedIn) || (s === 'vk' && vk.loggedIn) || (s === 'sp' && spOn()));
   handle('match:playable', async (track) => {
     if (!track) return null;
-    if (usable(track.source)) {
+    if (usable(track.source) && track.available !== false && !track.preview) {
       if (track.source !== 'sp') return track;
       const account = await spSafe(sp.getAccount(), null);
       if (account?.premium === true) return track;
     }
     const order = ['ya', 'vk', 'yt', 'sc'].filter(usable);
     for (const s of order) {
-      const m = await findMatch(track, (q) => providers()[s].search(q), { minScore: 0.85 });
+      const m = await findMatch(track, (q) => providers()[s].search(q), { minScore: 0.85, playback: true });
       if (m) return m.track;
     }
     return null;
@@ -1745,37 +1747,10 @@ app.whenReady().then(() => {
     }
   }
   initProviders();
-  // копии треков Spotify из других сервисов: id трека Spotify → трек (значок «SP → Я»)
-  const spSubs = new Map();
-  const spFinding = new Map();
-  spSubstitute = (id, params) => {
-    if (spSubs.has(id)) return Promise.resolve(spSubs.get(id));
-    if (spFinding.has(id)) return spFinding.get(id);
-    const track = {
-      id,
-      source: 'sp',
-      srcId: id.slice(3),
-      title: String(params.get('t') || '').slice(0, 200),
-      artist: String(params.get('a') || '').slice(0, 200),
-      duration: Number(params.get('d')) || 0
-    };
-    const job = (async () => {
-      if (!track.title) return null;
-      const ok = (s) => up(s) && (s === 'yt' || s === 'sc' || (s === 'ya' && ya.loggedIn) || (s === 'vk' && vk.loggedIn));
-      for (const s of ['ya', 'yt', 'vk', 'sc'].filter(ok)) {
-        const m = await findMatch(track, (q) => ({ ya, yt, sc, vk })[s].search(q), { minScore: 0.8 }).catch(() => null);
-        if (m) {
-          spSubs.set(id, m.track);
-          while (spSubs.size > 500) spSubs.delete(spSubs.keys().next().value);
-          send('stream:substitute', { id, track: m.track });
-          return m.track;
-        }
-      }
-      return null;
-    })().finally(() => spFinding.delete(id));
-    spFinding.set(id, job);
-    return job;
-  };
+  spSubstitute = createSpotifyMatcher({
+    usable: s => up(s) && (s === 'yt' || s === 'sc' || (s === 'ya' && ya.loggedIn) || (s === 'vk' && vk.loggedIn)),
+    search: (s, q) => ({ ya, yt, sc, vk })[s].search(q)
+  });
   protocol.handle('nyao', async (request) => {
     const u = new URL(request.url);
     // шаблонная обложка для треков без картинки (см. cover-art.js)
@@ -1800,11 +1775,13 @@ app.whenReady().then(() => {
       // Spotify сам играть не может (нет Premium, регион, не вошли) — играем копию из другого сервиса
       if (u.searchParams.get('x') !== '1' && spOn()) return silenceResponse(Number(u.searchParams.get('d')) || 0, request.headers.get('range'));
       const sub = await spSubstitute(sid, u.searchParams).catch(() => null);
-      if (!sub) return new Response('Не нашёл этот трек в других сервисах — без Premium Spotify сам не играет', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      if (!sub) return new Response('Spotify недоступен, точную копию трека найти не удалось', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      if (request.signal.aborted) return new Response(null, { status: 499 });
+      send('stream:substitute', { id: sid, track: sub });
       req = new Request(`nyao://stream/${encodeURIComponent(sub.id)}`, { headers: request.headers });
     }
     const seq = Number(u.searchParams.get('seq'));
-    const res = await streams.handle(req, sid.startsWith('sc:') ? {
+    const res = await streams.handle(req, /^(sc|vk|ya|yt):/.test(sid) ? {
       streaming: u.searchParams.get('seg') === '1', adaptive: u.searchParams.get('adaptive') === '1',
       report: Number.isSafeInteger(seq) && seq > 0 ? metrics => send('stream:timing', { seq, metrics }) : null
     } : {});

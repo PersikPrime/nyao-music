@@ -24,6 +24,7 @@ export function streamSrc(t) {
   const base = `nyao://stream/${encodeURIComponent(t.id)}`;
   if (t.source !== 'sp') return base;
   const q = new URLSearchParams({ d: String(Math.round(t.duration || 0)), t: t.title || '', a: t.artist || '' });
+  if (t.isrc) q.set('isrc', t.isrc);
   if (spMode.fallback) q.set('x', '1'); // x=1 — сыграть копию из другого сервиса
   return `${base}?${q}`;
 }
@@ -360,8 +361,8 @@ export class Player extends EventTarget {
     // трек без обложки (VK) — шаблонный диск: его же покажут плеер, полноэкранный режим и шторка Windows
     fillCover(t);
     const url = new URL(streamSrc(t));
+    if (['sc', 'vk', 'ya', 'yt'].includes(t.source)) url.searchParams.set('seq', this.performance.seq);
     if (t.source === 'sc') {
-      url.searchParams.set('seq', this.performance.seq);
       if (this.options.streaming) url.searchParams.set('seg', '1');
       if (this.options.adaptive) url.searchParams.set('adaptive', '1');
     }
@@ -727,7 +728,7 @@ export class Player extends EventTarget {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: t.title,
       artist: t.artist,
-      album: t.album || ({ ya: 'Яндекс Музыка', sc: 'SoundCloud' }[t.source] || 'YouTube Music'),
+      album: t.album || ({ ya: 'Яндекс Музыка', sc: 'SoundCloud', vk: 'VK Музыка', sp: 'Spotify' }[t.source] || 'YouTube Music'),
       artwork: t.cover ? [{ src: t.cover, sizes: '400x400' }] : []
     });
   }

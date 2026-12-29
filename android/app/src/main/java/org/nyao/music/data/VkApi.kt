@@ -537,7 +537,7 @@ class VkApi(private val prefs: Prefs) {
             try {
                 val data = post("reload_audio", mapOf("ids" to full))
                 val all = collect(data)
-                found = all.firstOrNull { "${it.opt(I_OWNER)}_${it.opt(I_ID)}" == srcId } ?: all.firstOrNull()
+                found = all.firstOrNull { "${it.opt(I_OWNER)}_${it.opt(I_ID)}" == srcId && it.optString(I_URL).isNotBlank() }
                 if (found?.optString(I_URL).isNullOrEmpty()) debug("reload_audio: ссылки нет (ответ скрыт)")
             } catch (e: Exception) {
                 debug("reload_audio: ${e.message}")
@@ -546,7 +546,10 @@ class VkApi(private val prefs: Prefs) {
                 // трек пришёл из api.vk.com без хешей — спрашиваем ссылку там же
                 try {
                     val r = api("audio.getById", mapOf("audios" to srcId))
-                    val o = (r as? JSONArray)?.optJSONObject(0) ?: (r as? JSONObject)?.optJSONArray("items")?.optJSONObject(0)
+                    val items = (r as? JSONArray) ?: (r as? JSONObject)?.optJSONArray("items")
+                    val o = items.objects().firstOrNull {
+                        "${it.opt("owner_id")}_${it.opt("id")}" == srcId && !it.str("url").isNullOrBlank()
+                    }
                     if (o?.str("url") != null) found = apiAudioToItem(o)
                 } catch (e: Exception) {
                     debug("audio.getById $srcId: ${e.message}")

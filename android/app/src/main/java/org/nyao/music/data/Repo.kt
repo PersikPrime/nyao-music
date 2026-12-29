@@ -70,13 +70,16 @@ object Repo {
 
     /** Копия трека Spotify в Яндексе или YouTube Music (там поток обычный, без HLS) */
     private fun substituteFor(spId: String): Track {
-        _substitutes.value["$SOURCE_SP:$spId"]?.let { return it }
         val t = tracks["$SOURCE_SP:$spId"] ?: throw ApiException("Нет данных о треке Spotify", 404)
+        _substitutes.value[t.id]?.let { cached ->
+            if (usable(cached.source) && Match.playbackScore(t, cached) >= 0.85) return cached
+            _substitutes.value = _substitutes.value - t.id
+        }
         val found = runBlocking {
             listOf(SOURCE_YA, SOURCE_YT).filter { usable(it) }.firstNotNullOfOrNull { s ->
-                runCatching { Match.find(t) { q -> searchIn(s, q) } }.getOrNull()
+                runCatching { Match.find(t, minScore = 0.85, playback = true) { q -> searchIn(s, q) } }.getOrNull()
             }
-        } ?: throw ApiException("Не нашёл «${t.title}» в Яндексе и YouTube Music — без Premium Spotify сам не играет", 404)
+        } ?: throw ApiException("Не нашёл «${t.title}» в Яндексе и YouTube Music — Spotify недоступен", 404)
         tracks[found.id] = found
         _substitutes.value = _substitutes.value + (t.id to found)
         return found
@@ -586,12 +589,12 @@ object Repo {
 
     /** Трек из чужого сервиса → тот, что можно включить здесь (свой сервис или найденный похожий) */
     suspend fun playable(t: Track): Track? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        if (usable(t.source)) {
+        if (t.available && usable(t.source)) {
             val direct = t.source != SOURCE_SP || runCatching { sp.account().plus == true }.getOrDefault(false)
             if (direct) return@withContext t.also { rememberTrack(it) }
         }
         for (s in listOf(SOURCE_YA, SOURCE_VK, SOURCE_YT, SOURCE_SC).filter { usable(it) }) {
-            Match.find(t, minScore = 0.85) { q -> searchIn(s, q) }?.let { rememberTrack(it); return@withContext it }
+            Match.find(t, minScore = 0.85, playback = true) { q -> searchIn(s, q) }?.let { rememberTrack(it); return@withContext it }
         }
         null
     }

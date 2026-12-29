@@ -188,6 +188,7 @@ export class StreamService {
     this.fetchers = { ya: fetchBySource.ya || fetch, yt: fetchBySource.yt || fetch, sc: fetchBySource.sc || fetch, vk: fetchBySource.vk || fetch };
     this.planned = new Map();
     this.scEpoch = 0;
+    this.vkEpoch = 0;
     this.vod = new ScVod(this);
     this.scAudio = new ScAudioCache();
     this.hls = new Map(); // Other providers keep the original four-track cache.
@@ -228,9 +229,12 @@ export class StreamService {
     const failure = this.failedClients.get(trackId);
     const exclude = failure && failure.until > Date.now() ? failure.clients : [];
     const epoch = this.scEpoch;
-    const job = (source === 'yt' ? provider.streamUrl(srcId, (u, h) => this.check(u, h), log, { exclude }) : source === 'sc' ? provider.streamUrl(srcId, { signal }) : provider.streamUrl(srcId))
+    const vkEpoch = this.vkEpoch;
+    const job = (source === 'yt' ? provider.streamUrl(srcId, (u, h) => this.check(u, h), log, { exclude }) : source === 'sc' ? provider.streamUrl(srcId, { signal }) :
+      source === 'vk' ? provider.streamUrl(srcId, { force }) : provider.streamUrl(srcId))
       .then((r) => {
         signal?.throwIfAborted();
+        if (source === 'vk' && vkEpoch !== this.vkEpoch) throw Error('Аккаунт VK изменился');
         if (source === 'sc' && epoch !== this.scEpoch) throw Error('Аккаунт SoundCloud изменился');
         const created = Date.now();
         const limit = created + (r.ttl || 30 * 60_000);
@@ -244,7 +248,7 @@ export class StreamService {
         return entry;
       })
       .catch((e) => {
-        if (signal?.aborted) throw e;
+        if (signal?.aborted || (source === 'vk' && vkEpoch !== this.vkEpoch)) throw e;
         console.error(`[stream] ${trackId}: ${e.message}`);
         this.errors.set(trackId, e.message);
         if (this.errors.size > 128) this.errors.delete(this.errors.keys().next().value);
@@ -258,6 +262,13 @@ export class StreamService {
   // Предзагрузка ссылки для следующего трека, ошибки молча игнорируем
   prepare(trackId) {
     if (this.providers[trackId.split(':')[0]]) this.resolve(trackId).catch(() => {});
+  }
+
+  resetVK() {
+    this.vkEpoch++;
+    for (const map of [this.cache, this.pending, this.errors, this.hls]) {
+      for (const id of map.keys()) if (id.startsWith('vk:')) map.delete(id);
+    }
   }
 
   resetSoundCloud() {
@@ -301,7 +312,7 @@ export class StreamService {
 
   manifest(entry, signal) {
     if (entry.list && entry.list.until > Date.now() && !entry.list.signal?.aborted) return entry.list.job;
-    const job = this.fetchers.sc(entry.url, { headers: entry.headers,
+    const job = this.fetchers[entry.source || 'sc'](entry.url, { headers: entry.headers,
       signal: AbortSignal.any([AbortSignal.timeout(10000), ...(signal ? [signal] : [])])
     }).then(async res => {
       if (!res.ok) {
@@ -311,7 +322,7 @@ export class StreamService {
       const text = await res.text();
       // Resolve relative paths against the final playlist location after redirects.
       const base = res.url || entry.url;
-      return { text, base, index: entry.mime === 'audio/mpeg' ? segmentIndex(text, base) : null };
+      return { text, base, index: entry.source !== 'vk' && entry.mime === 'audio/mpeg' ? segmentIndex(text, base) : null };
     });
     entry.list = { job, signal, until: Math.min(entry.expires, Date.now() + 90000) };
     job.catch(() => { if (entry.list?.job === job) delete entry.list; });
@@ -334,23 +345,37 @@ export class StreamService {
     const trackId = decodeURIComponent(u.pathname.replace(/^\//, ''));
     const range = request.headers.get('range');
     const epoch = this.scEpoch;
+    const vkEpoch = this.vkEpoch;
+    const stale = () => trackId.startsWith('vk:') && vkEpoch !== this.vkEpoch;
     this.planned.delete(trackId);
     timing?.mark('cache', this.cacheState(trackId));
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (stale() || request.signal?.aborted) return new Response(null, { status: 499 });
+      if (attempt) timing?.mark('retries', attempt);
       let entry;
       try {
         entry = await this.resolve(trackId, attempt > 0);
       } catch (e) {
+        timing?.fail('resolve');
         return new Response(e.message, { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8' } });
       }
+      if (stale()) return new Response(null, { status: 499 });
+      if (!attempt) timing?.mark('linkAge', Math.max(0, Date.now() - entry.created));
       // Keep the first lookup paired with its cache state even after a forced refresh.
       timing?.mark(attempt ? 'refresh' : 'resolve');
-      if (attempt) timing?.mark('retries', attempt);
       if (entry.hls) {
         let stage = 'segments';
         try {
           if (request.signal?.aborted) return new Response(null, { status: 499 });
           let list;
+          if (entry.source === 'vk' && !this.hls.has(trackId)) {
+            stage = 'playlist';
+            timing?.mark('format', 'hls-buffer');
+            list = await this.manifest(entry);
+            if (stale() || request.signal?.aborted) return new Response(null, { status: 499 });
+            timing?.mark('playlist');
+            stage = 'segments';
+          }
           if (entry.source === 'sc' && this.scAudio.status(trackId) === 'miss') {
             stage = 'playlist';
             list = await this.manifest(entry);
@@ -376,18 +401,20 @@ export class StreamService {
               downloadHls(this.fetchers.sc, list?.base || entry.url, entry.headers, list?.text));
             if (epoch !== this.scEpoch) return new Response(null, { status: 499 });
           } else {
+            timing?.mark('audioCache', this.hls.has(trackId) ? 'hit' : 'miss');
             if (!this.hls.has(trackId)) {
-              const job = downloadHls(this.fetchers[entry.source], entry.url, entry.headers);
+              const job = downloadHls(this.fetchers[entry.source], list?.base || entry.url, entry.headers, list?.text);
               this.hls.set(trackId, job);
-              job.catch(() => this.hls.delete(trackId));
+              job.catch(() => { if (this.hls.get(trackId) === job) this.hls.delete(trackId); });
               while (this.hls.size > 4) this.hls.delete(this.hls.keys().next().value);
             }
             buf = await this.hls.get(trackId);
+            if (stale()) return new Response(null, { status: 499 });
           }
           timing?.publish();
           return bufferResponse(buf, range, buf.mime || entry.mime || 'audio/mpeg');
         } catch (e) {
-          if (request.signal?.aborted || (entry.source === 'sc' && epoch !== this.scEpoch)) return new Response(null, { status: 499 });
+          if (stale() || request.signal?.aborted || (entry.source === 'sc' && epoch !== this.scEpoch)) return new Response(null, { status: 499 });
           console.warn(`[stream] ${trackId}: HLS не скачался (${e.message}), обновляю ссылку`);
           this.errors.set(trackId, `HLS: ${e.message}`);
           timing?.mark('retryReason', stage);
@@ -403,9 +430,15 @@ export class StreamService {
       try {
         timing?.mark('format', 'progressive');
         upstream = await this.fetchers[entry.source](entry.url, { headers, ...(entry.source === 'sc' ? { signal: request.signal } : {}) });
+        if (stale()) {
+          await upstream.body?.cancel();
+          return new Response(null, { status: 499 });
+        }
         timing?.mark('headers');
       } catch (e) {
         if (request.signal?.aborted) return new Response(null, { status: 499 });
+        if (stale()) return new Response(null, { status: 499 });
+        timing?.fail('network');
         const why = e.cause ? e.cause.code || e.cause.message : e.message;
         console.error(`[stream] ${trackId}: сеть не ответила (${why})`);
         this.errors.set(trackId, `сеть не ответила: ${why}`);
@@ -413,6 +446,7 @@ export class StreamService {
       }
       if (entry.source === 'yt') console.log(`[stream] ${trackId} ${headers.Range} → ${upstream.status}`);
       if (failureKind(upstream.status) === 'expired-or-denied') {
+        if (!attempt) timing?.mark('deniedAt');
         timing?.mark('retryReason', 'denied');
         console.warn(`[stream] ${trackId}: источник ответил ${upstream.status}, обновляю ссылку`);
         this.errors.set(trackId, `источник ответил HTTP ${upstream.status}`);
@@ -427,6 +461,7 @@ export class StreamService {
         if (upstream.body && upstream.body.cancel) upstream.body.cancel().catch(() => {});
         continue;
       }
+      if (!upstream.ok) timing?.fail('http');
       const out = new Headers();
       for (const h of PASS_HEADERS) {
         const v = upstream.headers.get(h);
@@ -436,6 +471,7 @@ export class StreamService {
       if (entry.mime && !(out.get('content-type') || '').startsWith('audio')) out.set('content-type', entry.mime.split(';')[0]);
       return new Response(firstChunk(upstream.body, timing), { status: upstream.status, headers: out });
     }
+    timing?.fail('retry');
     return new Response('Ссылка на поток недоступна', { status: 502 });
   }
 }

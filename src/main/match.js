@@ -83,6 +83,27 @@ function similarityRaw(src, cand) {
   return Math.max(0, Math.min(1, score));
 }
 
+// Для автоподстановки сохраняем пометки версии, которые norm() убирает из поискового запроса.
+function recordingKey(value) {
+  return translit(value).replace(/\bofficial (music )?(video|audio)\b/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+}
+
+export function playbackScore(src, cand) {
+  if (!cand || cand.available === false || cand.preview || (src.id && cand.id === src.id)) return 0;
+  const title = recordingKey(src.title);
+  const artist = recordingKey(artistList(src.artist)[0]);
+  if (!title || !artist) return 0;
+  const direct = recordingKey(cand.title) === title && recordingKey(artistList(cand.artist)[0]) === artist;
+  const video = cand.source === 'yt' && recordingKey(cand.title) === artist + ' ' + title;
+  if (!direct && !video) return 0;
+  if (src.isrc && cand.isrc && src.isrc.toUpperCase() !== cand.isrc.toUpperCase()) return 0;
+  const known = src.duration > 0 && cand.duration > 0;
+  const delta = known ? Math.abs(src.duration - cand.duration) : 0;
+  if (delta > Math.min(12, Math.max(4, src.duration * 0.04))) return 0;
+  return (direct ? 1 : 0.95) - (known ? delta / 200 : 0.07);
+}
+
 /** Строка для поиска: основной исполнитель + очищенное название */
 export function searchQuery(t) {
   const a = artistList(t.artist)[0] || '';
@@ -93,9 +114,9 @@ export function searchQuery(t) {
  * Ищет трек через search(query) → [tracks]. Возвращает { track, score } или null.
  * minScore 0.62 — достаточно, чтобы «Song (Remastered)» нашлась, а чужая песня с тем же словом — нет.
  */
-export async function findMatch(track, search, { minScore = 0.62 } = {}) {
+export async function findMatch(track, search, { minScore = 0.62, playback = false } = {}) {
   const queries = [searchQuery(track)];
-  if (norm(track.title) !== track.title.toLowerCase()) queries.push(`${track.artist} ${track.title}`);
+  if (norm(track.title) !== String(track.title || '').toLowerCase()) queries.push(`${track.artist} ${track.title}`);
   let best = null;
   for (const q of queries) {
     let list = [];
@@ -105,8 +126,8 @@ export async function findMatch(track, search, { minScore = 0.62 } = {}) {
       list = [];
     }
     for (const c of list.slice(0, 15)) {
-      if (c.available === false || c.preview) continue;
-      const score = similarity(track, c);
+      if (!c || c.available === false || c.preview) continue;
+      const score = playback ? playbackScore(track, c) : similarity(track, c);
       if (!best || score > best.score) best = { track: c, score };
     }
     if (best && best.score >= 0.85) break;
