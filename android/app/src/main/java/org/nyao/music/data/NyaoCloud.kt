@@ -394,7 +394,7 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
         val owner = historyOwner
         if (loggedIn) runCatching {
             val response = request("GET", "/history?days=90&limit=2000&sync=1")
-            val removed = response.arr("removed")
+            val removed = response.arr("removed") ?: JSONArray()
             prune(owner, (0 until removed.length()).mapNotNull { i ->
                 removed.optJSONArray(i)?.let { it.optString(0) to it.optLong(1) }
             }.toSet())
