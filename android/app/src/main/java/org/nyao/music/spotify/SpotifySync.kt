@@ -7,6 +7,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import org.nyao.music.data.Repo
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
@@ -147,6 +148,8 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        Repo.verifiedSpotifyId = null
+        Repo.copyPlayingId = mediaItem?.mediaId?.takeIf { it.startsWith("$SOURCE_SP:") && !isSp(mediaItem) }
         // новый заход на тот же трек (повтор, дважды подряд) — включаем в Spotify заново
         if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && isSp(mediaItem) && loaded == idOf(mediaItem)) loaded = null
         lastReason = reason
@@ -204,6 +207,7 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
         if (prev != null && id in spList && snap != null && snap.isTrack(id) && !snap.paused) {
             loaded = id
             confirmed = true
+            Repo.verifiedSpotifyId = id
             return
         }
         // следующий по списку: Spotify его уже подгрузил, переход почти мгновенный
@@ -278,6 +282,7 @@ class SpotifySync(private val player: ExoPlayer, private val scope: CoroutineSco
             return
         }
         if (snap != null && snap.isTrack(id)) {
+            if (!snap.paused && !snap.loading) Repo.verifiedSpotifyId = id
             if (!confirmed && !snap.paused && !snap.loading) {
                 confirmed = true
                 ensureModes()

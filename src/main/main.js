@@ -333,7 +333,8 @@ function send(channel, payload) {
  */
 let spRecentAt = 0;
 async function importSpotifyRecent() {
-  if (!spOn() || Date.now() - spRecentAt < 30 * 60_000) return;
+  const owner = cloud.historyOwner;
+  if (settings.get().importSpotify === false || !spOn() || Date.now() - spRecentAt < 30 * 60_000) return;
   spRecentAt = Date.now();
   const after = Math.max(Number(settings.get().spRecentAfter) || 0, Date.now() - 14 * 86_400_000);
   let items;
@@ -345,7 +346,8 @@ async function importSpotifyRecent() {
     throw e;
   }
   if (!items.length) return;
-  await cloud.importPlays(items.map((x) => ({ track: x.track, at: x.playedAt })));
+  if (settings.get().importSpotify === false || owner !== cloud.historyOwner) return;
+  await cloud.importPlays(items.map((x) => ({ track: x.track, at: x.playedAt })), owner);
   settings.set({ spRecentAfter: Math.max(...items.map((x) => x.playedAt)) });
 }
 
@@ -1206,6 +1208,8 @@ function registerIpc() {
   });
   handle('cloud:others', () => cloud.others());
   handle('cloud:history', () => cloud.history().slice(0, 200));
+  handle('cloud:flush', () => cloud.flush());
+  handle('cloud:removePlay', p => cloud.removePlay(p));
   handle('cloud:historyAll', () => cloud.historyAll());
   handle('cloud:top', (opts) => cloud.top(opts || {}));
   handle('cloud:sync', () => syncCloud());
@@ -1777,7 +1781,7 @@ app.whenReady().then(() => {
       const sub = await spSubstitute(sid, u.searchParams).catch(() => null);
       if (!sub) return new Response('Spotify недоступен, точную копию трека найти не удалось', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
       if (request.signal.aborted) return new Response(null, { status: 499 });
-      send('stream:substitute', { id: sid, track: sub });
+      send('stream:substitute', { id: sid, track: sub, attempt: u.searchParams.get('attempt') });
       req = new Request(`nyao://stream/${encodeURIComponent(sub.id)}`, { headers: request.headers });
     }
     const seq = Number(u.searchParams.get('seq'));

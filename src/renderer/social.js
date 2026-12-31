@@ -81,7 +81,7 @@ export function queueForTransfer(queue, index, max = 300) {
 
 // ---------- Итоги ----------
 
-export const PERIODS = [['week', 'Неделя'], ['month', 'Месяц'], ['year', 'Год'], ['all', 'Всё время']];
+export const PERIODS = [['week', 'Неделя'], ['30d', '30 дней'], ['month', 'Месяц'], ['year', 'Год'], ['all', 'Всё время']];
 
 export function plural(n, one, few, many) {
   const a = Math.abs(n) % 10;
@@ -115,6 +115,7 @@ export function hourText(h) {
 /** Подпись периода: «Октябрь 2026», «2026», «за 7 дней», «за всё время» */
 export function periodTitle(period, from) {
   const d = from ? new Date(from) : new Date();
+  if (period === '30d') return 'Последние 30 дней';
   if (period === 'week') return 'Последние 7 дней';
   if (period === 'all') return 'За всё время';
   if (period === 'year') return String(new Date(d.getTime() + 86_400_000).getFullYear());

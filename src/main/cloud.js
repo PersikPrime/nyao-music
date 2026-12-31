@@ -190,43 +190,76 @@ export class NyaoCloud {
   }
 
   // ---------- История: локально всегда, на сервер — когда вошёл ----------
+  // Legacy files have no owner. Never assign them to whichever user logs in next.
+  get historyOwner() {
+    return this.loggedIn && /^\d+$/.test(this.user?.id) ? String(this.user.id) : 'guest';
+  }
+
+  historyFile(kind, owner = this.historyOwner) {
+    return this.file(kind + '-' + owner + '.json');
+  }
+
+  pruneHistory(keys, owner) {
+    if (!keys.length) return;
+    const removed = new Set(keys.map(([id, at]) => id + '@' + at));
+    for (const kind of ['history', 'cloud-outbox']) {
+      const file = this.historyFile(kind, owner);
+      const old = readJson(file, []);
+      const keep = old.filter(p => !removed.has(p.trackId + '@' + p.playedAt));
+      if (keep.length !== old.length) writeJson(file, keep);
+    }
+    this.remoteRecent.at = 0;
+  }
+
+  async removePlay({ trackId, playedAt, owner }) {
+    if (owner !== this.historyOwner || typeof trackId !== 'string' || !Number.isSafeInteger(playedAt)) throw new Error('Обнови историю');
+    if (owner !== 'guest') await this.request('POST', '/history/remove', { trackId, playedAt, owner });
+    this.pruneHistory([[trackId, playedAt]], owner);
+  }
+
   history() {
-    return readJson(this.file('history.json'), []);
+    return readJson(this.historyFile('history'), []);
   }
 
   /**
    * История для экрана «История прослушиваний»: своя (с этого компьютера) + с сервера (все устройства, 90 дней),
-   * одно и то же прослушивание не дублируем (тот же трек в пределах минуты)
+   * одно и то же прослушивание не дублируем (тот же трек и точное время)
    */
   async historyAll() {
-    const local = this.history().map((p) => ({ ...p, playedAt: Number(p.playedAt) }));
+    const owner = this.historyOwner;
     let remote = [];
     if (this.loggedIn) {
       try {
-        const r = await this.request('GET', '/history?days=90&limit=2000');
+        const r = await this.request('GET', '/history?days=90&limit=2000&sync=1');
+        this.pruneHistory(r.removed || [], owner);
         remote = (r.plays || []).map((p) => ({ ...p, playedAt: new Date(p.playedAt).getTime() }));
       } catch { /* нет сети — только своё */ }
     }
-    const all = [...local, ...remote].filter((p) => p && p.trackId && Number.isFinite(p.playedAt)).sort((a, b) => b.playedAt - a.playedAt);
-    const out = [];
+    if (owner !== this.historyOwner) return [];
+    const all = [...remote, ...this.history()].filter((p) => p && p.trackId && Number.isFinite(p.playedAt)).sort((a, b) => b.playedAt - a.playedAt);
+    const out = [], seen = new Set();
     for (const p of all) {
-      const dup = out.length && out.slice(-6).some((x) => x.trackId === p.trackId && Math.abs(x.playedAt - p.playedAt) < 60_000);
-      if (!dup) out.push(p);
+      const key = p.trackId + '@' + p.playedAt;
+      if (!seen.has(key)) out.push({ ...p, owner });
+      seen.add(key);
     }
     return out.slice(0, 3000);
   }
 
-  recordPlay({ track, listened = 0, skipped = false, at = Date.now() }) {
+  recordPlay({ owner, track, actual, reason, repeatOne, listened = 0, skipped = false, at = Date.now() }) {
+    if (owner != null && owner !== this.historyOwner) return;
     const t = slimTrack(track);
     if (!t) return;
-    const play = { trackId: t.id, source: t.source, title: t.title, artist: t.artist, cover: t.cover, duration: t.duration, listened: Math.round(listened), skipped: !!skipped, playedAt: at };
+    const play = { repeatOne, ...(actual && track.source === 'sp' ? {
+      actualId: actual.id, actualTitle: actual.title, actualArtist: actual.artist, reason
+    } : {}), trackId: t.id, source: t.source, title: t.title, artist: t.artist, cover: t.cover, duration: t.duration, listened: Math.round(listened), skipped: !!skipped, playedAt: at };
     const hist = this.history();
     hist.unshift(play);
-    writeJson(this.file('history.json'), hist.slice(0, HISTORY_MAX));
-    if (this.loggedIn) {
-      const out = readJson(this.file('cloud-outbox.json'), []);
+    writeJson(this.historyFile('history'), hist.slice(0, HISTORY_MAX));
+    if (this.historyOwner !== 'guest') {
+      const out = readJson(this.historyFile('cloud-outbox'), []);
       out.push(play);
-      writeJson(this.file('cloud-outbox.json'), out.slice(-OUTBOX_MAX));
+      writeJson(this.historyFile('cloud-outbox'), out.slice(-OUTBOX_MAX));
       if (out.length >= 10) this.flush().catch(() => {});
     }
   }
@@ -235,29 +268,36 @@ export class NyaoCloud {
    * Прослушивания из истории самого сервиса (Spotify «недавно прослушанное») — сразу на сервер,
    * для итогов. Сервер не дублирует то, что уже записал Nyao или прислало другое устройство
    */
-  async importPlays(plays) {
+  async importPlays(plays, owner = this.historyOwner) {
+    if (owner === 'guest' || owner !== this.historyOwner) return 0;
     if (!this.loggedIn || !plays.length) return 0;
     const out = plays.map(({ track, at }) => {
       const t = slimTrack(track);
       return t && { trackId: t.id, source: t.source, title: t.title, artist: t.artist, cover: t.cover, duration: t.duration, listened: t.duration || 0, skipped: false, playedAt: at, imported: true };
     }).filter(Boolean);
-    for (let i = 0; i < out.length; i += 200) await this.request('POST', '/history', { plays: out.slice(i, i + 200) });
+    for (let i = 0; i < out.length; i += 200) await this.request('POST', '/history', { owner, plays: out.slice(i, i + 200) });
     return out.length;
   }
 
   async flush() {
-    if (!this.loggedIn || this.flushing) return;
-    const out = readJson(this.file('cloud-outbox.json'), []);
+    if (!this.loggedIn || this.flushing) return this.flushing;
+    const owner = this.historyOwner;
+    if (owner === 'guest') return;
+    this.flushing = this.sendPlays(owner);
+    try { await this.flushing; } finally { this.flushing = null; }
+  }
+
+  async sendPlays(owner) {
+    const file = this.historyFile('cloud-outbox', owner);
+    const out = readJson(file, []);
     if (!out.length) return;
-    this.flushing = true;
-    try {
-      for (let i = 0; i < out.length; i += 200) await this.request('POST', '/history', { plays: out.slice(i, i + 200) });
-      // за время отправки могли добавиться новые — оставляем только их
-      const now = readJson(this.file('cloud-outbox.json'), []);
-      writeJson(this.file('cloud-outbox.json'), now.slice(out.length));
-    } finally {
-      this.flushing = false;
+    for (let i = 0; i < out.length; i += 200) {
+      if (this.historyOwner !== owner) return;
+      await this.request('POST', '/history', { owner, plays: out.slice(i, i + 200) });
     }
+    // За время отправки события могли добавиться или исчезнуть.
+    const sent = new Set(out.map(p => p.trackId + '@' + p.playedAt));
+    writeJson(file, readJson(file, []).filter(p => !sent.has(p.trackId + '@' + p.playedAt)));
   }
 
   /**
@@ -266,13 +306,14 @@ export class NyaoCloud {
    */
   async recentIds({ days = 14, skippedDays = 30 } = {}) {
     const now = Date.now();
+    const owner = this.historyOwner;
     const ids = new Set();
     for (const p of this.history()) {
       const age = now - p.playedAt;
       if (age < days * 86_400_000 || (p.skipped && age < skippedDays * 86_400_000)) ids.add(p.trackId);
     }
     if (this.loggedIn) {
-      if (now - this.remoteRecent.at > 5 * 60_000) {
+      if (this.remoteRecent.owner !== this.historyOwner || now - this.remoteRecent.at > 5 * 60_000) {
         try {
           const r = await this.request('GET', `/history?days=${skippedDays}&limit=2000`);
           const set = new Set();
@@ -280,12 +321,13 @@ export class NyaoCloud {
             const age = now - new Date(p.playedAt).getTime();
             if (age < days * 86_400_000 || p.skipped) set.add(p.trackId);
           }
-          this.remoteRecent = { at: now, ids: set };
+          this.remoteRecent = { owner, at: now, ids: set };
         } catch {
           // без сервера — только своя история
         }
       }
-      for (const id of this.remoteRecent.ids) ids.add(id);
+      if (owner !== this.historyOwner) return new Set();
+      if (this.remoteRecent.owner === owner) for (const id of this.remoteRecent.ids) ids.add(id);
     }
     return ids;
   }
@@ -296,17 +338,19 @@ export class NyaoCloud {
    */
   async top({ days = 30 } = {}) {
     const since = Date.now() - days * 86_400_000;
+    const owner = this.historyOwner;
     let plays = this.history().filter((p) => p.playedAt >= since);
     if (this.loggedIn) {
       try {
         const r = await this.request('GET', `/history?days=${Math.min(365, days)}&limit=2000`);
         // на сервере уже есть всё отправленное со всех устройств; своё неотправленное (очередь) добавляем сверху
-        const unsent = readJson(this.file('cloud-outbox.json'), []).filter((p) => p.playedAt >= since);
+        const unsent = readJson(this.historyFile('cloud-outbox'), []).filter((p) => p.playedAt >= since);
         plays = [...(r.plays || []).map((p) => ({ ...p, playedAt: new Date(p.playedAt).getTime() })), ...unsent];
       } catch {
         // без сервера — только своя история
       }
     }
+    if (owner !== this.historyOwner) return [];
     const byId = new Map();
     for (const p of plays) {
       if (p.skipped || !p.trackId) continue;

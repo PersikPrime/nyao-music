@@ -146,6 +146,7 @@ export class PlaybackPerformance {
     this.cancel();
     this.samples.length = 0;
     this.attempts.clear();
+    this.lastCopy = null;
     this.save();
     this.onChange?.();
   }

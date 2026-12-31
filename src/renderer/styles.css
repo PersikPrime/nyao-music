@@ -1701,3 +1701,14 @@ dialog.na-dialog::backdrop { background:#0009; backdrop-filter:blur(4px); }
 .perf-numbers span { display:block; font-size:11px; color:var(--muted); }
 .perf-numbers b { font-size:17px; }
 .toast.show .btn { pointer-events:auto; margin-inline-start:6px; }
+
+dialog.play-info {
+  margin: auto;
+  width: min(410px, 90vw);
+  padding: 24px;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+dialog.play-info::backdrop { background: rgb(0 0 0 / 55%); }
+dialog.play-info p { margin: 10px 0; }
+dialog.play-info .row { margin-top: 20px; justify-content: space-between; }

@@ -246,7 +246,17 @@ fun SettingsPageScreen(model: AppModel, section: String) {
                 section == "lastfm" -> LastFmCard(model)
                 section == "updates" -> UpdateCard(model, showTitle = false)
                 section == "about" -> AboutCard()
-                section == "svc:sp" -> SpotifyCard(model)
+                section == "svc:sp" -> {
+                    SpotifyCard(model)
+                    var enabled by remember { mutableStateOf(Repo.prefs.importSpotify) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Импорт истории Spotify на этом устройстве", Modifier.weight(1f))
+                        androidx.compose.material3.Switch(checked = enabled, onCheckedChange = {
+                            Repo.prefs.importSpotify = it
+                            enabled = it
+                        })
+                    }
+                }
                 section.startsWith("svc:") -> ServiceCard(model, section.removePrefix("svc:"))
             }
         }

@@ -379,6 +379,7 @@ export function createApp({ db, tg, google = null, mirror = null, log = console.
     // ---------- История прослушиваний ----------
     ['POST', /^\/history$/, async ({ s, req }) => {
       const body = await readJson(req);
+      if (body.owner != null && String(body.owner) !== String(s.uid)) throw new HttpError(409, 'Аккаунт изменился');
       const plays = (Array.isArray(body.plays) ? body.plays : []).slice(0, 200);
       let saved = 0;
       for (const p of plays) {
@@ -395,26 +396,58 @@ export function createApp({ db, tg, google = null, mirror = null, log = console.
           );
           if (rows.length) continue;
         }
+        const detail = { device: s.device, platform: s.platform, imported: !!p.imported };
+        if (!p.imported) {
+          if (typeof p.repeatOne === 'boolean') detail.repeatOne = p.repeatOne;
+          if (p.source === 'sp' && /^(ya|sc|yt|vk):[^:]+$/.test(p.actualId)) {
+            detail.actualId = clip(p.actualId, 128);
+            detail.actualTitle = clip(p.actualTitle, 256);
+            detail.actualArtist = clip(p.actualArtist, 256);
+            detail.reason = ['region', 'account', 'premium'].includes(p.reason) ? p.reason : 'unavailable';
+          }
+        }
         const inserted = await q(
-          `INSERT INTO plays (user_id, session_id, track_id, source, title, artist, cover, duration, listened, skipped, played_at, dedup_v1)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true) ON CONFLICT (user_id, track_id, played_at, dedup_v1) DO NOTHING`,
-          [s.uid, s.sid, clip(p.trackId, 128), clip(p.source, 8), clip(p.title, 256), clip(p.artist, 256), clip(p.cover, 512) || null, Math.max(0, Math.round(Number(p.duration) || 0)), Math.max(0, Math.round(Number(p.listened) || 0)), !!p.skipped, at]
+          `INSERT INTO plays (user_id, session_id, track_id, source, title, artist, cover, duration, listened, skipped, played_at, dedup_v1, detail)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, $12) ON CONFLICT (user_id, track_id, played_at, dedup_v1) DO NOTHING`,
+          [s.uid, s.sid, clip(p.trackId, 128), clip(p.source, 8), clip(p.title, 256), clip(p.artist, 256), clip(p.cover, 512) || null, Math.max(0, Math.round(Number(p.duration) || 0)), Math.max(0, Math.round(Number(p.listened) || 0)), !!p.skipped, at, JSON.stringify(detail)]
         );
         saved += inserted.rowCount;
+        if (inserted.rowCount && p.source === 'vk' && /^vk:-?\d+_\d+$/.test(p.trackId) &&
+            p.title && p.artist && !(p.title + p.artist).includes('�')) {
+          await q(`UPDATE plays SET title=$3, artist=$4 WHERE user_id=$1 AND track_id=$2 AND source='vk'
+            AND removed=false AND (title LIKE '%�%' OR artist LIKE '%�%')`,
+            [s.uid, p.trackId, clip(p.title, 256), clip(p.artist, 256)]);
+        }
       }
       return { ok: true, saved };
+    }, true],
+    // Keep an event key so an offline client cannot resurrect a removed play.
+    ['POST', /^\/history\/remove$/, async ({ s, req }) => {
+      const { trackId, playedAt, owner } = await readJson(req);
+      const at = new Date(playedAt);
+      if (String(owner) !== String(s.uid)) throw new HttpError(409, 'Аккаунт изменился');
+      if (!trackId || !playedAt || !Number.isFinite(at.getTime())) throw new HttpError(400, 'Неверная запись');
+      const args = [s.uid, clip(trackId, 128), at];
+      await q(`INSERT INTO plays (user_id, track_id, played_at, dedup_v1, removed)
+        VALUES ($1,$2,$3,true,true) ON CONFLICT (user_id,track_id,played_at,dedup_v1) DO NOTHING`, args);
+      await q(`UPDATE plays SET removed=true, detail=NULL, title='', artist='', cover=NULL, duration=0, listened=0, session_id=NULL
+        WHERE user_id=$1 AND track_id=$2 AND played_at=$3`, args);
+      return { ok: true };
     }, true],
     ['GET', /^\/history$/, async ({ s, url }) => {
       const days = Math.min(365, Math.max(1, Number(url.searchParams.get('days')) || 7));
       const limit = Math.min(2000, Math.max(1, Number(url.searchParams.get('limit')) || 500));
       const since = new Date(Date.now() - days * 86_400_000);
       const { rows } = await q(
-        `SELECT track_id, source, title, artist, cover, duration, listened, skipped, played_at FROM plays
-          WHERE user_id = $1 AND played_at >= $2 ORDER BY played_at DESC LIMIT $3`,
+        `SELECT track_id, source, title, artist, cover, duration, listened, skipped, played_at, detail FROM plays
+          WHERE removed = false AND user_id = $1 AND played_at >= $2 ORDER BY played_at DESC LIMIT $3`,
         [s.uid, since, limit]
       );
       return {
-        plays: rows.map((r) => ({ trackId: r.track_id, source: r.source, title: r.title, artist: r.artist, cover: r.cover, duration: r.duration, listened: r.listened, skipped: r.skipped, playedAt: r.played_at }))
+        removed: url.searchParams.has('sync') ? (await q(
+          'SELECT track_id, played_at FROM plays WHERE removed=true AND user_id=$1 AND played_at >= $2',
+          [s.uid, since])).rows.map(r => [r.track_id, new Date(r.played_at).getTime()]) : undefined,
+        plays: rows.map((r) => ({ ...(r.detail ? JSON.parse(r.detail) : {}), trackId: r.track_id, source: r.source, title: r.title, artist: r.artist, cover: r.cover, duration: r.duration, listened: r.listened, skipped: r.skipped, playedAt: r.played_at }))
       };
     }, true],
 
@@ -567,13 +600,13 @@ export function createApp({ db, tg, google = null, mirror = null, log = console.
 
     // ---------- Итоги ----------
     ['GET', /^\/stats$/, async ({ s, url }) => {
-      const period = ['week', 'month', 'year', 'all'].includes(url.searchParams.get('period')) ? url.searchParams.get('period') : 'month';
+      const period = ['week', '30d', 'month', 'year', 'all'].includes(url.searchParams.get('period')) ? url.searchParams.get('period') : 'month';
       const tz = Math.max(-840, Math.min(840, Number(url.searchParams.get('tz')) || 0));
       const year = Number(url.searchParams.get('year')) || null;
       const { from, to } = periodRange(period, { tz, year: year && year > 2000 && year < 3000 ? year : null });
       const { rows } = await q(
         `SELECT track_id, source, title, artist, cover, duration, listened, skipped, played_at FROM plays
-          WHERE user_id = $1 AND played_at >= $2 AND played_at < $3 ORDER BY played_at LIMIT 300000`,
+          WHERE removed = false AND user_id = $1 AND played_at >= $2 AND played_at < $3 ORDER BY played_at DESC, id DESC LIMIT 300000`,
         [s.uid, new Date(from), new Date(to)]
       );
       return { period, from: new Date(from).toISOString(), to: new Date(to).toISOString(), ...summarize(rows, { tz }) };

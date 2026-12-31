@@ -250,7 +250,7 @@ export function adminRoutes(ctx) {
         ? await Promise.all([
             q(`SELECT user_id, reason, at FROM user_bans WHERE user_id ${idList(ids)}`),
             q(`SELECT user_id, nick, invisible, visibility FROM profiles WHERE user_id ${idList(ids)}`),
-            q(`SELECT user_id, count(*) AS n FROM plays WHERE user_id ${idList(ids)} AND played_at >= $1 GROUP BY user_id`, [since30]),
+            q(`SELECT user_id, count(*) AS n FROM plays WHERE removed = false AND user_id ${idList(ids)} AND played_at >= $1 GROUP BY user_id`, [since30]),
             q(`SELECT a, b FROM friendships WHERE status = 'friends' AND (a ${idList(ids)} OR b ${idList(ids)})`)
           ])
         : [{ rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }];
@@ -295,7 +295,7 @@ export function adminRoutes(ctx) {
         q(`SELECT f.a, f.b, f.status, f.requester, f.created_at, ua.name AS a_name, ua.username AS a_username, ub.name AS b_name, ub.username AS b_username
              FROM friendships f JOIN users ua ON ua.id = f.a JOIN users ub ON ub.id = f.b WHERE f.a = $1 OR f.b = $1 ORDER BY f.created_at DESC`, [id]),
         q('SELECT key, updated_at, data FROM state WHERE user_id = $1 ORDER BY key', [id]),
-        q('SELECT source, artist, listened, played_at FROM plays WHERE user_id = $1 AND played_at >= $2 ORDER BY played_at DESC LIMIT 20000', [id, since30]),
+        q('SELECT source, artist, listened, played_at FROM plays WHERE removed = false AND user_id = $1 AND played_at >= $2 ORDER BY played_at DESC LIMIT 20000', [id, since30]),
         q(`SELECT * FROM admin_audit WHERE target_type = 'user' AND target_id = $1 ORDER BY at DESC LIMIT 200`, [String(id)]),
         q('SELECT role FROM lyrics_roles WHERE user_id = $1', [id])
       ]);
@@ -702,7 +702,7 @@ export function adminRoutes(ctx) {
     ['GET', /^\/admin\/stats\/overview$/, guard('stats.read', async ({ url }) => {
       const { from, to } = range(url);
       const [plays, users, sess] = await Promise.all([
-        q('SELECT user_id, source, played_at FROM plays WHERE played_at >= $1 AND played_at < $2 LIMIT 2000000', [from, to]),
+        q('SELECT user_id, source, played_at FROM plays WHERE removed = false AND played_at >= $1 AND played_at < $2 LIMIT 2000000', [from, to]),
         q('SELECT created_at FROM users WHERE created_at >= $1 AND created_at < $2', [from, to]),
         q('SELECT user_id, platform, build, last_seen FROM sessions WHERE last_seen >= $1', [new Date(to.getTime() - 30 * 86_400_000)])
       ]);
@@ -767,7 +767,7 @@ export function adminRoutes(ctx) {
       const { from, to } = range(url);
       const groupBy = ['track', 'artist', 'source'].includes(url.searchParams.get('groupBy')) ? url.searchParams.get('groupBy') : 'track';
       const lim = Math.min(500, Math.max(1, num(url.searchParams.get('limit'), 50)));
-      const { rows } = await q('SELECT track_id, source, title, artist, listened FROM plays WHERE played_at >= $1 AND played_at < $2 LIMIT 2000000', [from, to]);
+      const { rows } = await q('SELECT track_id, source, title, artist, listened FROM plays WHERE removed = false AND played_at >= $1 AND played_at < $2 LIMIT 2000000', [from, to]);
       const agg = new Map();
       for (const p of rows) {
         const key = groupBy === 'track' ? p.track_id : groupBy === 'artist' ? String(p.artist || '').split(/,\s+|\s+(?:feat|ft)\.?\s+/i)[0].trim() || '—' : p.source || '?';

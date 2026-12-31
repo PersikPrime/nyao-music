@@ -135,6 +135,12 @@ object PlayerConnection {
     }
 
     private val listener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && mediaItem?.mediaId == lastId) {
+                lastId?.let { Repo.track(it) }?.let { reportLeave(it, lastPosMs, lastDurMs) }
+                resetHistorySample()
+            }
+        }
         override fun onEvents(player: Player, events: Player.Events) = sync()
     }
 
@@ -148,8 +154,7 @@ object PlayerConnection {
                 _played.value = (listOf(it) + _played.value.filter { p -> p.id != it.id }).take(50)
             }
             lastId = newId
-            lastPosMs = 0L
-            lastDurMs = 0L
+            resetHistorySample()
             saveSession()
         }
         if (!c.isPlaying && _playing.value) saveSession(force = true)
@@ -181,6 +186,16 @@ object PlayerConnection {
     // ---------- История и «сейчас играет» для аккаунта Nyao ----------
     private val ioScope = CoroutineScope(Dispatchers.IO)
     private var lastId: String? = null
+    private var heardOwner: String? = null
+    private var heardCopy: Track? = null
+    private var copyReason: String? = null
+    private fun resetHistorySample() {
+        lastPosMs = 0L
+        lastDurMs = 0L
+        heardOwner = null
+        heardCopy = null
+        copyReason = null
+    }
     private var lastPosMs = 0L
     private var lastDurMs = 0L
     private var lastNowId: String? = null
@@ -189,12 +204,16 @@ object PlayerConnection {
 
     private fun reportLeave(t: Track, posMs: Long, durMs: Long) {
         if (t.source == org.nyao.music.data.SOURCE_LIVE) return // эфир станции — не трек, в историю и Last.fm не пишем
+        val owner = heardOwner ?: return
+        val copy = heardCopy
+        val reason = copyReason
+        val one = _repeat.value == Player.REPEAT_MODE_ONE
         val listened = (posMs / 1000).toInt()
         val dur = if (durMs > 0) (durMs / 1000).toInt() else t.duration
         // «пропущен» — переключили в первые полминуты (или до середины короткого трека)
         val skipped = listened < minOf(30, dur / 2)
         if (listened < 5 && !skipped) return
-        ioScope.launch { runCatching { Repo.cloud.recordPlay(t, listened, skipped) } }
+        ioScope.launch { runCatching { Repo.cloud.recordPlay(t, listened, skipped, owner, one, copy, reason) } }
         ioScope.launch { runCatching { Repo.lastfm.scrobble(if (t.duration > 0) t else t.copy(duration = dur), listened) } }
     }
 
@@ -231,9 +250,16 @@ object PlayerConnection {
             while (true) {
                 delay(2000)
                 val c = controller ?: continue
-                if (c.currentMediaItem?.mediaId == lastId) {
-                    lastPosMs = c.currentPosition
-                    if (c.duration > 0) lastDurMs = c.duration
+                val id = c.currentMediaItem?.mediaId
+                if (c.isPlaying && id != null && id == lastId) {
+                    val copy = if (Repo.copyPlayingId == id) Repo.substitutes.value[id] else null
+                    if (!id.startsWith("sp:") || copy != null || Repo.verifiedSpotifyId == id.substringAfter(':')) {
+                        if (heardOwner == null) heardOwner = Repo.cloud.historyOwner
+                        heardCopy = copy
+                        copyReason = copy?.let { Repo.copyReason() }
+                        lastPosMs = c.currentPosition
+                        if (c.duration > 0) lastDurMs = c.duration
+                    }
                 }
                 if (c.isPlaying) saveSession()
                 if (++n % 15 == 0 && c.isPlaying) pushNowMain()

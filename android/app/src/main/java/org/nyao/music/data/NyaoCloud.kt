@@ -12,7 +12,7 @@ import org.json.JSONObject
 import java.io.File
 
 /** dev — аккаунт разработчика (Telegram ID в NYAO_DEV_IDS на сервере): в настройках есть раздел «Разработчик» */
-data class CloudUser(val name: String, val username: String?, val picture: String?, val dev: Boolean = false)
+data class CloudUser(val name: String, val username: String?, val picture: String?, val dev: Boolean = false, val id: String = "")
 data class AccountInfo(val devices: List<CloudDevice>, val googleLinked: Boolean?)
 data class CloudDevice(val id: String, val device: String, val platform: String, val current: Boolean, val lastSeen: String)
 /** Что играет на другом устройстве — для «Продолжить» */
@@ -50,7 +50,7 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
     private var lastNowKey = ""
     private var lastNowAt = 0L
 
-    private fun parseUser(o: JSONObject) = CloudUser(o.optString("name", "Telegram"), o.str("username"), o.str("picture"), o.optBoolean("dev", false))
+    private fun parseUser(o: JSONObject) = CloudUser(o.optString("name", "Telegram"), o.str("username"), o.str("picture"), o.optBoolean("dev", false), o.optString("id"))
 
     /** Адрес сервера: новый домен, а если он не отвечает (сеть, DNS) — прежний */
     @Volatile private var base = BASE
@@ -229,23 +229,53 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
 
     // ---------- История ----------
 
-    private val historyFile get() = File(dir, "history.json")
-    private val outboxFile get() = File(dir, "cloud-outbox.json")
+    val historyOwner get() = user.value?.id?.takeIf { loggedIn && it.toLongOrNull() != null } ?: "guest"
+    private val historyFile get() = File(dir, "history-$historyOwner.json")
+    private val outboxFile get() = File(dir, "cloud-outbox-$historyOwner.json")
+    private val flushLock = Mutex()
+    private var recentOwner = ""
+
+    private suspend fun prune(owner: String, removed: Set<Pair<String, Long>>) = fileLock.withLock {
+        if (removed.isEmpty()) return@withLock
+        for (kind in listOf("history", "cloud-outbox")) {
+            val file = File(dir, "$kind-$owner.json")
+            val old = readArr(file)
+            val keep = JSONArray()
+            for (p in old.objects()) {
+                if ((p.optString("trackId") to p.optLong("playedAt")) !in removed) keep.put(p)
+            }
+            if (old.length() != keep.length()) file.writeText(keep.toString())
+        }
+        remoteRecentAt = 0
+    }
+
+    suspend fun removePlay(p: Play) {
+        check(p.owner == historyOwner) { "Обнови историю" }
+        if (p.owner != "guest") request("POST", "/history/remove", JSONObject()
+            .put("trackId", p.track.id).put("playedAt", p.at).put("owner", p.owner))
+        prune(p.owner, setOf(p.track.id to p.at))
+    }
 
     private fun readArr(f: File): JSONArray = runCatching { JSONArray(f.readText()) }.getOrDefault(JSONArray())
 
-    suspend fun recordPlay(t: Track, listenedSec: Int, skipped: Boolean) = fileLock.withLock {
+    suspend fun recordPlay(t: Track, listenedSec: Int, skipped: Boolean, owner: String = historyOwner,
+                           repeatOne: Boolean = false, actual: Track? = null, reason: String? = null) = fileLock.withLock {
+        if (owner != historyOwner) return@withLock
         val play = JSONObject()
             .put("trackId", t.id).put("source", t.source).put("title", t.title).put("artist", t.artist)
             .put("cover", t.cover ?: JSONObject.NULL).put("duration", t.duration)
             .put("listened", listenedSec).put("skipped", skipped).put("playedAt", System.currentTimeMillis())
-        val hist = readArr(historyFile)
+            .put("repeatOne", repeatOne)
+        actual?.let { play.put("actualId", it.id).put("actualArtist", it.artist).put("actualTitle", it.title).put("reason", reason) }
+        val histFile = File(dir, "history-$owner.json")
+        val pending = File(dir, "cloud-outbox-$owner.json")
+        val hist = readArr(histFile)
         val next = JSONArray().put(play)
         for (i in 0 until minOf(hist.length(), HISTORY_MAX - 1)) next.put(hist.get(i))
-        historyFile.writeText(next.toString())
-        if (loggedIn) {
-            val out = readArr(outboxFile).put(play)
-            outboxFile.writeText(out.toString())
+        histFile.writeText(next.toString())
+        if (owner != "guest") {
+            val out = readArr(pending).put(play)
+            pending.writeText(out.toString())
         }
     }
 
@@ -253,7 +283,8 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
      * Прослушивания из истории самого сервиса (Spotify «недавно прослушанное») — сразу на сервер, для итогов.
      * Сервер не дублирует то, что уже записал Nyao или прислало другое устройство
      */
-    suspend fun importPlays(plays: List<Pair<Track, Long>>) {
+    suspend fun importPlays(plays: List<Pair<Track, Long>>, owner: String = historyOwner) {
+        if (owner == "guest" || owner != historyOwner) return
         if (!loggedIn || plays.isEmpty()) return
         plays.chunked(200).forEach { chunk ->
             val arr = JSONArray()
@@ -264,41 +295,49 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
                         .put("skipped", false).put("playedAt", at).put("imported", true),
                 )
             }
-            request("POST", "/history", JSONObject().put("plays", arr))
+            request("POST", "/history", JSONObject().put("owner", owner).put("plays", arr))
         }
     }
 
-    suspend fun flush() {
-        if (!loggedIn) return
-        val out = fileLock.withLock { readArr(outboxFile) }
+    suspend fun flush() = flushLock.withLock { sendPending() }
+
+    private suspend fun sendPending() {
+        val owner = historyOwner
+        if (owner == "guest") return
+        val file = File(dir, "cloud-outbox-$owner.json")
+        val out = fileLock.withLock { readArr(file) }
         if (out.length() == 0) return
         var i = 0
         while (i < out.length()) {
             val chunk = JSONArray()
             for (j in i until minOf(i + 200, out.length())) chunk.put(out.get(j))
-            request("POST", "/history", JSONObject().put("plays", chunk))
+            request("POST", "/history", JSONObject().put("owner", owner).put("plays", chunk))
             i += 200
         }
         fileLock.withLock {
-            val now = readArr(outboxFile)
+            val sent = out.objects().map { it.optString("trackId") to it.optLong("playedAt") }.toSet()
             val rest = JSONArray()
-            for (j in out.length() until now.length()) rest.put(now.get(j))
-            outboxFile.writeText(rest.toString())
+            for (p in readArr(file).objects()) {
+                if ((p.optString("trackId") to p.optLong("playedAt")) !in sent) rest.put(p)
+            }
+            file.writeText(rest.toString())
         }
     }
 
     /** Недавно звучавшее на всех устройствах — волна это пропустит. Пропущенные треки помним дольше */
     suspend fun recentIds(days: Int = 14, skippedDays: Int = 30): Set<String> {
         val now = System.currentTimeMillis()
+        val owner = historyOwner
         val ids = HashSet<String>()
         val hist = fileLock.withLock { readArr(historyFile) }
+        if (owner != historyOwner) return emptySet()
         for (i in 0 until hist.length()) {
             val p = hist.optJSONObject(i) ?: continue
             val age = now - p.optLong("playedAt")
             if (age < days * DAY || (p.optBoolean("skipped") && age < skippedDays * DAY)) ids += p.optString("trackId")
         }
         if (loggedIn) {
-            if (now - remoteRecentAt > 5 * 60_000L) {
+            if (recentOwner != owner || now - remoteRecentAt > 5 * 60_000L) {
                 runCatching {
                     val r = request("GET", "/history?days=$skippedDays&limit=2000")
                     val set = HashSet<String>()
@@ -306,11 +345,14 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
                         val at = runCatching { java.time.Instant.parse(p.optString("playedAt")).toEpochMilli() }.getOrDefault(0L)
                         if (now - at < days * DAY || p.optBoolean("skipped")) set += p.optString("trackId")
                     }
+                    if (owner != historyOwner) return emptySet()
+                    recentOwner = owner
                     remoteRecent = set
                     remoteRecentAt = now
                 }
             }
-            ids += remoteRecent
+            if (owner != historyOwner) return emptySet()
+            if (recentOwner == owner) ids += remoteRecent
         }
         return ids
     }
@@ -337,23 +379,37 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
         return out
     }
 
-    data class Play(val track: Track, val at: Long, val skipped: Boolean)
+    data class Play(val track: Track, val at: Long, val skipped: Boolean, val owner: String,
+                    val listened: Int, val device: String?, val imported: Boolean, val repeatOne: Boolean,
+                    val actualId: String?, val actualTitle: String?, val actualArtist: String?, val reason: String?)
 
     /**
      * История для экрана «История прослушиваний»: своя + с сервера (все устройства, 90 дней).
-     * Одно и то же прослушивание не дублируем (тот же трек в пределах минуты)
+     * Одно и то же прослушивание не дублируем (тот же трек и точное время)
      */
     suspend fun historyAll(): List<Play> {
         fun at(p: JSONObject): Long = p.optLong("playedAt", 0L).takeIf { it > 0 }
             ?: runCatching { java.time.Instant.parse(p.optString("playedAt")).toEpochMilli() }.getOrDefault(0L)
         val plays = ArrayList<JSONObject>()
+        val owner = historyOwner
+        if (loggedIn) runCatching {
+            val response = request("GET", "/history?days=90&limit=2000&sync=1")
+            val removed = response.arr("removed")
+            prune(owner, (0 until removed.length()).mapNotNull { i ->
+                removed.optJSONArray(i)?.let { it.optString(0) to it.optLong(1) }
+            }.toSet())
+            response.arr("plays").objects().forEach { plays += it }
+        }
         val hist = fileLock.withLock { readArr(historyFile) }
-        for (i in 0 until hist.length()) hist.optJSONObject(i)?.let { plays += it }
-        if (loggedIn) runCatching { request("GET", "/history?days=90&limit=2000").arr("plays").objects().forEach { plays += it } }
-        val sorted = plays.mapNotNull { p -> playToTrack(p)?.let { Play(it, at(p), p.optBoolean("skipped")) } }.filter { it.at > 0 }.sortedByDescending { it.at }
+        if (owner != historyOwner) return emptyList()
+        hist.objects().forEach { plays += it }
+        val sorted = plays.mapNotNull { p -> playToTrack(p)?.let { Play(it, at(p), p.optBoolean("skipped"),
+            owner, p.optInt("listened", -1), p.str("device"), p.optBoolean("imported"), p.optBoolean("repeatOne"),
+            p.str("actualId"), p.str("actualTitle"), p.str("actualArtist"), p.str("reason")) } }.filter { it.at > 0 }.sortedByDescending { it.at }
         val out = ArrayList<Play>()
+        val seen = HashSet<Pair<String, Long>>()
         for (p in sorted) {
-            if (out.takeLast(6).any { it.track.id == p.track.id && kotlin.math.abs(it.at - p.at) < 60_000 }) continue
+            if (!seen.add(p.track.id to p.at)) continue
             out += p
             if (out.size >= 3000) break
         }
@@ -365,6 +421,7 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
      * без сервера — своя история. Пропущенное не считается. → пары (трек, сколько раз)
      */
     suspend fun top(days: Int = 30): List<Pair<Track, Int>> {
+        val owner = historyOwner
         val since = System.currentTimeMillis() - days * DAY
         val plays = ArrayList<JSONObject>()
         var fromServer = false
@@ -381,6 +438,7 @@ class NyaoCloud(private val prefs: Prefs, private val dir: File) {
             val hist = fileLock.withLock { readArr(historyFile) }
             for (i in 0 until hist.length()) hist.optJSONObject(i)?.let { if (it.optLong("playedAt") >= since) plays += it }
         }
+        if (owner != historyOwner) return emptyList()
         val counts = LinkedHashMap<String, Pair<JSONObject, Int>>()
         for (p in plays) {
             if (p.optBoolean("skipped")) continue

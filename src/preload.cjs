@@ -222,6 +222,8 @@ contextBridge.exposeInMainWorld('nyao', {
     now: (info) => call('cloud:now', info),
     others: () => call('cloud:others'),
     history: () => call('cloud:history'),
+    flush: () => call('cloud:flush'),
+    removePlay: p => call('cloud:removePlay', p),
     historyAll: () => call('cloud:historyAll'),
     top: (opts) => call('cloud:top', opts),
     sync: () => call('cloud:sync'),

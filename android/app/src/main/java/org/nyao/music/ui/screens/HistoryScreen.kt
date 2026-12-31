@@ -1,5 +1,14 @@
 package org.nyao.music.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.clickable
+import kotlinx.coroutines.launch
+import org.nyao.music.data.sourceName
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -52,13 +61,58 @@ import java.util.Locale
 fun HistoryScreen(model: AppModel) {
     var plays by remember { mutableStateOf<List<NyaoCloud.Play>?>(null) }
     var query by remember { mutableStateOf("") }
+    var source by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<NyaoCloud.Play?>(null) }
+    val scope = rememberCoroutineScope()
+    selected?.let { p ->
+        var confirm by remember(p) { mutableStateOf(false) }
+        var busy by remember(p) { mutableStateOf(false) }
+        val reason = when (p.reason) {
+            "region" -> "региональное ограничение"
+            "premium" -> "нет Premium"
+            "account" -> "нет входа"
+            else -> "Spotify недоступен"
+        }
+        AlertDialog(
+            onDismissRequest = { if (!busy) selected = null },
+            title = { Text(p.track.title) },
+            text = { Text(buildString {
+                appendLine(p.track.artist)
+                appendLine(sourceName(p.track.source) + " · " + SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.ROOT).format(Date(p.at)))
+                if (p.imported) appendLine("Импорт Spotify · время оценено по длине трека")
+                else if (p.listened >= 0) appendLine("Прослушано ${p.listened} с" + if (p.track.duration > 0) " из ${p.track.duration} с" else "")
+                if (p.skipped) appendLine("Пропуск")
+                if (p.repeatOne) appendLine("Повтор одного трека")
+                p.device?.let { appendLine(if (p.imported) "Импортировано с устройства $it" else it) }
+                p.actualId?.let {
+                    appendLine("Spotify → " + sourceName(it.substringBefore(':')) + " · " + reason)
+                    appendLine(listOfNotNull(p.actualArtist, p.actualTitle).joinToString(" — "))
+                }
+                if (confirm) appendLine("Удалить это прослушивание из истории и статистики?")
+            }.trim()) },
+            dismissButton = { TextButton(enabled = !busy, onClick = { selected = null }) { Text("Закрыть") } },
+            confirmButton = { TextButton(enabled = !busy, onClick = {
+                if (!confirm) confirm = true else {
+                    busy = true
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { Repo.cloud.removePlay(p) } }
+                            .onSuccess {
+                                plays = plays?.filterNot { it.at == p.at && it.track.id == p.track.id }
+                                selected = null
+                            }.onFailure { model.message(it.message ?: "Не удалось удалить запись") }
+                        busy = false
+                    }
+                }
+            }) { Text(if (confirm) "Подтвердить" else "Удалить из истории") } },
+        )
+    }
     val current by PlayerConnection.current.collectAsState()
     val liked by Repo.liked.collectAsState()
     LaunchedEffect(Unit) {
         plays = withContext(Dispatchers.IO) { runCatching { Repo.cloud.historyAll() }.getOrDefault(emptyList()) }
     }
     val q = query.trim().lowercase()
-    val shown = plays?.filter { q.isEmpty() || "${it.track.title} ${it.track.artist}".lowercase().contains(q) }
+    val shown = plays?.filter { (source.isEmpty() || it.track.source == source) && (q.isEmpty() || "${it.track.title} ${it.track.artist}".lowercase().contains(q)) }
     val tracks = shown?.map { it.track }.orEmpty()
     val time = remember { SimpleDateFormat("HH:mm", Locale("ru")) }
 
@@ -78,6 +132,13 @@ fun HistoryScreen(model: AppModel) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("", "ya", "sp", "sc", "vk", "yt").forEach { id ->
+                    FilterChip(selected = source == id, onClick = { source = id }, label = { Text(if (id.isEmpty()) "Все" else sourceName(id)) })
+                }
+            }
+        }
         when {
             shown == null -> item { RowsSkeleton(Modifier.padding(top = 12.dp), count = 8) }
             shown.isEmpty() -> item { Hint(if (q.isNotEmpty()) "В истории такого не нашлось" else "История пока пустая — включи что-нибудь", Modifier.padding(20.dp)) }
@@ -93,7 +154,8 @@ fun HistoryScreen(model: AppModel) {
                     }
                     item(key = "p-$i-${p.track.id}") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(time.format(Date(p.at)), style = MaterialTheme.typography.labelSmall, color = NyaoColors.Muted, modifier = Modifier.padding(start = 20.dp).width(40.dp))
+                            Text(time.format(Date(p.at)) + "\nДетали", style = MaterialTheme.typography.labelSmall, color = NyaoColors.Lavender,
+                                modifier = Modifier.clickable { selected = p }.padding(start = 14.dp, top = 10.dp, bottom = 10.dp).width(48.dp))
                             Box(Modifier.weight(1f).alpha(if (p.skipped) 0.55f else 1f)) {
                                 TrackRow(
                                     track = p.track,

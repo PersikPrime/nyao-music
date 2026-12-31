@@ -93,7 +93,7 @@ export class SpotifySync {
         p.performance?.finish('error');
         // нет Premium или плеер не запустился — дальше треки Spotify играют копиями из других сервисов
         if (st.error.kind === 'account' || st.error.kind === 'init') {
-          this.toCopy(st.error.kind === 'account' ? 'Spotify без Premium — играю те же треки из других сервисов' : 'Плеер Spotify не запустился — играю те же треки из других сервисов');
+          this.toCopy(st.error.kind === 'account' ? 'Spotify без Premium — играю те же треки из других сервисов' : 'Плеер Spotify не запустился — играю те же треки из других сервисов', st.error.kind);
           return;
         }
         this.msg(st.error.message);
@@ -173,6 +173,7 @@ export class SpotifySync {
   }
 
   resetBackend() {
+    this.player.confirmedSpotify = null;
     this.resumeAt = { id: this.player.current?.srcId, position: this.audio.currentTime * 1000 };
     this.loaded = null; this.confirmed = false; this.starting++;
     this.disruption = null; this.pendingSeek = null; this.internalSeek = null;
@@ -278,6 +279,7 @@ export class SpotifySync {
     if (this.player.repeat !== 'one' && prev && this.spList.includes(id) && this.isTrack(snap, id) && !snap.paused) {
       this.loaded = id;
       this.confirmed = true;
+      this.player.confirmedSpotify = id;
       this.starting++;
       this.disruption = null;
       this.alignAudio(this.posNow(snap));
@@ -361,6 +363,7 @@ export class SpotifySync {
       if (this.player.repeat === 'one') {
         this.player.reportLeave?.(false);
         this.player.startedAt = now;
+        this.player.playOwner = this.player.historyOwner?.();
         this.restartCurrent(0);
         this.alignAudio(0);
       } else if (this.ending !== cur) {
@@ -376,6 +379,7 @@ export class SpotifySync {
       if (now - this.pendingSince > 5000) this.recovering = false;
       if (!this.confirmed) {
         this.confirmed = true;
+        this.player.confirmedSpotify = id;
         const target = this.pendingSeek;
         this.pendingSeek = null;
         this.alignAudio(target ?? this.posNow(snap));
@@ -482,7 +486,8 @@ export class SpotifySync {
   }
 
   /** Переключить текущий трек Spotify на копию из другого сервиса, с того же места */
-  toCopy(note) {
+  toCopy(note, kind) {
+    spMode.reason = kind === 'account' ? 'premium' : 'unavailable';
     spMode.fallback = true;
     this.loaded = null;
     this.confirmed = false;

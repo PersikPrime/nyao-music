@@ -60,11 +60,21 @@ object Repo {
     private val yaStreamCache = ConcurrentHashMap<String, Pair<String, Long>>()
 
     // ---------- Spotify без Premium: тот же трек из другого сервиса ----------
+    // Published by the playback service, not by prefetch.
+    @Volatile var verifiedSpotifyId: String? = null
+    @Volatile var copyPlayingId: String? = null
     private val _substitutes = MutableStateFlow<Map<String, Track>>(emptyMap())
     /** id трека Spotify → найденная копия, которая играет вместо него (для значка «SP → Я») */
     val substitutes: StateFlow<Map<String, Track>> = _substitutes
 
     /** Может ли Spotify сейчас играть сам: вход, Premium (если известен), регион, рабочий плеер */
+    fun copyReason() = when {
+        sp.regionBlocked -> "region"
+        !sp.loggedIn -> "account"
+        _accounts.value[SOURCE_SP]?.plus == false -> "premium"
+        else -> "unavailable"
+    }
+
     fun spotifyPlayable(): Boolean =
         sp.loggedIn && !sp.regionBlocked && org.nyao.music.spotify.Spotify.blocked == null && _accounts.value[SOURCE_SP]?.plus != false
 
@@ -207,7 +217,8 @@ object Repo {
      * Свои прослушивания к этому моменту уже отправлены (flush), поэтому сервер их не задвоит
      */
     private suspend fun importSpotifyRecent() {
-        if (!sp.loggedIn || sp.regionBlocked || System.currentTimeMillis() - spRecentAt < 30 * 60_000L) return
+        val owner = cloud.historyOwner
+        if (!prefs.importSpotify || !sp.loggedIn || sp.regionBlocked || System.currentTimeMillis() - spRecentAt < 30 * 60_000L) return
         spRecentAt = System.currentTimeMillis()
         val after = maxOf(prefs.spRecentAfter, System.currentTimeMillis() - 14 * 86_400_000L)
         val items = try {
@@ -217,7 +228,8 @@ object Repo {
             if (e.code == 401 || e.code == 403) return else throw e
         }
         if (items.isEmpty()) return
-        cloud.importPlays(items)
+        if (!prefs.importSpotify || owner != cloud.historyOwner) return
+        cloud.importPlays(items, owner)
         prefs.spRecentAfter = items.maxOf { it.second }
     }
 

@@ -90,6 +90,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -607,6 +609,7 @@ fun UserScreen(model: AppModel, key: String) {
     var tick by remember { mutableStateOf(0) }
     var share by remember { mutableStateOf(false) }
     LaunchedEffect(realKey, tick) {
+        if (key.isBlank() || realKey == myProfile?.nick) withContext(Dispatchers.IO) { runCatching { Repo.cloud.flush() } }
         if (realKey.isBlank()) {
             runCatching { Friends.refresh() }
             return@LaunchedEffect
@@ -674,6 +677,11 @@ fun UserScreen(model: AppModel, key: String) {
                         }
                     }
                 }
+                if (pp.relation == "self") item {
+                    TextButton(onClick = { model.go(Route.History) }, modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Text("История прослушиваний")
+                    }
+                }
                 val st0 = pp.statusTrack
                 if (!pp.private && st0 != null) item {
                     Row(
@@ -732,14 +740,14 @@ fun UserScreen(model: AppModel, key: String) {
                     item {
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val hours = st.minutes / 60
-                            if (hours > 0) StatTile("$hours ч", "за месяц", Modifier.weight(1f))
-                            else StatTile("${st.minutes}", "минут за месяц", Modifier.weight(1f))
+                            if (hours > 0) StatTile("$hours ч", "за 30 дней", Modifier.weight(1f))
+                            else StatTile("${st.minutes}", "минут за 30 дней", Modifier.weight(1f))
                             StatTile("%,d".format(java.util.Locale("ru"), st.plays), "прослушиваний", Modifier.weight(1f))
                         }
                     }
                     if (st.topArtists.isNotEmpty()) item {
                         Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Чаще всего за месяц", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 20.dp))
+                            Text("Чаще всего за 30 дней", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 20.dp))
                             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp)) {
                                 itemsIndexed(st.topArtists.take(8)) { i, a -> ArtistCircle(a.name, a.plays, i) }
                             }
@@ -759,6 +767,7 @@ fun UserScreen(model: AppModel, key: String) {
                                         Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(t.artist, style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
+                                    org.nyao.music.ui.components.SourceTag(t.source)
                                     Text("$n×", style = MaterialTheme.typography.labelMedium, color = NyaoColors.Muted)
                                 }
                             }
@@ -992,7 +1001,7 @@ fun EditProfileCard(model: AppModel) {
             style = MaterialTheme.typography.bodySmall, color = NyaoColors.Muted,
         )
         PrivacySwitch("Показывать, что слушаю сейчас", "Друзья видят трек в реальном времени", p.showNow) { save(JSONObject().put("showNow", it)) }
-        PrivacySwitch("Показывать статистику", "Минуты, любимые исполнители и треки за месяц", p.showStats) { save(JSONObject().put("showStats", it)) }
+        PrivacySwitch("Показывать статистику", "Минуты, любимые исполнители и треки за 30 дней", p.showStats) { save(JSONObject().put("showStats", it)) }
         PrivacySwitch("Микс на двоих", "Друзья видят совпадение вкусов и могут включить общий микс из твоей истории", p.allowDuo) { save(JSONObject().put("allowDuo", it)) }
         PrivacySwitch("Невидимка", "Пока включено, никто не видит, что ты слушаешь", p.invisible) { save(JSONObject().put("invisible", it), if (it) "Невидимка включена" else null) }
     }

@@ -76,6 +76,7 @@ export class Player extends EventTarget {
       if (this.repeat === 'one' && this.current) {
         this.reportLeave(false);
         this.startedAt = Date.now();
+        this.playOwner = this.playingTrack = this.confirmedSpotify = null;
         this.audio.currentTime = 0;
         this.audio.play().catch(() => {});
         return;
@@ -87,6 +88,8 @@ export class Player extends EventTarget {
         if (this.hls) {
           this.performance.network(this.performance.seq, this.hls.played());
         }
+        this.playOwner ??= this.historyOwner?.();
+        this.playingTrack = this.current?.id;
         this.performance.media('playing');
       }
       this.prepareNext();
@@ -110,6 +113,14 @@ export class Player extends EventTarget {
 
   emit(type, detail) {
     this.dispatchEvent(new CustomEvent(type, { detail }));
+  }
+
+  streamFor(t) {
+    this.streamAttempt = (this.streamAttempt || 0) + 1;
+    this.playOwner = this.confirmedSpotify = this.substitute = this.playingTrack = null;
+    const url = new URL(streamSrc(t));
+    if (t.source === 'sp') url.searchParams.set('attempt', this.streamAttempt);
+    return url.href;
   }
 
   get current() {
@@ -299,7 +310,7 @@ export class Player extends EventTarget {
     const pos = this.audio.currentTime;
     const play = !this.audio.paused;
     this.stopHls();
-    this.audio.src = streamSrc(t);
+    this.audio.src = this.streamFor(t);
     if (pos > 1) {
       const once = () => {
         this.audio.removeEventListener('loadedmetadata', once);
@@ -360,7 +371,7 @@ export class Player extends EventTarget {
     this.performance.mark('request');
     // трек без обложки (VK) — шаблонный диск: его же покажут плеер, полноэкранный режим и шторка Windows
     fillCover(t);
-    const url = new URL(streamSrc(t));
+    const url = new URL(this.streamFor(t));
     if (['sc', 'vk', 'ya', 'yt'].includes(t.source)) url.searchParams.set('seq', this.performance.seq);
     if (t.source === 'sc') {
       if (this.options.streaming) url.searchParams.set('seg', '1');
@@ -465,11 +476,13 @@ export class Player extends EventTarget {
     const t = this.current;
     if (!t || t.source === 'live' || this.reported === this.startedAt) return;
     this.reported = this.startedAt;
+    const actual = this.substitute?.track;
+    if (this.playingTrack !== t.id || (t.source === 'sp' && !actual && this.confirmedSpotify !== t.srcId)) return;
     const played = Math.round(this.audio.currentTime || 0);
     // «пропущен» — только если переключили в первые полминуты, а не на последних секундах
     const dur = Number.isFinite(this.audio.duration) ? this.audio.duration : t.duration || 0;
     const skip = skipped && played < Math.min(30, dur * 0.5);
-    if (played >= 5 || skip) api.cloud && api.cloud.play({ track: t, listened: played, skipped: skip }).catch(() => {});
+    if (played >= 5 || skip) api.cloud && api.cloud.play({ owner: this.playOwner, track: t, actual, reason: this.substitute?.reason, repeatOne: this.repeat === 'one', listened: played, skipped: skip }).catch(() => {});
     if (this.mode === 'wave') api.wave.feedback(skipped ? 'skip' : 'trackFinished', t, played).catch(() => {});
     if (this.mode === 'radio') api.radio.feedback(skipped ? 'skip' : 'trackFinished', t, played).catch(() => {});
   }
@@ -508,7 +521,7 @@ export class Player extends EventTarget {
     this.original = this.mode === 'list' ? s.tracks.slice() : undefined;
     const t = this.current;
     this.stopHls();
-    this.audio.src = streamSrc(t);
+    this.audio.src = this.streamFor(t);
     const pos = Number(s.position) || 0;
     if (pos > 2) {
       const once = () => {
@@ -668,7 +681,7 @@ export class Player extends EventTarget {
     this.cancelRecovery();
     this.retried = true;
     // Retry once through the buffered route; never redo playList or duplicate feedback.
-    this.audio.src = streamSrc(retry.track);
+    this.audio.src = this.streamFor(retry.track);
     if (retry.pos > 0) {
       this.restorePosition = () => { if (this.current === retry.track) this.seek(retry.pos); };
       this.audio.addEventListener('loadedmetadata', this.restorePosition, { once: true });

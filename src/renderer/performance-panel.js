@@ -45,7 +45,11 @@ export function sourcePanel(accounts, status, online) {
 
 export function performancePanel(stats, esc) {
   const { samples, summary } = stats.report();
-  if (!samples.length) return '<div class="hint">Включи трек, чтобы увидеть время запуска.</div>';
+  const copy = stats.lastCopy;
+  const why = { region: 'региональное ограничение', account: 'нет входа', premium: 'нет Premium' };
+  const change = copy ? '<div class="perf-latest">Последняя замена · Spotify → ' +
+    esc(names[copy.source] || 'другой сервис') + ' · ' + esc(why[copy.reason] || 'Spotify недоступен') + '</div>' : '';
+  if (!samples.length) return change + '<div class="hint">Включи трек, чтобы увидеть время запуска.</div>';
   const last = samples.at(-1);
   const net = last.network || {};
   const data = [];
@@ -96,6 +100,6 @@ export function performancePanel(stats, esc) {
       ${detail.length ? `<div class="hint">${detail.join(' · ')}</div>` : ''}
     </section>`;
   });
-  return `<div class="perf-latest"><b>${esc(name)}</b> · ${esc(stages)}<div class="hint">${esc(data.filter(Boolean).join(' · '))}</div></div>
+  return change + `<div class="perf-latest"><b>${esc(name)}</b> · ${esc(stages)}<div class="hint">${esc(data.filter(Boolean).join(' · '))}</div></div>
     <div class="perf-grid">${cards.join('')}</div>`;
 }

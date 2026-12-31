@@ -191,6 +191,10 @@ class Prefs(context: Context) {
 
     /** VK: id вошедшего пользователя и адрес сайта (vk.com или vk.ru). Сама сессия — cookie WebView */
     /** До какого момента «недавно прослушанное» Spotify уже перенесено в итоги Nyao */
+    var importSpotify: Boolean
+        get() = sp.getBoolean("importSpotify", true)
+        set(v) = sp.edit().putBoolean("importSpotify", v).apply()
+
     var spRecentAfter: Long
         get() = sp.getLong("spRecentAfter", 0L)
         set(v) = sp.edit().putLong("spRecentAfter", v).apply()

@@ -77,11 +77,12 @@ const state = {
   connect: { devices: null, error: null },
   room: null, // «Слушать вместе»: снимок комнаты + isHost
   roomSync: { hostTrackId: null },
-  stats: { period: 'month', data: null, error: null, loading: false },
+  stats: { period: '30d', data: null, error: null, loading: false },
   history: { plays: null, q: '', error: null },
   favArtists: [], // любимые исполнители (сердечко на странице исполнителя)
   version: ''
 };
+player.historyOwner = () => state.cloud.loggedIn && state.cloud.user?.id ? String(state.cloud.user.id) : 'guest';
 let friendsBadge = 0; // заявки + непрочитанные входящие — цифра на вкладке «Друзья»
 let hoverTimer;
 document.addEventListener('pointerover', e => {
@@ -146,12 +147,18 @@ function artistLink(t) {
 }
 function rowHtml(t, i, key, opts = {}) {
   const cur = player.current && player.current.id === t.id;
-  return `<div class="trow ${cur ? 'cur' : ''} ${t.available === false ? 'unavail' : ''}" data-action="${opts.action || 'play-row'}" data-list="${key}" data-i="${i}">
+  const event = opts.event;
+  const copy = event?.actualId?.split(':')[0];
+  const mark = copy ? `<span class="badge-sub">${badge(t.source)}<i>→</i>${badge(copy)}</span>` : badge(t.source);
+  const hist = event ? (event.skipped ? 'hist skipped ' : 'hist ') : '';
+  return `<div class="trow ${hist}${cur ? 'cur' : ''} ${t.available === false ? 'unavail' : ''}" data-action="${opts.action || 'play-row'}" data-list="${key}" data-i="${i}">
+    ${event ? `<span class="hist-time">${esc(opts.time)}</span>` : ''}
     ${opts.num === false ? '' : `<span class="n">${cur ? '▶' : i + 1}</span>`}
     ${coverHtml(t, 'xs')}
     <div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${artistLink(t)}</div></div>
-    ${trackBadge(t)}
+    ${event ? mark : trackBadge(t)}
     <span class="dur">${t.duration ? fmt(t.duration) : ''}</span>
+    ${event ? `<button class="link" data-action="history-detail" data-i="${i}" aria-label="Подробности прослушивания">Детали</button>` : ''}
     <button class="more" data-action="row-more" data-list="${key}" data-i="${i}" aria-label="Действия с треком"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
   </div>`;
 }
@@ -547,6 +554,8 @@ function go(route, params = {}, push = true) {
     state.waveShown = false;
     state.waveTune = false;
   }
+  if (route === 'user' && state.social) state.social.user = null;
+  if (route === 'history') state.history.at = 0;
   state.route = route;
   state.params = params;
   renderRail();
@@ -718,7 +727,9 @@ async function loadRecent() {
     if (state.recentLoading && state.route === 'home') renderHome();
   }
   try {
+    const history = state.history;
     const hist = await api.cloud.history();
+    if (history !== state.history) return;
     const seen = new Set();
     state.recent = [];
     for (const p of hist) {
@@ -728,7 +739,9 @@ async function loadRecent() {
       state.recent.push({ id: p.trackId, source: p.source || p.trackId.slice(0, i), srcId: p.trackId.slice(i + 1), title: p.title, artist: p.artist, cover: p.cover, duration: p.duration });
       if (state.recent.length >= 12) break;
     }
-    state.top = (await api.cloud.top({ days: 30 })).filter((x) => x.plays >= 2);
+    const top = await api.cloud.top({ days: 30 });
+    if (history !== state.history) return;
+    state.top = top.filter((x) => x.plays >= 2);
   } catch {
     // без истории — просто без этих блоков
   }
@@ -1142,12 +1155,55 @@ function renderTrackList() {
 }
 
 // ---------- История прослушиваний: что играло, по дням, с поиском ----------
+function showPlay(p) {
+  if (!p) return;
+  const why = { region: 'региональное ограничение', account: 'нет входа', premium: 'нет Premium' };
+  const rows = [
+    new Date(p.playedAt).toLocaleString('ru-RU'),
+    p.imported ? 'Импорт из Spotify · время оценено по длине трека' :
+      p.listened != null ? 'Прослушано ' + fmt(p.listened) + (p.duration ? ' из ' + fmt(p.duration) : '') : '',
+    p.skipped && 'Пропуск', p.repeatOne && 'Повтор одного трека',
+    p.device && (p.imported ? 'Импортировано с устройства ' : '') + p.device,
+    p.actualId && 'Spotify → ' + srcName(p.actualId.split(':')[0]) + ' · ' + (why[p.reason] || 'Spotify недоступен'),
+    p.actualId && [p.actualArtist, p.actualTitle].filter(Boolean).join(' — ')
+  ];
+  const dialog = document.createElement('dialog');
+  dialog.className = 'card play-info';
+  dialog.innerHTML = `<h2>${esc(p.title)}</h2><p>${badge(p.source)} ${esc(p.artist)}</p>
+    ${rows.filter(Boolean).map(r => `<p>${esc(r)}</p>`).join('')}
+    <div class="row"><button class="btn" type="button">Закрыть</button><button class="link" type="button">Удалить из истории</button></div>`;
+  document.body.append(dialog);
+  dialog.onclose = () => dialog.remove();
+  dialog.querySelector('.btn').onclick = () => dialog.close();
+  const del = dialog.querySelector('.link');
+  del.onclick = async () => {
+    if (!del.dataset.ready) {
+      del.dataset.ready = '1';
+      del.textContent = 'Удалить это прослушивание?';
+      return;
+    }
+    del.disabled = true;
+    try {
+      await api.cloud.removePlay({ owner: p.owner, trackId: p.trackId, playedAt: p.playedAt });
+      dialog.close();
+      state.stats.data = null;
+      state.history.plays = null;
+      await loadHistory();
+      loadRecent();
+    } catch (e) { del.disabled = false; del.textContent = e.message; }
+  };
+  dialog.showModal();
+}
 async function loadHistory() {
   const h = state.history;
+  const pending = h.pending = {};
   h.error = null;
   try {
-    h.plays = await api.cloud.historyAll();
+    const plays = await api.cloud.historyAll();
+    if (state.history !== h || h.pending !== pending) return;
+    h.plays = plays;
   } catch (e) {
+    if (state.history !== h || h.pending !== pending) return;
     h.error = e.message;
     h.plays = h.plays || [];
   }
@@ -1167,7 +1223,9 @@ function renderHistory() {
   // при каждом открытии подтягиваем свежее (не чаще раза в минуту), пока — то, что уже есть
   if (!h.loading && (!h.plays || Date.now() - (h.at || 0) > 60_000)) { h.loading = true; h.at = Date.now(); loadHistory().finally(() => (h.loading = false)); }
   const q = h.q.trim().toLowerCase();
-  const plays = (h.plays || []).filter((p) => !q || `${p.title} ${p.artist}`.toLowerCase().includes(q));
+  const plays = (h.plays || []).filter(p => (!h.source || p.source === h.source) &&
+    (!q || `${p.title} ${p.artist}`.toLowerCase().includes(q)));
+  h.shown = plays;
   const tracks = plays.map((p) => {
     const i = p.trackId.indexOf(':');
     return { id: p.trackId, source: p.source || p.trackId.slice(0, i), srcId: p.trackId.slice(i + 1), title: p.title, artist: p.artist, cover: p.cover, duration: p.duration };
@@ -1179,15 +1237,18 @@ function renderHistory() {
     const day = historyDay(p.playedAt);
     if (day !== lastDay) { body += `${lastDay ? '</div>' : ''}<h3 class="hist-day">${esc(day)}</h3><div class="tracks">`; lastDay = day; }
     const time = new Date(p.playedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-    body += rowHtml(tracks[i], i, 'history', { num: false }).replace('<div class="trow ', `<div class="trow hist ${p.skipped ? 'skipped' : ''} `).replace(/(<div class="trow[^>]*>)/, `$1<span class="hist-time">${time}</span>`);
+    body += rowHtml(tracks[i], i, 'history', { num: false, event: p, time });
   });
   if (lastDay) body += '</div>';
   view.innerHTML = `<div class="scroll">
     <button class="back" data-action="back">${ICONS.back}Назад</button>
+    ${profileTabs('history')}
     <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:12px 0 18px">
       <div><span class="eyebrow">Все устройства · 90 дней</span><h1 class="page">История прослушиваний</h1></div>
       <form class="search-field" data-form="history-search" style="max-width:320px">${ICONS.search}<input name="q" type="search" value="${esc(h.q)}" placeholder="Найти трек из истории" aria-label="Поиск по истории"></form>
     </div>
+    <div class="pill-seg" style="margin-bottom:16px">${['','ya','sp','sc','vk','yt'].map(id =>
+      `<button class="${(h.source || '') === id ? 'on' : ''}" data-action="history-source" data-id="${id}">${id ? esc(srcName(id)) : 'Все'}</button>`).join('')}</div>
     ${h.error ? `<div class="hint err">${esc(h.error)}</div>` : ''}
     ${!h.plays ? '<div class="skeleton" style="height:320px"></div>' : plays.length ? body : `<div class="empty">${q ? 'В истории такого не нашлось' : 'История пока пустая — включи что-нибудь'}</div>`}
   </div>`;
@@ -1551,10 +1612,20 @@ function nyaoCardHtml() {
 }
 const TG_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.5 13.2 1.8 11.7c-1-.3-1-1 .2-1.5L20.6 3c.9-.3 1.6.2 1.3 1.3z"/></svg>';
 
+function resetHistory() {
+  state.history = { plays: null, q: '', error: null };
+  state.stats = { period: '30d', data: null, error: null, loading: false };
+  state.top = state.recent = null;
+  state.recentLoading = false;
+  player.performance.lastCopy = null;
+  lists.history = lists['stats-top'] = lists['home-recent'] = [];
+  if (state.social) state.social.user = null;
+}
 async function loadCloud() {
   if (!api.cloud) return;
   const st = await api.cloud.status().catch(() => null);
   if (!st) return;
+  if (state.cloud.user?.id !== st.user?.id) resetHistory();
   state.cloud.loggedIn = st.loggedIn;
   state.cloud.user = st.user;
   if (st.loggedIn && ui2) ui2.closeWelcome();
@@ -1645,6 +1716,7 @@ async function cloudLogin(provider) {
   if (isSettingsRoute()) renderSettings();
   try {
     const user = await api.cloud.login(provider);
+    resetHistory();
     state.cloud.loggedIn = true;
     state.cloud.user = user;
     pullFlags(true);
@@ -1754,7 +1826,7 @@ function sgroup(title, rows) {
 /** Вкладки раздела профиля: Профиль / Друзья / Вместе */
 function profileTabs(active) {
   const t = (route, label) => `<button class="ptab ${active === route ? 'on' : ''}" data-action="go" data-route="${route}">${label}</button>`;
-  return `<div class="ptabs">${t('settings', 'Профиль')}${t('friends', 'Друзья')}${t('together', 'Вместе')}</div>`;
+  return `<div class="ptabs">${t('settings', 'Профиль')}${t('friends', 'Друзья')}${t('together', 'Вместе')}${t('history', 'История')}</div>`;
 }
 const SECTIONS = {
   account: 'Аккаунт Nyao', sound: 'Звук и воспроизведение', lyrics: 'Текст песни', dev: 'Разработчик', keys: 'Управление и окно', view: 'Вид приложения',
@@ -1849,7 +1921,8 @@ function renderSettingsSection(sec) {
     </section>`;
   else if (sec === 'svc:sp-go' && state.spotify?.go?.flag) body = `<div class="pref-row"><span><b>Spotify (go-librespot)</b><span class="hint">${state.spotify.loggedIn ? 'Запусти go-librespot с API на 127.0.0.1:3678 и войди в тот же аккаунт Spotify, что и в Nyao.' : 'Сначала подключи обычный Spotify в Nyao: он нужен для поиска и библиотеки.'}</span></span>${!state.spotify.loggedIn ? '<button class="btn" data-action="set-sec" data-sec="svc:sp">Открыть обычный Spotify</button>' : `<button class="btn" data-action="dev-go-use">${state.spotify.go.active ? 'Вернуться к обычному Spotify' : 'Использовать go-librespot'}</button>`}</div>`;
   else if (sec === 'svc:sp-native' && nativeVisible()) body = librespotCard(state.spotify.native, esc);
-  else if (sec === 'svc:sp') body = spCard();
+  else if (sec === 'svc:sp') body = spCard() + `<div class="pref-row"><span><b>Импорт истории Spotify</b><span class="hint">Добавлять прослушивания вне Nyao с этого устройства</span></span>
+    <button class="switch ${state.settings.importSpotify !== false ? 'on' : ''}" role="switch" aria-label="Импорт истории Spotify" aria-checked="${state.settings.importSpotify !== false}" data-action="spotify-import"><span></span></button></div>`;
   else if (sec.startsWith('svc:')) body = svcCard(sec.slice(4));
   else if (sec === 'lastfm') body = `<section class="card" id="lastfm-card">${lastfmCardInner()}</section>`;
   else if (sec === 'discord') body = discordCardHtml();
@@ -2527,6 +2600,7 @@ function syncSpMode() {
   const s = native ? state.spotify.native : state.spotify;
   const a = s && s.account;
   const was = spMode.fallback;
+  spMode.reason = s?.regionBlocked ? 'region' : !s?.loggedIn ? 'account' : a?.premium === false ? 'premium' : 'unavailable';
   spMode.fallback = !(s && s.loggedIn && !s.regionBlocked && a && !a.error && a.premium !== false);
   // Spotify снова может играть сам — значки «SP → Я» и пометки о копиях больше не нужны
   if (!spMode.fallback) spMode.subs.clear();
@@ -3175,16 +3249,19 @@ function onRoomEvent(e) {
 // ---------- Итоги ----------
 async function loadStats() {
   if (!state.cloud.loggedIn) return renderStats();
-  const period = state.stats.period;
+  const stats = state.stats;
+  const period = stats.period;
   state.stats.loading = true;
   state.stats.error = null;
   if (state.route === 'stats') renderStats();
   try {
+    await api.cloud.flush().catch(() => {});
     const data = await api.stats(period);
-    if (state.stats.period !== period) return;
-    state.stats.data = data;
+    if (state.stats !== stats || stats.period !== period) return;
+    stats.data = data;
   } catch (e) {
-    state.stats.error = e.message;
+    if (state.stats !== stats || stats.period !== period) return;
+    stats.error = e.message;
   }
   state.stats.loading = false;
   if (state.route === 'stats') renderStats();
@@ -3380,6 +3457,17 @@ async function handleAction(el, e) {
       break;
     case 'room-react':
       if (state.room) api.room.react(state.room.code, el.dataset.e).catch((err) => toast(err.message, true));
+      break;
+    case 'spotify-import':
+      state.settings = await api.settings.set({ importSpotify: state.settings.importSpotify === false });
+      renderSettings();
+      break;
+    case 'history-source':
+      state.history.source = el.dataset.id;
+      renderHistory();
+      break;
+    case 'history-detail':
+      showPlay(state.history.shown[Number(el.dataset.i)]);
       break;
     case 'stats-refresh':
       // сначала дошлём накопленные прослушивания, потом пересчитаем
@@ -3774,6 +3862,7 @@ async function handleAction(el, e) {
       applyStatus(svcStatus, false);
       await api.cloud.logout();
       pullFlags(true);
+      resetHistory();
       state.cloud = { loggedIn: false, user: null, logging: false, devices: null, others: [] };
       toast('Вышел из аккаунта Nyao');
       renderSettings();
@@ -5200,8 +5289,10 @@ async function pullFlags(force) {
   if (api.onOutdated) api.onOutdated((min) => showOutdated(min));
   // трек Spotify заиграл копией из другого сервиса — показываем «SP → Я»
   if (api.spotify && api.spotify.onSubstitute) {
-    api.spotify.onSubstitute(({ id, track } = {}) => {
-      if (!id || !track || player.current?.id !== id) return;
+    api.spotify.onSubstitute(({ id, track, attempt } = {}) => {
+      if (!id || !track || player.current?.id !== id || attempt !== String(player.streamAttempt)) return;
+      player.substitute = { track, reason: spMode.reason };
+      player.performance.lastCopy = { source: track.source, reason: spMode.reason };
       spMode.subs.set(id, track);
       // сервер отдал копию сам (например, Spotify не пускает из региона) — значит, Spotify сейчас не играет
       spMode.fallback = true;

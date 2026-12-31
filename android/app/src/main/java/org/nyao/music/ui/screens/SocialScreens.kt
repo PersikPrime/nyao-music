@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -437,7 +438,7 @@ fun TogetherScreen(model: AppModel) {
 
 // ======================= Статистика =======================
 
-private val PERIODS = listOf("week" to "Неделя", "month" to "Месяц", "year" to "Год", "all" to "Всё")
+private val PERIODS = listOf("week" to "Неделя", "30d" to "30 дней", "month" to "Месяц", "year" to "Год", "all" to "Всё")
 
 private fun minutesText(m: Int): String = if (m < 60) "$m ${plural(m, "минута", "минуты", "минут")}" else "${m / 60} ч ${m % 60} мин"
 
@@ -446,7 +447,7 @@ private fun num(n: Int): String = "%,d".format(n).replace(',', ' ')
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(model: AppModel) {
-    var period by remember { mutableStateOf("month") }
+    var period by remember { mutableStateOf("30d") }
     var data by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
@@ -457,7 +458,10 @@ fun StatsScreen(model: AppModel) {
         if (reload == 0) data = null
         error = null
         try {
-            data = withContext(kotlinx.coroutines.Dispatchers.IO) { Repo.cloud.stats(period) }
+            data = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                if (reload == 0) runCatching { Repo.cloud.flush() }
+                Repo.cloud.stats(period)
+            }
         } catch (e: Exception) {
             error = e.message
         }
@@ -481,7 +485,7 @@ fun StatsScreen(model: AppModel) {
             }
         }
         item {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp).horizontalScroll(rememberScrollState())) {
                 PERIODS.forEachIndexed { i, (v, l) ->
                     SegmentedButton(selected = period == v, onClick = { period = v }, shape = SegmentedButtonDefaults.itemShape(i, PERIODS.size)) { Text(l) }
                 }
@@ -630,6 +634,7 @@ private fun srcColor(k: String) = when (k) {
 }
 
 private fun periodTitle(period: String, from: String?): String {
+    if (period == "30d") return "ПОСЛЕДНИЕ 30 ДНЕЙ"
     if (period == "week") return "ПОСЛЕДНИЕ 7 ДНЕЙ"
     if (period == "all") return "ЗА ВСЁ ВРЕМЯ"
     val d = runCatching { java.time.OffsetDateTime.parse(from).plusDays(1) }.getOrNull() ?: java.time.OffsetDateTime.now()

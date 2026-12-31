@@ -218,17 +218,19 @@ export function createFriends(ctx) {
 
   /** Загрузка профиля для экрана «user» (и при переходе «назад» к другому профилю) */
   async function loadUser(key) {
-    s.user = { key: String(key || ''), data: null, match: null, error: null };
+    const target = s.user = { key: String(key || ''), data: null, match: null, error: null };
     const k = s.user.key || (s.profile && s.profile.nick) || '';
     try {
+      if (!key || k === s.profile?.nick) await api.cloud.flush().catch(() => {});
       if (!k) {
         s.profile = await call('GET', '/profile');
       }
       const data = await call('GET', `/users/${encodeURIComponent(k || s.profile.nick)}`);
-      if (s.user.key !== String(key || '')) return;
+      if (s.user !== target) return;
       s.user.data = data;
-      if (data.relation === 'friends' && data.duo !== false) s.user.match = await call('GET', `/friends/${data.id}/match`).catch(() => null);
+      if (data.relation === 'friends' && data.duo !== false) target.match = await call('GET', `/friends/${data.id}/match`).catch(() => null);
     } catch (e) {
+      if (s.user !== target) return;
       s.user.error = e.message;
     }
     if (state.route === 'user') renderUser();
@@ -295,15 +297,16 @@ export function createFriends(ctx) {
       ${d.private ? `<div class="card"><b>Профиль скрыт</b><span class="hint">${d.relation === 'blocked' ? 'Ты заблокировал этого пользователя' : 'Его музыку видят только друзья'}</span></div>` : `
       <div class="pf-cols">
         <div class="pf-main-col">
+          ${self ? '<button class="btn" data-action="go" data-route="history">История прослушиваний</button>' : ''}
           ${dd.statusTrack ? trackCard(dd.statusTrack, 'Профильный трек', 'fr-play-status', color) : ''}
           ${now ? `<section class="card pf-now"><div class="eyebrow">${now.playing ? 'Сейчас слушает' : 'Слушал ' + ago(now.updatedAt)}</div>
             <div class="fr-now big">${coverHtml(now.track)}<div class="meta"><div class="t">${esc(now.track.title)}</div><div class="s">${badge(now.track.source)}${esc(now.track.artist)}</div></div>
               <button class="btn" data-action="fr-play-now">Включить себе</button></div>
             ${d.relation === 'friends' ? `<div class="tg-reacts">${REACTIONS.map((e) => `<button data-action="fr-react" data-e="${e}" aria-label="Реакция ${e}">${e}</button>`).join('')}</div>` : ''}</section>` : ''}
-          ${st && st.topArtists && st.topArtists.length ? `<section class="pf-sec"><div class="fr-row-head"><h2>Чаще всего за месяц</h2><div class="pf-stats">${listenStats(st)}</div></div>
+          ${st && st.topArtists && st.topArtists.length ? `<section class="pf-sec"><div class="fr-row-head"><h2>Чаще всего за 30 дней</h2><div class="pf-stats">${listenStats(st)}</div></div>
             <div class="pf-artists">${st.topArtists.slice(0, 5).map((a, i) => `<div class="pf-artist"><span class="pf-artist-av" style="background:${ARTIST_TONES[i % ARTIST_TONES.length][0]};color:${ARTIST_TONES[i % ARTIST_TONES.length][1]}">${esc(String(a.name).trim().charAt(0).toUpperCase())}</span><b>${esc(a.name)}</b><span class="muted">${a.plays}</span></div>`).join('')}</div></section>` : ''}
           ${st && st.topTracks && st.topTracks.length ? `<section class="pf-sec"><h2>Любимые треки</h2>
-            ${st.topTracks.map((t, i) => `<button class="fr-inbox" data-action="fr-top" data-i="${i}">${coverHtml(t, 'xs')}<div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)}</div></div><span class="muted">${t.plays}×</span></button>`).join('')}</section>` : ''}
+            ${st.topTracks.map((t, i) => `<button class="fr-inbox" data-action="fr-top" data-i="${i}">${coverHtml(t, 'xs')}<div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)}</div></div>${badge(t.source || t.trackId.split(':')[0])}<span class="muted">${t.plays}×</span></button>`).join('')}</section>` : ''}
         </div>
         <aside class="pf-side">
           ${d.relation === 'friends' && m ? `<section class="card pf-match"><div class="ring" style="--p:${m.percent};--fc:${color}"><b>${m.percent}%</b></div>

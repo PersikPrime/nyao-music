@@ -94,21 +94,21 @@ export function socialRoutes({ q, hub, push, HttpError, readJson, clip, cleanTra
     const since = new Date(Date.now() - 30 * 86_400_000);
     const { rows } = await q(
       `SELECT track_id, source, title, artist, cover, duration, listened, skipped, played_at
-       FROM plays WHERE user_id = $1 AND played_at >= $2 AND played_at < $3 ORDER BY played_at DESC LIMIT 20000`,
+       FROM plays WHERE removed = false AND user_id = $1 AND played_at >= $2 AND played_at < $3 ORDER BY played_at DESC, id DESC LIMIT 300000`,
       [uid, since, new Date()]
     );
     const { minutes, plays, topArtists, topTracks } = summarize(rows);
     return {
       minutes, plays,
       topArtists: topArtists.slice(0, 5).map(({ name, plays }) => ({ name, plays })),
-      topTracks: topTracks.slice(0, 5).map(({ trackId, title, artist, cover, plays }) => ({ trackId, title, artist, cover, plays }))
+      topTracks: topTracks.slice(0, 5).map(({ trackId, source, title, artist, cover, plays }) => ({ trackId, source, title, artist, cover, plays }))
     };
   }
 
   /** Прослушивания за N дней (для совпадения вкусов, микса на двоих и значков) */
   async function playsOf(uid, days) {
     const { rows } = await q(
-      `SELECT track_id, source, title, artist, cover, duration, listened, skipped, played_at FROM plays WHERE user_id = $1 AND played_at >= $2 ORDER BY played_at DESC LIMIT 20000`,
+      `SELECT track_id, source, title, artist, cover, duration, listened, skipped, played_at FROM plays WHERE removed = false AND user_id = $1 AND played_at >= $2 ORDER BY played_at DESC LIMIT 20000`,
       [uid, new Date(Date.now() - days * 86_400_000)]
     );
     return rows;

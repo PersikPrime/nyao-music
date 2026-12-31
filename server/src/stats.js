@@ -17,6 +17,7 @@ export function periodRange(period, { now = Date.now(), tz = 0, year = null } = 
     const to = year && year < local.getUTCFullYear() ? toUtc(Date.UTC(y + 1, 0, 1)) : now;
     return { from, to };
   }
+  if (period === '30d') return { from: now - 30 * 86_400_000, to: now };
   if (period === 'week') return { from: now - 7 * 86_400_000, to: now };
   // месяц — текущий календарный
   return { from: toUtc(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1)), to: now };
@@ -27,6 +28,14 @@ export function periodRange(period, { now = Date.now(), tz = 0, year = null } = 
  * Минуты считаем по реально прослушанному (не больше длины трека).
  */
 export function summarize(rows, { tz = 0 } = {}) {
+  // Only trust metadata from the same VK owner_recording pair.
+  const clean = new Map();
+  for (const r of rows) {
+    if (r.source !== 'vk' || !/^vk:-?\d+_\d+$/.test(r.track_id)) continue;
+    if (!r.title || !r.artist || (r.title + r.artist).includes('�')) continue;
+    const prev = clean.get(r.track_id);
+    if (!prev || new Date(r.played_at) > new Date(prev.played_at)) clean.set(r.track_id, r);
+  }
   const tracks = new Map();
   const artists = new Map();
   const sources = {};
@@ -39,7 +48,9 @@ export function summarize(rows, { tz = 0 } = {}) {
   let skips = 0;
   let first = null;
   const seen = new Set();
-  for (const r of rows) {
+  for (const row of rows) {
+    const fix = row.source === 'vk' && (row.title + row.artist).includes('�') && clean.get(row.track_id);
+    const r = fix ? { ...row, title: fix.title, artist: fix.artist } : row;
     const at = new Date(r.played_at).getTime();
     if (!Number.isFinite(at)) continue;
     const listened = Math.max(0, Math.min(Number(r.listened) || 0, Number(r.duration) > 0 ? Number(r.duration) : Infinity));
